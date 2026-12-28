@@ -32,6 +32,9 @@ struct U {
 @group(0) @binding(13) var tFog: texture_3d<f32>;
 @group(0) @binding(14) var tPano0: texture_2d<f32>;
 @group(0) @binding(15) var tPano1: texture_2d<f32>;
+@group(0) @binding(18) var sLinW: sampler;              // trilinear, wraps
+@group(0) @binding(16) var tMirror: texture_2d<f32>;    // the rooms, mirrored in the floor plane
+@group(0) @binding(17) var tRooms: texture_2d<f32>;     // far corridor table, 5 texels per room
 
 const PI = 3.14159265;
 const GRID = vec3f(42., 4., 24.);                       // metres covered by the voxel window
@@ -56,19 +59,18 @@ fn irr(s: Pr, n: vec3f) -> vec3f {                      // non-linear L1 reconst
 // ---- voxel ray march (exact grid traversal)
 struct Hit { t: f32, n: vec3f, alb: vec3f, a: f32, z: f32 };  // a: 0 miss, .5 solid, 1 glowing; z: which side a miss left by
 fn vox(c: vec3i) -> vec4f { return textureLoad(tVox, vec3i(((c.x % 168) + 168) % 168, c.y, c.z), 0); }
+fn leap(a: f32) -> i32 { return select(0, max(i32(a * 255. + .5) - 1, 0), a < .1); }   // empty voxels know how far away the nearest solid is
 fn trace(o: vec3f, d: vec3f, maxT: f32, steps: i32) -> Hit {
-  let p = o * 4.; var c = vec3i(floor(p)); let sg = select(vec3f(-1.), vec3f(1.), d >= vec3f(0.));
-  let inv = 1. / max(abs(d), vec3f(1e-5)); let st = vec3i(sg);
-  var tm = (select(fract(p), 1. - fract(p), d >= vec3f(0.))) * inv; var t = 0.; var m = vec3f(0.);
-  let x0 = i32(round(u.grid.x * 4.)); let lim = maxT * 4.;
-  for (var i = 0; i < steps; i++) {
-    m = select(vec3f(0., 0., 1.), select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), tm.x < tm.z), min(tm.x, tm.z) < tm.y || tm.x < min(tm.y, tm.z));
-    if (tm.x < tm.y && tm.x < tm.z) { m = vec3f(1., 0., 0.); } else if (tm.y < tm.z) { m = vec3f(0., 1., 0.); } else { m = vec3f(0., 0., 1.); }
-    t = dot(tm, m); if (t > lim) { break; }
-    c += st * vec3i(m); tm += m * inv;
-    if (c.z < 0 || c.z > 95) { return Hit(t * .25, -m * sg, vec3f(0.), 0., f32(st.z)); }
+  let p = o * 4.; var c = vec3i(floor(p)); let fw = d >= vec3f(0.); let sg = select(vec3i(-1), vec3i(1), fw);
+  let inv = 1. / select(min(d, vec3f(-1e-5)), max(d, vec3f(1e-5)), fw); let x0 = i32(round(u.grid.x * 4.)); let lim = maxT * 4.; var r = leap(vox(c).a);
+  for (var i = 0; i < steps; i++) {                     // each step crosses the whole empty cube around c
+    let tm = (select(vec3f(c - r), vec3f(c + 1 + r), fw) - p) * inv; let t = min(tm.x, min(tm.y, tm.z)); if (t > lim) { break; }
+    let e = c + sg * (r + 1); let q = clamp(vec3i(floor(p + d * t)), c - r, c + r); var m = vec3f(0.);
+    if (tm.x <= t) { c = vec3i(e.x, q.y, q.z); m.x = 1.; } else if (tm.y <= t) { c = vec3i(q.x, e.y, q.z); m.y = 1.; } else { c = vec3i(q.x, q.y, e.z); m.z = 1.; }
+    let n = -m * vec3f(sg);
+    if (c.z < 0 || c.z > 95) { return Hit(t * .25, n, vec3f(0.), 0., f32(sg.z)); }
     if (c.y < 0 || c.y > 15 || c.x < x0 || c.x >= x0 + 168) { break; }
-    let v = vox(c); if (v.a > .1) { return Hit(t * .25, -m * sg, v.rgb, v.a, 0.); }
+    let v = vox(c); if (v.a > .1) { return Hit(t * .25, n, v.rgb, v.a, 0.); } r = leap(v.a);
   }
   return Hit(maxT, vec3f(0.), vec3f(0.), 0., 0.);
 }
@@ -110,6 +112,7 @@ fn sky(o: vec3f, d: vec3f, n: i32) -> vec3f {
   if (k > 0.) { c += pano1(tPano1, u.pano.y, o, d, n) * k; }
   return c * u.pano.w;
 }
+fn decode(c: vec3f) -> vec3f { let q = c * c; return q / max(1. - max(q.r, max(q.g, q.b)), .004); }
 fn encode(c: vec3f) -> vec4f { return vec4f(sqrt(c / (1. + max(c.r, max(c.g, c.b)))), 1.); }   // HDR into 10 bits; resolves cleanly
 `;
 
@@ -130,6 +133,8 @@ export const DEPTH = COMMON + VERTEX + /* wgsl */`
 
 export const SCENE = COMMON + VERTEX + /* wgsl */`
 override Q: i32 = 0;                                    // 0 low, 1 medium, 2 high
+override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 sun+flashlight
+fn on(b: i32) -> bool { return (OFF & b) == 0; }
 struct VO { @builtin(position) pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32 };
 @vertex fn vs(v: VI) -> VO {
   let w = place(v); return VO(u.vp * vec4f(w, 1.), w, v.n.xyz, v.c, v.uv * 8., u32(round(v.n.w * 127.)), v.room.w);
@@ -157,15 +162,18 @@ fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
   let T = select(normalize(cross(vec3f(0., 1., 0.), N0) + vec3f(1e-5, 0., 0.)), vec3f(1., 0., 0.), abs(N0.y) > .9); let B = cross(N0, T);
   var uv = i.uv; let near = clamp(1.6 - dist * .3, 0., 1.);
 
+  let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = textureSample(tField, sGrid, i.w.xz / GRID.xz);
+  let lod = max(.5 * log2(max(dot(gx, gx), dot(gy, gy))) + f32(textureNumLevels(tMA) - 1u), 0.);
   // Parallax: slide the texture along the view by its own height. Off on low.
-  if (Q > 0) {
-    let vt = vec2f(dot(V, T), dot(V, B)) / max(dot(V, N0), .25) * .011 * near; let g = dpdx(i.uv); let gy = dpdy(i.uv);
-    if (near > 0. && !leaf) { for (var k = 0; k < 2 + Q; k++) { let h = textureSampleGrad(tMN, sMat, uv, layer, g, gy).b; uv = mix(uv, i.uv + vt * (h - 1.), .7); } }
+  if (Q > 0 && on(2) && near > 0. && !leaf) {
+    let vt = vec2f(dot(V, T), dot(V, B)) / max(dot(V, N0), .25) * .011 * near;
+    for (var k = 0; k < 1 + Q; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, lod).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
   }
   let ma = textureSample(tMA, sMat, uv, layer); let mn = textureSample(tMN, sMat, uv, layer);
-  let ra = textureSample(tMA, sMat, uv * .73 + .31, 1); let rn = textureSample(tMN, sMat, uv * .73 + .31, 1);
-  var micro = vec2f(0.); if (Q > 0) { micro = (textureSample(tMN, sMat, uv * 5.3, 5).xy - .5) * near; }
-  let F = textureSample(tField, sGrid, i.w.xz / GRID.xz);
+  // Rust and moss share one extra layer. The decay map says where neither can appear, so skip the reads there.
+  var ra = vec4f(.35, .27, .22, .85); var rn = vec4f(.5, .5, .5, 1.);
+  if (on(1) && (F.b > .12 || F.g > .08) && !leaf) { let q = uv * .73 + .31; ra = textureSampleLevel(tMA, sLinW, q, 1, max(lod - .45, 0.)); rn = textureSampleLevel(tMN, sLinW, q, 1, max(lod - .45, 0.)); }
+  var micro = vec2f(0.); if (Q > 0 && on(2) && near > 0.) { micro = (textureSampleLevel(tMN, sLinW, uv * 5.3, 5, lod + 2.4).xy - .5) * near; }
 
   // Decay, blended along the height map so it settles into gaps and creeps over edges.
   let up = N0.y; let h = mn.b; var alb = ma.rgb * ma.rgb * i.c.rgb * i.c.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1.; var cav = mn.a;
@@ -183,18 +191,24 @@ fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
   let N = normalize(T * nt.x + B * nt.y + N0 * sqrt(max(1. - dot(nt, nt), .08))); let ao = i.c.a * mix(.45, 1., cav);
 
   // Indirect + lamps + orbs: one probe lookup.
-  let P = probe(i.w + N0 * select(.135, .03, leaf)); var E = irr(P, N); if (leaf) { E = max(E, irr(P, -N) * .7); }
+  var P = Pr(vec3f(.4), N0 * .3, 1.); if (on(8)) { P = probe(i.w + N0 * select(.135, .03, leaf)); } var E = irr(P, N); if (leaf) { E = max(E, irr(P, -N) * .7); }
   let nv = max(dot(N, V), 0.); let R = reflect(-V, N); let f0 = mix(.05, select(.05, .3, i.m == 2u) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough * .75);
   let dl = length(P.d); let Ld = P.d / max(dl, 1e-4);
   var dif = E * ao; var spec = P.c * clamp(dl, 0., 1.) * 4. * ggx(N, V, Ld, max(rough, .16), f0) * max(dot(N, Ld), 0.);
-  let rl = select(select(.0, .33, Q > 0), .5, Q > 1);
-  if (wet > .25 || rough < rl) { spec = mix(spec, vec3f(0.), wet) + reflect1(i.w + N0 * .02, R, i32(u.res.z)) * fr * max(smoothstep(rl, rl * .6, rough), smoothstep(.25, .75, wet)); }
+  // Every floor is the same plane, so one small mirrored picture serves every puddle and glossy tile.
+  let rl = select(.33, .5, Q > 1); let shine = select(0., smoothstep(rl, rl * .6, rough), Q > 0);
+  if (up > .9 && i.w.y < .27) {
+    let k = max(shine, smoothstep(.25, .75, wet)); var m = irr(P, R) * ao;
+    if (k > 0. && on(4)) { m = mix(m, decode(textureSampleLevel(tMirror, sLin, px / u.res.xy + nt * vec2f(1., -1.) * .09 * clamp(4. / dist, .2, 1.), 0.).rgb), k); }
+    spec = mix(spec, vec3f(0.), wet) + m * fr;
+  } else if (Q > 1 && shine > 0.) { spec += mix(irr(P, R) * ao, reflect1(i.w + N0 * .02, R, i32(u.res.z)), shine) * fr; }
   else { spec += irr(P, R) * fr * ao; }
 
   // Direct lights with their own shadow maps.
-  let nsun = dot(N, u.sunD.xyz); if (i.w.z > 12. && nsun > 0.) { let s = sunVis(i.w + N0 * .02) * u.sunC.rgb; dif += s * nsun; spec += s * ggx(N, V, u.sunD.xyz, max(rough, .08), f0) * nsun; }
-  let fl = flash(i.w + N0 * .012, Q > 0); let L = normalize(u.flashP.xyz - i.w); let nl = select(max(dot(N, L), 0.), abs(dot(N, L)), leaf); dif += fl.rgb * nl; spec += fl.rgb * ggx(N, V, L, max(rough, .08), f0) * nl;
-  if (u.flashP.w > .5) { let b = u.bounceP.xyz - i.w; let r2 = dot(b, b); dif += u.bounceC.rgb * max(dot(N, b) / sqrt(r2) * .8 + .2, 0.) / (r2 + 1.); }
+  let nsun = dot(N, u.sunD.xyz); if (on(16) && i.w.z > 12. && nsun > 0.) { let s = sunVis(i.w + N0 * .02) * u.sunC.rgb; dif += s * nsun; spec += s * ggx(N, V, u.sunD.xyz, max(rough, .08), f0) * nsun; }
+  if (on(16) && u.flashP.w > .5) {
+    let fl = flash(i.w + N0 * .012, Q > 0); let L = normalize(u.flashP.xyz - i.w); let nl = select(max(dot(N, L), 0.), abs(dot(N, L)), leaf); dif += fl.rgb * nl; spec += fl.rgb * ggx(N, V, L, max(rough, .08), f0) * nl;
+    let b = u.bounceP.xyz - i.w; let r2 = dot(b, b); dif += u.bounceC.rgb * max(dot(N, b) / sqrt(r2) * .8 + .2, 0.) / (r2 + 1.); }
 
   spec = min(spec, vec3f(5.)); var c = alb * dif + spec; if (glow) { c = i.c.rgb * select(5. * u.res.w * i.glow, 1.6, i.w.y < 3.); }
   let mode = i32(u.grid.w);
@@ -205,14 +219,60 @@ fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
   var o = encode(max(c, vec3f(0.))); o = vec4f(o.rgb + dith / 380., 1.); return o;
 }
 
+// The same rooms for the floor mirror: one texture read, plain light. Drawn small.
+@fragment fn fsMirror(i: VO) -> @location(0) vec4f {
+  let m = textureSample(tMA, sLinW, i.uv, min(i.m, 5u)).rgb; let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, i.w.y < 3.)); }
+  var alb = i.c.rgb * i.c.rgb * 1.6; if (i.m != 6u) { alb *= m * m; }
+  let F = textureSampleLevel(tField, sGrid, i.w.xz / GRID.xz, 0.); if (i.m < 3u) { alb = mix(alb, vec3f(.13, .07, .04), smoothstep(.25, .75, F.b)); }
+  var E = irr(probe(i.w + N * .135), N) * i.c.a; let ns = dot(N, u.sunD.xyz); if (i.w.z > 12. && ns > 0.) { E += u.sunC.rgb * sunVis(i.w + N * .02) * ns; }
+  let l = u.flashP.xyz - i.w; E += flash(i.w + N * .02, false).rgb * max(dot(N, normalize(l)), 0.); return encode(alb * E);
+}
+
+// Rooms past the loaded ones. No geometry: the ray walks from room to room through a small table,
+// asking only "wall, floor or open doorway?" at each one. Cost depends on how many pixels see that far.
+fn room(i: i32, j: i32, k: i32) -> vec4f { return textureLoad(tRooms, vec2i(((i % 64) + 64) % 64, j * 5 + k), 0); }
+fn hole(ty: i32, q: vec2f) -> f32 {                     // signed distance to the opening's edge, > 0 inside
+  if (ty == 0) { return -9.; } var a = vec4f(2.25, 3.75, .2, 2.75); if (ty == 2) { a = vec4f(1., 5., .2, 3.25); } if (ty == 3) { a = vec4f(.75, 5.25, .75, 3.25); }
+  return min(min(q.x - a.x, a.y - q.x), min(q.y - a.z, a.w - q.y));
+}
+fn mullion(x: f32) -> bool { return min(abs(x - 2.25), abs(x - 3.75)) < .05; }
+fn corridor(o: vec3f, d: vec3f, t0: f32) -> vec3f {
+  let s = vec2i(select(-1, 1, d.x > 0.), select(-1, 1, d.z > 0.)); let i0 = i32(round(u.grid.x / 6.)); var i = select(i0 - 1, i0 + 7, d.x > 0.); var j = clamp(i32(floor((o.z + d.z * t0) / 6.)), 0, 3);
+  let inv = 1. / select(min(d, vec3f(-1e-5)), max(d, vec3f(1e-5)), d >= vec3f(0.)); var last = max(t0, FOGR); var acc = vec3f(0.); var tr = 1.;
+  for (var k = 0; k < 16; k++) {
+    let b = vec2f(f32(i), f32(j)) * 6.; let e = vec3f(b.x + select(.12, 6.12, d.x > 0.), select(.25, 3.75, d.y > 0.), b.y + select(.12, 6.12, d.z > 0.)); let tm = (e - o) * inv; let t = min(tm.x, min(tm.y, tm.z)); let p = o + d * t;
+    let I = room(i, j, 1).rgb * 31.875 * u.res.w; let amb = I * .011 + .004;
+    if (t > last) { let a = exp(-(t - last) * .028); acc += amb * 1.3 * tr * (1. - a); tr *= a; last = t; if (tr < .03) { break; } }
+    let info = vec4i(room(i, j, 0) * 255. + .5); let l2 = p.xz - b; var n = vec3f(0.); var alb = vec3f(0.); var open = -9.;
+    if (tm.y <= t) {
+      n.y = -sign(d.y); alb = select(vec3f(.15), room(i, j, 3).rgb, d.y < 0.); alb = select(alb, alb * alb, d.y < 0.);
+      let h = select(vec2f(.16, 1.1), vec2f(1.1, .16), info.z == 1); if (d.y > 0. && all(abs(l2 - 3.1) < h) && I.r > 0.) { return acc + tr * I / max(I.r, max(I.g, I.b)) * 5. * u.res.w; }
+    } else {
+      let ax = tm.x <= t; var ty = 0; var q = vec2f(l2.x, p.y);
+      if (ax) { q.x = l2.y; ty = select(info.x, i32(room(i + 1, j, 0).x * 255. + .5), d.x > 0.); n.x = -f32(s.x); }
+      else { n.z = -f32(s.y); if (d.z < 0.) { ty = info.y; } else if (j == 3) { ty = 3; } else { ty = i32(room(i, j + 1, 0).y * 255. + .5); } }
+      open = hole(ty, q);
+      if (open > 0. && !(ty == 3 && mullion(q.x))) { if (ax) { i += s.x; } else if (ty == 3) { return acc + tr * sky(o, d, 2); } else { j += s.y; } continue; }
+      let w = room(i, j, select(2, 4, open > -.16)).rgb; alb = w * w * select(1., .4, p.y < 1.4 && open < -.16) * select(1., .25, abs(p.y - 1.4) < .03 && open < -.16);
+    }
+    let v = vec3f(b.x + 3.1, 3.5, b.y + 3.1) - p; let r2 = dot(v, v); let l = v / sqrt(r2);
+    var E = amb + I * (max(l.y, 0.) + .06) * max(dot(n, l), 0.) * .318 / (r2 + .4);
+    let ns = dot(n, u.sunD.xyz); if (j == 3 && ns > 0.) { let g = p.xy + u.sunD.xy * (ZW - p.z) / u.sunD.z; let x = g.x - b.x; if (hole(3, vec2f(x, g.y)) > 0. && !mullion(x)) { E += u.sunC.rgb * ns; } }
+    if (u.flashP.w > .5) { let f = p - u.flashP.xyz; let f2 = dot(f, f); let g = f / sqrt(f2); E += vec3f(1., .94, .84) * 26. * smoothstep(.8, .96, dot(g, u.flashD.xyz)) * max(-dot(n, g), 0.) / f2; }
+    return acc + tr * alb * E;
+  }
+  return acc;
+}
+
 // Far view: one triangle at the far plane, so it only shades pixels no wall has covered.
 struct FO { @builtin(position) pos: vec4f, @location(0) d: vec3f };
 @vertex fn vsSky(@builtin(vertex_index) k: u32) -> FO {
   let q = vec2f(f32((k << 1u) & 2u), f32(k & 2u)) * 2. - 1.; return FO(vec4f(q, 1., 1.), u.fwd.xyz + u.right.xyz * q.x * u.right.w + u.up.xyz * q.y * u.up.w);
 }
 @fragment fn fsSky(i: FO) -> @location(0) vec4f {
-  let d = normalize(i.d); let t = select(-u.cam.z, ZW - u.cam.z, d.z > 0.) / d.z; let w = u.cam.xyz + d * t; var c = vec3f(0.);
-  if (w.y > .3 && w.y < 3.7 && abs(w.x - u.grid.x - 21.) < 21.) { c = sky(u.cam.xyz, d, 5); }   // else: an unloaded room, leave it dark
+  let o = u.cam.xyz; let d = normalize(i.d); let tz = select(-o.z, ZW - o.z, d.z > 0.) / d.z; let tx = select(u.grid.x - o.x, u.grid.x + 42. - o.x, d.x > 0.) / d.x; var w = o + d * tz; var c = vec3f(0.);
+  if (tx < tz) { w = o + d * FOGR; let y = o.y + d.y * tx; if (y > 0. && y < 4.) { c = corridor(o, d, tx); } }      // past the loaded rooms
+  else if (w.y > .3 && w.y < 3.7) { c = sky(o, d, 5); }
   if (u.grid.w == 0.) { c = fog(c, w, i.pos.xy); } return encode(c);
 }
 
@@ -221,7 +281,7 @@ struct OO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
 @vertex fn vsOrb(@builtin(vertex_index) k: u32, @builtin(instance_index) n: u32) -> OO {
   let q = vec2f(f32(k & 1u), f32(k >> 1u)) * 2. - 1.; let o = u.orbP[n]; let w = o.xyz + (u.right.xyz * q.x + u.up.xyz * q.y) * .11 * o.w; return OO(u.vp * vec4f(w, 1.), q, u.orbC[n].rgb, w);
 }
-@fragment fn fsOrb(i: OO) -> @location(0) vec4f { let r = dot(i.q, i.q); if (r > 1.) { discard; } return encode(fog(i.c * (.25 + .9 * sqrt(1. - r)), i.w, i.pos.xy)); }
+@fragment fn fsOrb(i: OO) -> @location(0) vec4f { let r = dot(i.q, i.q); if (r > 1.) { discard; } let c = i.c * (.25 + .9 * sqrt(1. - r)); if (u.grid.w == 5.) { return encode(c); } return encode(fog(c, i.w, i.pos.xy)); }
 `;
 
 // ---------------------------------------------------------------- light: path-traced probes, a few blocks per frame

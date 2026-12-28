@@ -59,7 +59,10 @@ export function lampOf(i, j) {
 
 export function genRoom(i, j) {
   const T = THEMES[themeOf(i, j)];
-  const P = [], N = [], C = [], UV = [], M = [], SW = [], I = [];
+  const P = [], N = [], C = [], UV = [], M = [], SW = [];
+  // Index order is the LOD and the draw order: near things, then floor/ceiling, then wall backs, then fine detail.
+  // Drawing only the first part of the buffer drops the detail, so distant rooms cost no extra memory.
+  const parts = [[], [], [], []]; let I = parts[0]; const into = (k, f) => { const o = I; I = parts[k]; f(); I = o; };
   const vox = new Uint8Array(VR * VY * VR * 4);
   let rs = 100; const rnd = () => H(i, j, 7, rs++);
 
@@ -138,8 +141,10 @@ export function genRoom(i, j) {
   // ---- shell
   const zEnd = j === NZ - 1 ? 5.75 : 6, dark = T.wc.map(x => x * .35), ceil = [.5, .5, .49];
   stamp([0, 0, 0], [6, .25, 6], T.fc); stamp([0, 3.75, 0], [6, 4, 6], ceil);
+  I = parts[1];
   poly([[0, .25, 0], [6, .25, 0], [6, .25, 6], [0, .25, 6]], [0, 1, 0], T.floor, T.fc);
   poly([[0, 3.75, 0], [6, 3.75, 0], [6, 3.75, 6], [0, 3.75, 6]], [0, -1, 0], MAT.conc, ceil);
+  I = parts[0];
 
   // side: ax = axis the wall blocks, pl = its plane, s = direction into the room
   const wall = (ax, pl, s, type, lo, hi, owner) => {
@@ -151,7 +156,7 @@ export function genRoom(i, j) {
     for (const [a0, a1, y0, y1] of rects) {
       if (a1 - a0 < .02) continue;
       const lo2 = y0 === .25 ? .2 : y0, hi2 = y1 === 3.75 ? 3.8 : y1; // tuck under floor and ceiling: no hairline seams
-      poly([map(a0, lo2, 0), map(a1, lo2, 0), map(a1, hi2, 0), map(a0, hi2, 0)], n, T.wall, dark, .6);
+      into(2, () => poly([map(a0, lo2, 0), map(a1, lo2, 0), map(a1, hi2, 0), map(a0, hi2, 0)], n, T.wall, dark, .6));
       const cnt = Math.max(1, Math.round((a1 - a0) / 1.45)), w = (a1 - a0) / cnt;
       if (w < .3) continue;
       const ys = y1 - y0 > 2.5 ? [y0 + .16, y0 + 1.15, y1 - .1] : [y0 + .04, y1 - .04];
@@ -192,14 +197,14 @@ export function genRoom(i, j) {
   for (const a of [1, 2.35, 3.85, 5.2]) box(across ? [a, 3.57, .25] : [.25, 3.57, a], across ? [a + .16, 3.75, zEnd] : [6, 3.75, a + .16], MAT.paint, T.trim.map(x => x * .5 + .08), .025, { skip: 'y+' });
   const pc = [[.55, .16, .09], [.5, .5, .48], [.24, .36, .3]][Math.floor(rnd() * 3)];
   for (let k = 0; k < 2 + rnd() * 2; k++) { const a = .55 + k * .19, r = .04 + .045 * rnd(); tube(across ? [[.25, 3.44, a], [6, 3.44, a]] : [[a, 3.44, .25], [a, 3.44, zEnd]], r, 8, k & 1 ? MAT.rust : MAT.paint, k & 1 ? [.8, .8, .8] : pc); }
-  for (let k = 0; k < 2; k++) { const a = [.6 + rnd() * 4.8, 3.6, .3 + rnd() * .3], b = [.6 + rnd() * 4.8, 3.6, zEnd - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35); }
+  for (let k = 0; k < 2; k++) { const a = [.6 + rnd() * 4.8, 3.6, .3 + rnd() * .3], b = [.6 + rnd() * 4.8, 3.6, zEnd - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); into(3, () => tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35)); }
 
   // ---- lamp
   const L = lampOf(i, j), lx = L.x - i * RS, lz = L.z - j * RS, on = L.r > 0;
   box([lx - L.hx - .05, 3.52, lz - L.hz - .05], [lx + L.hx + .05, 3.62, lz + L.hz + .05], MAT.paint, [.16, .16, .16], .015);
   const lm = Math.max(L.r, L.g, L.b) || 1;
   poly([[lx - L.hx, 3.515, lz - L.hz], [lx + L.hx, 3.515, lz - L.hz], [lx + L.hx, 3.515, lz + L.hz], [lx - L.hx, 3.515, lz + L.hz]], [0, -1, 0], on ? MAT.glow : MAT.paint, on ? [L.r / lm, L.g / lm, L.b / lm] : [.3, .3, .3]);
-  for (const s of [-1, 1]) tube([[lx + s * L.hx * .7, 3.6, lz + s * L.hz * .7], [lx + s * L.hx * .7, 3.76, lz + s * L.hz * .7]], .015, 5, MAT.paint, [.1, .1, .1]);
+  for (const s of [-1, 1]) into(3, () => tube([[lx + s * L.hx * .7, 3.6, lz + s * L.hz * .7], [lx + s * L.hx * .7, 3.76, lz + s * L.hz * .7]], .015, 5, MAT.paint, [.1, .1, .1]));
 
   // ---- props: corners only, so the middle cross stays walkable
   const solidBox = (a, b, m, c, bev) => box(a, b, m, c, bev, { solid: true, skip: a[1] < .26 ? 'y-' : '' });
@@ -220,7 +225,7 @@ export function genRoom(i, j) {
       const r = .29, px = X + sx * .36, pz = Z + sz * .36, c = [[.6, .2, .08], [.16, .3, .42], [.62, .5, .12]][Math.floor(rnd() * 3)];
       tube([[px, .25, pz], [px, .5, pz], [px, .51, pz], [px, .55, pz], [px, .56, pz], [px, 1.12, pz]].map((p, q) => p), r, 16, MAT.paint, c);
       const ring = []; for (let q = 0; q < 16; q++) ring.push([px + Math.cos(q / 8 * Math.PI) * r, 1.12, pz + Math.sin(q / 8 * Math.PI) * r]); poly(ring, [0, 1, 0], MAT.rust, [.8, .8, .8]);
-      for (const y of [.27, .68, 1.1]) { const q = []; for (let e = 0; e <= 16; e++) q.push([px + Math.cos(e / 8 * Math.PI) * r, y, pz + Math.sin(e / 8 * Math.PI) * r]); tube(q, .016, 5, MAT.paint, c); }
+      for (const y of [.27, .68, 1.1]) { const q = []; for (let e = 0; e <= 16; e++) q.push([px + Math.cos(e / 8 * Math.PI) * r, y, pz + Math.sin(e / 8 * Math.PI) * r]); into(3, () => tube(q, .016, 5, MAT.paint, c)); }
       stamp([px - .25, .25, pz - .25], [px + .25, 1.1, pz + .25], c);
     }
   }
@@ -232,6 +237,7 @@ export function genRoom(i, j) {
     const vx = Math.floor(x * 4), vz = Math.floor(z * 4); if (vox[(vx + VR * (1 + VY * vz)) * 4 + 3]) continue;
     fern([x, .24, z], .16 + .34 * rnd() * d[1]);
   }
+  I = parts[3];
   for (let k = 0; k < 9; k++) { // hanging vines
     const x = .5 + rnd() * 5, z = rnd() < .5 ? .42 : zEnd - .2, d = decay(i * RS + x, j * RS + z); if (d[1] < .45) continue;
     const l = .4 + rnd() * 1.1, q = []; for (let t = 0; t <= 6; t++) q.push([x + Math.sin(t * 1.3 + k) * .04, 3.72 - l * t / 6, z + Math.cos(t + k) * .03]);
@@ -239,7 +245,21 @@ export function genRoom(i, j) {
     for (let t = 1; t <= 6; t++) for (let e = 0; e < 3; e++) blade(q[t], rnd() * 6.28, .1 + .07 * rnd(), .024, .02, green(), .07);
   }
 
+  // ---- distance to the nearest solid, stored in the alpha of empty voxels so light rays can leap over open space
+  {
+    const D = new Uint8Array(VR * VY * VR), at = (x, y, z) => x + VR * (y + VY * z);
+    for (let z = 0; z < VR; z++) for (let y = 0; y < VY; y++) for (let x = 0; x < VR; x++) { const o = at(x, y, z); D[o] = vox[o * 4 + 3] ? 0 : Math.min(20, x + 1, VR - x, y + 1, VY - y, z + 1, VR - z); }
+    for (const s of [1, -1]) for (let c = 0; c < VR; c++) for (let b = 0; b < VY; b++) for (let a = 0; a < VR; a++) {
+      const x = s > 0 ? a : VR - 1 - a, y = s > 0 ? b : VY - 1 - b, z = s > 0 ? c : VR - 1 - c, o = at(x, y, z); let m = D[o]; if (m < 2) continue; // m >= 2 means every neighbour is inside the room
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) m = Math.min(m, D[at(x + dx, y + dy, z - s)] + 1);
+      for (let dx = -1; dx <= 1; dx++) m = Math.min(m, D[at(x + dx, y - s, z)] + 1);
+      D[o] = Math.min(m, D[at(x - s, y, z)] + 1);
+    }
+    for (let o = 0; o < D.length; o++) if (D[o]) vox[o * 4 + 3] = D[o];
+  }
+
   // ---- pack
+  I = parts.flat(); const nNear = I.length, nFar = nNear - parts[3].length;
   const nv = M.length, vb = new ArrayBuffer(nv * STRIDE), dv = new DataView(vb), s16 = x => Math.max(-32767, Math.min(32767, Math.round(x * 32767))), s8 = x => Math.max(-127, Math.min(127, Math.round(x * 127)));
   if (nv > MAXV || I.length > MAXI) throw Error(`room ${i},${j} over budget: ${nv} verts, ${I.length} indices`);
   for (let k = 0, o = 0; k < nv; k++, o += STRIDE) {
@@ -251,7 +271,21 @@ export function genRoom(i, j) {
   const ib = new Uint16Array(I.length + (I.length & 1)); ib.set(I);
   const field = new Uint8Array(FR * FR * 4);
   for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) decay(i * RS + (x + .5) * RS / FR, j * RS + (z + .5) * RS / FR).forEach((v, e) => field[(x + z * FR) * 4 + e] = v * 255);
-  return { i, j, vb, ib: ib.buffer, nv, ni: I.length, vox: vox.buffer, field: field.buffer, lamp: L };
+  let wet = 0; for (let k = 0; k < field.length; k += 4) wet = Math.max(wet, field[k] / 255);
+  return { i, j, nFar, wet: wet > .27, gloss: T.floor === MAT.tile, vb, ib: ib.buffer, nv, ni: I.length, vox: vox.buffer, field: field.buffer, lamp: L };
+}
+
+// ---- the far corridor table: 5 texels per room, enough to draw a room as a plain lit box
+export const FARN = 64;
+export function farTable(i0) {
+  const t = new Uint8Array(FARN * NZ * 5 * 4), avg = { 0: .44, 2: .22, 3: .5, 4: .2, 5: .36 };
+  for (let i = i0 - 28; i < i0 + 36; i++) for (let j = 0; j < NZ; j++) {
+    const T = THEMES[themeOf(i, j)], L = lampOf(i, j), x = ((i % FARN) + FARN) % FARN, put = (k, a) => a.forEach((v, e) => t[(x + (j * 5 + k) * FARN) * 4 + e] = Math.max(0, Math.min(255, v)));
+    let moss = 0, water = 0; for (const a of [1.5, 4.5]) for (const b of [1.5, 4.5]) { const d = decay(i * RS + a, j * RS + b); moss += d[1] / 4; water += d[0] / 4; }
+    const tint = (c, m, dirt) => c.map(v => Math.sqrt(v * v * 1.7 * avg[m] * dirt) * 255), fl = tint(T.fc, T.floor, .8 - .3 * water), mo = [.085, .125, .02].map(v => Math.sqrt(v) * 255), mk = smooth(.3, .7, moss);
+    put(0, [edgeX(i, j), edgeZ(i, j), L.hx > .5 ? 1 : 0, 255]); put(1, [L.r * 8, L.g * 8, L.b * 8, 255]); put(2, [...tint(T.wc, T.wall, .75), 255]); put(3, [...fl.map((v, e) => v + (mo[e] - v) * mk), 255]); put(4, [...tint(T.trim, MAT.paint, .7), 255]);
+  }
+  return t;
 }
 
 // Worker entry

@@ -11,15 +11,24 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 
 ## Frame
 1. Flashlight shadow map (only when it moved). Sun shadow map only when rooms stream in.
-2. Light probes: N blocks of 24x4x24, three quarters of them in visible rooms. Copied into the 168x16x96 grid.
+2. Light probes: N blocks of 24x4x24, three quarters of them in visible rooms, a quarter of the budget once the light has settled. Rays leap: every empty voxel stores its distance to the nearest solid.
 3. Far view: a few 64x64 tiles into the spare panorama, cross-faded when complete.
 4. Fog volume, one march per column.
-5. Rooms, orbs, sky in one 4x MSAA pass. Depth and MSAA colour are discarded, never written to memory.
-6. Bloom, then tone map + sharpen + upscale in one pass.
+5. Floor mirror: all floors share one plane, so one small mirrored picture serves every puddle. Skipped when no wet or glossy floor is visible.
+6. Rooms (nearest first), orbs, sky in one 4x MSAA pass. Depth and MSAA colour are discarded, never written to memory.
+7. Bloom, then tone map + sharpen + upscale in one pass.
+
+## Levels of detail along a corridor
+- Up to 11 m: full mesh. Beyond: the same index buffer, stopped before the fine detail.
+- Past the loaded window (18 m or more): no geometry. The background shader walks from room to room through a 64x20 texel table (`farTable`), up to 16 rooms.
+
+## Measurements
+Arm Valhall phone, medium, 912x1648, before the changes above (ms):
+far view 1.65, fog 0.07, light probes 6.53, rooms 25.94, bloom and output 1.93. Average 22.2 fps.
+
+The panel has a cost test that replays the same frames with one feature removed at a time.
 
 ## Optimisation candidates
-- Empty-space skipping for the voxel march (4x4x4 occupancy level).
-- Low-tier shader without the rust layer fetch where the decay map says there is none.
 - 16-bit shader floats where the GPU offers them.
-- Stop updating probes that have settled.
+- Fewer probes in open air (50 cm grid away from surfaces).
 - Rendering only the half of the panorama that visible windows face.

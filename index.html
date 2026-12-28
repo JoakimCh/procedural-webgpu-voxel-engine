@@ -22,6 +22,7 @@ dialog{border:0;border-radius:10px;padding:0;width:min(440px,calc(100vw - 24px))
 dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}h2{font:600 27px/1 "Barlow Condensed",sans-serif;margin:0}h3{font-size:16px;margin:18px 0 8px}dialog button{background:#352c24}dialog button[aria-pressed=true]{background:var(--ink)}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 0 auto;padding:0 6px}.rows div{display:grid;grid-template-columns:1fr auto;padding:4px 0}.rows span{color:var(--dim)}.rows b{font-weight:600;font-variant-numeric:tabular-nums}.rows i{grid-column:1/-1;height:4px;background:var(--hot);border-radius:2px;margin-top:3px}
 textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(--ink);border:0;border-radius:6px;padding:10px;font:500 16px/1.4 Barlow,sans-serif;resize:vertical}.go{width:100%;margin-top:18px;background:var(--hot)!important;color:#1a0d05}
+.wide{width:100%;margin-top:8px}
 .keys{color:var(--dim);margin:16px 0 0;font-size:15px}
 @media(max-width:400px){#acts{gap:6px}#acts button{padding:0 11px}}
 </style>
@@ -39,6 +40,7 @@ textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(
   <h3>Quality</h3><div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
   <h3>View</h3><div class="seg"><button data-v="0">Final</button><button data-v="1">Light</button><button data-v="2">Normals</button><button data-v="3">Colour</button><button data-v="4">Voxels</button></div>
   <button id="bench" class="go">Run 20 second benchmark</button>
+  <button id="cost" class="wide">Find what costs most (about a minute)</button>
   <div id="resultBox" hidden><textarea id="result" readonly aria-label="Benchmark result"></textarea><button id="copy">Copy result</button></div>
   <p class="keys">Keyboard: WASD walk, Shift run, F flashlight, E orb, L lamps, T tour, V view.</p>
 </div></dialog>

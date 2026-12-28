@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deck: a WebGPU engine</title>
+<meta name="claude:search" content="A real-time 3D tech demo in raw WebGPU: walk through an endless, overgrown spaceship deck generated from maths. Path-traced voxel lighting, puddle reflections, a flashlight, throwable glowing orbs, a view into a giant hall and out to space. Has quality levels, debug views, GPU timings and a benchmark. Works by touch or keyboard, like a first-person walking game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Barlow+Condensed:wght@600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#14110e;--ink:#f3ede2;--dim:#bdb3a3;--hot:#e8703a;--glass:rgba(24,20,16,.62)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:500 16px/1.45 Barlow,system-ui,sans-serif;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}canvas:active{cursor:grabbing}
+button{font:600 15px/1 Barlow,system-ui,sans-serif;color:var(--ink);background:var(--glass);border:0;border-radius:6px;min-height:46px;padding:0 15px;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:active{transform:translateY(1px)}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+#open{position:fixed;top:12px;left:12px;display:flex;align-items:baseline;gap:8px;padding:12px 14px}#fps{font:600 24px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#ms{color:var(--dim);font-variant-numeric:tabular-nums}
+#acts{position:fixed;right:12px;bottom:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#note{position:fixed;left:12px;right:12px;bottom:74px;margin:auto;width:fit-content;max-width:520px;padding:10px 14px;border-radius:6px;background:var(--glass);text-align:center;pointer-events:none}
+#stick{position:fixed;left:-56px;top:-56px;width:112px;height:112px;border-radius:50%;border:2px solid rgba(243,237,226,.35);pointer-events:none}#knob{position:absolute;inset:32px;border-radius:50%;background:rgba(243,237,226,.55)}
+#boot{position:fixed;inset:0;background:var(--bg);display:grid;align-content:end;padding:clamp(20px,6vw,64px)}#boot h1{font:600 clamp(40px,9vw,84px)/.95 "Barlow Condensed",sans-serif;margin:0 0 12px;max-width:11em;text-wrap:balance}#boot p{margin:0 0 24px;max-width:56ch;color:var(--dim)}#track{height:5px;background:#3a322a}#bar{height:100%;width:0;background:var(--hot)}.bad #track{display:none}
+dialog{border:0;border-radius:10px;padding:0;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:#1d1814;color:var(--ink)}dialog::backdrop{background:rgba(0,0,0,.25)}dialog>div{padding:18px}
+dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}h2{font:600 27px/1 "Barlow Condensed",sans-serif;margin:0}h3{font-size:16px;margin:18px 0 8px}dialog button{background:#352c24}dialog button[aria-pressed=true]{background:var(--ink)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 0 auto;padding:0 6px}.rows div{display:grid;grid-template-columns:1fr auto;padding:4px 0}.rows span{color:var(--dim)}.rows b{font-weight:600;font-variant-numeric:tabular-nums}.rows i{grid-column:1/-1;height:4px;background:var(--hot);border-radius:2px;margin-top:3px}
+textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(--ink);border:0;border-radius:6px;padding:10px;font:500 16px/1.4 Barlow,sans-serif;resize:vertical}.go{width:100%;margin-top:18px;background:var(--hot)!important;color:#1a0d05}
+.keys{color:var(--dim);margin:16px 0 0;font-size:15px}
+@media(max-width:400px){#acts{gap:6px}#acts button{padding:0 11px}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D view of the deck. Drag to look, use the left side of a touch screen or WASD to walk."></canvas>
+<button id="open" aria-label="Performance, quality and debug views"><span id="fps">0</span> fps <span id="ms"></span></button>
+<div id="stick" hidden><div id="knob"></div></div>
+<p id="note">Touring by itself. Drag the left side to walk, the right side to look.</p>
+<div id="acts"><button id="bTour" aria-pressed="true">Tour</button><button id="bLamps" aria-pressed="true">Lamps</button><button id="bFlash" aria-pressed="false">Flashlight</button><button id="bOrb">Throw orb</button></div>
+<dialog id="panel"><div>
+  <header><h2>Engine</h2><button id="close">Close</button></header>
+  <div class="rows" id="stats"></div>
+  <h3>GPU time per pass</h3><div class="rows" id="gpu"></div>
+  <h3>Quality</h3><div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+  <h3>View</h3><div class="seg"><button data-v="0">Final</button><button data-v="1">Light</button><button data-v="2">Normals</button><button data-v="3">Colour</button><button data-v="4">Voxels</button></div>
+  <button id="bench" class="go">Run 20 second benchmark</button>
+  <div id="resultBox" hidden><textarea id="result" readonly aria-label="Benchmark result"></textarea><button id="copy">Copy result</button></div>
+  <p class="keys">Keyboard: WASD walk, Shift run, F flashlight, E orb, L lamps, T tour, V view.</p>
+</div></dialog>
+<div id="boot"><h1 id="bootT">Building the ship from maths</h1><p id="bootS">No models or images to download. Your GPU is making the materials, the light and the view outside right now.</p><div id="track"><div id="bar"></div></div></div>
+<script type="module">
+import { boot } from './js/main.js';
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => { const { cam, st } = globalThis.engine; return { x: cam.x, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, tour: st.tour }; });
+if (hot?.ready) hot.ready(d => boot(d ?? {})); else boot(hot?.data ?? {});
+</script>
+</body>
+</html>

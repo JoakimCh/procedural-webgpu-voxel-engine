@@ -58,10 +58,10 @@ Plain JavaScript modules in `js/`, started by `js/main.js`:
 | `node tools/plan.mjs 1 24` | plans 24 ships and builds the rooms of one, without a GPU: everything reachable, everything fits |
 | `node tools/menu.js 390x780` | goes through the menu's tabs, fullscreen and the action line; under 600 wide it is a phone |
 | `node tools/built.mjs 7 all` | builds a whole ship, then walks and crawls through its voxels: is it the planned ship? One deck: `7 1` |
-| `node tools/maps.js 390x780` | presses the buttons of both maps, with pictures (needs Playwright) |
-| `node tools/check.js tram` | plays through `tools/checks/tram.js` headless on this machine (needs Playwright). `tram:ride,walls` runs only those |
+| `node tools/maps.js 390x780` | presses the buttons of both maps, with pictures |
+| `node tools/check.js tram` | plays through `tools/checks/tram.js` headless on this machine. `tram:ride,walls` runs only those |
 | `node tools/device.mjs` | lists the devices: this PC, and phones and tablets over adb |
 | `node tools/device.mjs all bench` | the benchmark on all of them at once, as one table. `phone,tablet`, a check and a quality also work |
 | `node tools/shot.js '[...]'` | pictures of fixed views. `"sim":1` runs the simulation meanwhile, `"open":1` opens all furniture |
 
-The first two need only Node. Those that open a browser need Playwright, and `device.mjs` needs Chrome, plus adb for phones and tablets. More about the checks is in [docs/design.md](docs/design.md#testing).
+`plan.mjs` and `built.mjs` need only Node, `device.mjs` needs Chrome, plus adb for phones and tablets, and the others need Playwright. More about the checks is in [docs/design.md](docs/design.md#testing).

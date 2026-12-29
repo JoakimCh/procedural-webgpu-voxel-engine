@@ -2,10 +2,10 @@
 import * as W from './world.js';
 import { mod } from './maths.js';
 import { cam, G, grid, slots, slotOf, ringOf, listOf, sides, spare, pages, here, SIDE, UPS } from './state.js';
-import { deck, plan, roomId, useShip, useDeck, onDeck, holesAt, hallAt, edge, OPENING, GAP, crawlAt, hatchesAt } from './deck.js';
+import { deck, plan, roomId, useShip, useDeck, onDeck, holesAt, hallAt, edge, OPENING, GAP, crawlAt, hatchesAt, ductAt } from './deck.js';
 import { sendLetters } from './letters.js';
 import { MAXG } from './plates.js';
-import { has, LINK, NEXT, LANE, FLOOR, ROOF, HOLE } from './crawl.js';
+import { has, LINK, NEXT, LANE, FLOOR, ROOF, HOLE, DUCT, DUCT_FLOOR, MOUTH } from './crawl.js';
 import { resetDoors, doorGap } from './doors.js';
 import { wetRoom } from './water.js';
 import { SHAFT as WELL } from './ship.js';
@@ -43,7 +43,7 @@ function needs() {
   const step = (s, k, n) => { const a = s.i + NEXT[k][0], b = s.j + NEXT[k][1], t = slotOf(a, b); if (a < i0 || b < j0 || a >= i0 + NX || b >= j0 + NZ || t.out || t.need <= s.need + n) return; t.need = s.need + n; if (n) q.push(t); else q.unshift(t); };
   while (q.length) { const s = q.shift(), { i, j } = s; if (s.out || s.need > ONWARD) continue; const b = crawlAt(i, j);
     for (let k = 0; k < 4; k++) { const ax = k > 1 ? 2 : 0, u = i + (k === 1), v = j + (k === 3); if (W.OPENS(ax ? W.edgeZ(u, v) : W.edgeX(u, v))) step(s, k, W.doorAt(ax, u, v) ? 1 : 0); }
-    if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) step(s, k >> 1, cam.inside ? 0 : 2); for (const { h, k } of hatchesAt(i, j)) if (!h.inner || cam.inside) step(s, k, 1); }
+    if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) step(s, k >> 1, cam.inside ? 0 : 2); const air = cam.inside && ductAt(i, j); if (air) for (let k = 0; k < 4; k++) if (has(air, 0, k) || has(air, MOUTH, k)) step(s, k, 0); for (const { h, k } of hatchesAt(i, j)) if (!h.inner || cam.inside) step(s, k, 1); }
   for (const s of slots) if (!s.ready && s.need <= ONWARD) request(s);
 }
 function request(s) { const k = s.i + ',' + s.j + ',' + s.d; if (grid.pending.has(k)) return; const q = grid.queue.find(q => q.k === k); if (q) q.s = s; else grid.queue.push({ k, s, i: s.i, j: s.j, d: s.d }); }
@@ -156,7 +156,7 @@ export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
     }
     // Behind the walls: on through the crawlway while you are in it, and through hatches that stand open.
     const on = (k, a0, a1, y0, y1) => { const [u, v] = NEXT[k], ax = k > 1, at = ax ? cam.z : cam.x, pl = ((ax ? j : i) + (k & 1)) * RS, base = (ax ? i : j) * RS; if ((ax ? j - cj : i - ci) * (u + v) < 0) return; const q = Math.abs(at - pl) < .5 && depth === 0 ? r : rectOf(ax, pl, base + a0, base + a1, y0, y1); if (!q) return; const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) visit(i + u, j + v, c, depth + 1, up); };
-    if (cam.inside && !start) { const b = crawlAt(i, j); if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) on(k >> 1, ...LANE[k & 1], FLOOR, ROOF); }
+    if (cam.inside && !start) { const b = crawlAt(i, j); if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) on(k >> 1, ...LANE[k & 1], FLOOR, ROOF); const air = ductAt(i, j); if (air) for (let k = 0; k < 4; k++) if (has(air, 0, k) || has(air, MOUTH, k)) on(k, ...DUCT, DUCT_FLOOR, ROOF); }
     if (deck.ajar.size) for (const { h, k } of hatchesAt(i, j)) if (!h.inner && deck.ajar.has(h.name)) on(k, ...HOLE);
     // Up and down through the holes in ceiling and floor.
     if (s.holes) for (const h of s.holes) { const to = h.up ? 1 : -1; if (up * to < 0 || own + up + to < grid.low || own + up + to > grid.low + 2 || start || !!h.inner !== !!cam.inside || h.lift && !inShaft(i, j)) continue; const y = fl + (h.up ? 4 : 0), x = i * RS, z = j * RS, q = Math.abs(cam.y - y) < .35 && cam.x > x + h.x0 - .3 && cam.x < x + h.x1 + .3 && cam.z > z + h.z0 - .3 && cam.z < z + h.z1 + .3 ? r : outline([[x + h.x0, y, z + h.z0], [x + h.x1, y, z + h.z0], [x + h.x1, y, z + h.z1], [x + h.x0, y, z + h.z1]]); if (!q) continue; if (h.hall && !h.up && slotOf(i, j, up - 1)?.high) { const t = outline([[x + h.x0, y + 3.75, z + h.z0], [x + h.x1, y + 3.75, z + h.z0], [x + h.x1, y + 3.75, z + h.z1], [x + h.x0, y + 3.75, z + h.z1]]); if (t) for (const e of [0, 1]) { q[e] = Math.min(q[e], t[e]); q[e + 2] = Math.max(q[e + 2], t[e + 2]); } }   // pipes from below stand up through it

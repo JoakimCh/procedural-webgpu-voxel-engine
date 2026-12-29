@@ -6,8 +6,11 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] Danger labels on electrical parts, names at tram stops, emergency points
 - [x] Tall rooms open from deck to deck, with the galleries looking into them
 - [x] Comfort by rank: from bunkroom to captain's cabin, seen in space, materials, light, furniture and private bathrooms
-- [ ] Air ducts you can enter: grilles, fire dampers, fans with a button to turn them aside
+- [x] Air ducts you can enter: grilles, fire dampers, fans with a button to turn them aside
 - [ ] Robots that use their hatches and bot bays
+  - [ ] Bot bays as a real storage and maintenance room: charging and parking spots, spare parts, robots that go there to charge and rest
+  - [ ] A repair bot hanging from a rail under the ceiling, working on parked and broken robots while you watch
+  - [ ] The same rail and arm in some surgeries, as a surgical robot with lamps and fine instruments over the operating table (build the rail once, for both)
 
 ## Later
 - [ ] Power you can repair in the ship: fuses, junction boxes, switchboards

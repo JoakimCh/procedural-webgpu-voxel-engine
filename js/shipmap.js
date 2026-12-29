@@ -5,10 +5,10 @@ import { ZONE_COLOURS, INSET, ARCH, GALLERY, BULKHEAD, HATCH } from './ship.js';
 import { SOLID, DOOR, WIN, GAP } from './deck.js';
 import { SHAFT as WELL, SHAFT_CAR } from './ship.js';
 import { TRAILS, sidesOf } from './trails.js';
-import { crawlBoxes, has, RUN, SHAFT, UP, DOWN } from './crawl.js';
+import { crawlBoxes, ductBoxes, has, RUN, SHAFT, UP, DOWN, DUCT } from './crawl.js';
 
 export const WAYS = new Set(['corridor', 'atrium', 'station', 'tram']);
-export const INK = { way: '#5b6f69', wall: '#17120e', window: '#8fd3ea', door: '#f3ede2', bulkhead: '#f08347', hatch: '#e86aa6', gallery: '#7fe0f5', climb: '#f3ede2', broken: '#ff5a3c', crawl: '#e0803f', box: 'rgba(224,128,63,.5)', shaft: '#6fd08c', crew: '#ffffff', bot: '#4fb3e0' };
+export const INK = { way: '#5b6f69', wall: '#17120e', window: '#8fd3ea', door: '#f3ede2', bulkhead: '#f08347', hatch: '#e86aa6', gallery: '#7fe0f5', climb: '#f3ede2', broken: '#ff5a3c', crawl: '#e0803f', box: 'rgba(224,128,63,.5)', shaft: '#6fd08c', crew: '#ffffff', bot: '#4fb3e0', duct: '#c9d2ce', grille: '#17120e', damper: '#ff8a3c', fan: '#ffd23f' };
 export const shade = (D, i, j, r) => WAYS.has(r.type) ? INK.way : ZONE_COLOURS[r.zone];
 const N4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 function each(D, [i0, j0, i1, j1], f) { for (let j = Math.max(0, j0); j < Math.min(D.deck.W, j1); j++) for (let i = Math.max(0, i0); i < Math.min(D.deck.L, i1); i++) { const r = D.roomAt(i, j); if (r) f(i, j, r); } }
@@ -44,5 +44,10 @@ export function paintCrawl(p, D, area, full = true) {
     crawlBoxes(bits, []).forEach(([a, b]) => { if (a[1] < 1) return; const over = [0, 1, 2, 3].some(k => has(bits, RUN, k) && !D.thick(i, j, k) && (k < 2 ? b[2] - a[2] : b[0] - a[0]) > 5 && (k < 2 ? a[0] : a[2]) === (k & 1 ? 4.75 : .25)); p.fillStyle = over ? INK.box : INK.crawl; p.fillRect(X + a[0], Z + a[2], b[0] - a[0], b[2] - a[2]); });
     if (full) for (let k = 0; k < 4; k++) if (has(bits, SHAFT, k) && (has(bits, UP, k) || has(bits, DOWN, k))) { const m = k & 1 ? 5.25 : .75, [x, z] = k < 2 ? [m, 3] : [3, m]; p.fillStyle = INK.shaft; p.fillRect(X + x - .5, Z + z - .5, 1, 1); } });
   if (full) each(D, area, (i, j, r) => { for (const { h, k, inner } of D.hatchesAt(i, j)) { if (!inner && r.type === 'corridor') continue; const e = inner ? k & 1 ? 4.55 : 1.45 : k & 1 ? 5.75 : .25, [x, z] = k < 2 ? [e, 3] : [3, e], s = h.kind === 'crew' ? .75 : .55; p.fillStyle = INK.wall; p.fillRect(i * 6 + x - s - .2, j * 6 + z - s - .2, 2 * s + .4, 2 * s + .4); p.fillStyle = h.state === 'jammed' && !D.deck.ajar.has(h.name) ? INK.broken : INK[h.kind]; p.fillRect(i * 6 + x - s, j * 6 + z - s, 2 * s, 2 * s); } });
+}
+// The air ducts large enough to crawl in, with their grilles, dampers and fans.
+export function paintDucts(p, D, area, full = true) {
+  const M = (DUCT[0] + DUCT[1]) / 2; each(D, area, (i, j) => { p.fillStyle = INK.duct; for (const [a, b] of ductBoxes(D.ductAt(i, j))) p.fillRect(i * 6 + a[0], j * 6 + a[2], b[0] - a[0], b[2] - a[2]); });
+  if (full) each(D, area, (i, j) => { for (const q of D.airAt(i, j)) { const [x, z] = q.kind === 'grille' ? [M, M] : q.kind === 'damper' ? q.ax ? [M, 6] : [6, M] : q.k < 2 ? [q.k & 1 ? 6 : 0, M] : [M, q.k & 1 ? 6 : 0], s = q.kind === 'fan' ? .8 : q.kind === 'damper' ? .5 : .28; p.fillStyle = INK[q.kind]; p.fillRect(i * 6 + x - s, j * 6 + z - s, 2 * s, 2 * s); } });
 }
 export const paintTram = (p, c) => { p.fillStyle = c.power ? INK.door : INK.broken; p.fillRect(c.x - 2.3, c.z - 1.2, 4.6, 2.4); };

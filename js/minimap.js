@@ -3,7 +3,7 @@
 import { cam, st, store } from './state.js';
 import { tram } from './tram.js';
 import * as own from './deck.js';
-import { paintDeck, paintCrawl, paintClimbs } from './shipmap.js';
+import { paintDeck, paintCrawl, paintDucts, paintClimbs } from './shipmap.js';
 const { deck } = own;
 
 const SIZE = 124, CELL = 20, N = 9, HALF = N >> 1;   // SIZE, CELL: pixels on screen; N: cells painted, more than fit
@@ -17,7 +17,7 @@ export function startMini() {
 }
 function paint(ci, cj) { // the cells around ci, cj; one unit is a metre
   const u = CELL * dpr / 6, x0 = (ci - HALF) * 6, z0 = (cj - HALF) * 6, area = [ci - HALF, cj - HALF, ci + HALF + 1, cj + HALF + 1]; p.setTransform(1, 0, 0, 1, 0, 0); p.clearRect(0, 0, page.width, page.height); p.setTransform(u, 0, 0, u, -x0 * u, -z0 * u);
-  paintDeck(p, own, area); paintCrawl(p, own, area, cam.inside); paintClimbs(p, own, area);
+  paintDeck(p, own, area); paintCrawl(p, own, area, cam.inside); if (cam.inside) paintDucts(p, own, area); paintClimbs(p, own, area);
 }
 export function drawMini() {
   if (!g || !st.mini || !deck.S) return; const c = deck.S.tram?.d === deck.d && Math.abs((tram.car?.x ?? 1e9) - cam.x) < 24 ? tram.car : null, key = `${(cam.x * 8) | 0},${(cam.z * 8) | 0},${(cam.yaw * 24) | 0},${deck.d},${c ? (c.x * 4) | 0 : ''}`; if (key === shown && ship === deck.S) return; shown = key;

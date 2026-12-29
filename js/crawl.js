@@ -49,23 +49,33 @@ export function crawl(P, rnd) {
   return { cells, runs, ladders, hatches: kept };
 }
 
-// AIR DUCTS you can get into. A duct is as wide as the number of rooms it serves asks for, so it narrows away from the air plants:
-// tall enough to walk in, then to crawl in, then a pipe. The large ones join the crawlways where they touch, open into rooms
-// and corridors by grilles, and are blocked by fire dampers at the bulkheads and by the fan at each plant.
-export const WALK = 90, CRAWL = 14;
+// AIR DUCTS you can get into. A duct is as large as the number of rooms it serves asks for: from CRAWL rooms on it is a box under the
+// ceiling with room for a person lying down. It leaves the air plant through the fan in its wall, meets the crawlways where they cross, has
+// grilles to drop out of, and fire dampers where a bulkhead can cut it off. Smaller ones, and those with no way in, are drawn flat by lines.js.
+export const CRAWL = 14, DUCT = [3.5, 4.25], DUCT_FLOOR = 3.25, MOUTH = 4, GRILLE = 8;   // bits of a cell: 0..3 it goes on to that side, MOUTH + k: it opens into this room through that wall, GRILLE: in its floor
+export function ductBoxes(bits) { // the space inside, like crawlBoxes()
+  const out = [], [p, q] = DUCT, put = (x0, x1, z0, z1) => out.push([[x0, DUCT_FLOOR, z0], [x1, ROOF, z1]]);
+  if (bits & 3) put(bits & 1 ? 0 : p, bits & 2 ? 6 : q, p, q); if (bits & 12) put(p, q, bits & 4 ? 0 : p, bits & 8 ? 6 : q);
+  if (bits >> MOUTH & 1) put(0, .25, p, q); if (bits >> MOUTH + 2 & 1) put(p, q, 0, .25); return out;
+}
 // A fan fills the duct. Its service button stops it and swings it aside on a hinge, or back again; that needs power and a working motor.
-// Without either it stands still and blocks the way until the power is back or somebody cranks it open by hand.
-export const fanState = (P, fan) => fan.aside ? 'aside' : fan.broken || !P.rooms[fan.room].live ? 'still' : 'turning';
-export const pressFan = (P, fan) => { if (fan.broken || !P.rooms[fan.room].live) return false; fan.aside = !fan.aside; return true; };
-export const crankFan = fan => { fan.aside = !fan.aside; };
+// Without either it stands still and blocks the way until somebody cranks it aside by hand.
 export function ducts(P, rnd) {
-  const { L, W, rooms, cell } = P, runs = [], joins = [], grilles = [], dampers = [], fans = [], net = new Map(), pos = a => ({ x: a % L, z: Math.floor(a / L) % W, d: Math.floor(a / L / W) });
-  for (const e of P.crawl.runs) for (const p of [e.a, e.b]) net.set(P.at(Math.floor(p[0]), Math.floor(p[1]), e.d), p);   // a duct joins the crawlway of a corridor it passes through
-  for (const e of P.lines.air) { e.size = e.n >= WALK ? 'walk' : e.n >= CRAWL ? 'crawl' : 'pipe'; if (e.size !== 'pipe') runs.push(e); }
-  const shut = new Set(P.doors.filter(q => q.t === 'bulkhead').map(q => P.at(q.x, q.z, q.d) * 2 + q.ax)), next = new Map(), link = (a, b) => (next.get(a) || next.set(a, []).get(a)).push(b); for (const e of runs) { link(e.a, e.b); link(e.b, e.a); }
-  for (const e of runs) { const lo = Math.min(e.a, e.b), s = Math.abs(e.a - e.b), t = rnd(); if (s === 1 && shut.has(lo * 2) || s === L && shut.has(lo * 2 + 1)) dampers.push({ a: e.a, b: e.b, state: t < .45 ? 'open' : t < .8 ? 'shut' : 'stuck half open' }); const r = rooms[cell[e.b]]; if (P.types[r.type].feeds === 'air' && cell[e.a] !== cell[e.b]) fans.push({ a: e.a, b: e.b, room: r.id, broken: rnd() < .25, aside: false }); }
-  // walk every duct from its plant: a join or a grille every few cells, always one where it gets too narrow to go on
-  const seen = new Set(), corner = a => net.get(a);
-  for (const start of next.keys()) { if (seen.has(start)) continue; const Q = [[start, 3, 9]]; seen.add(start); for (const [a, g, j] of Q) { const r = rooms[cell[a]], p = pos(a), c = corner(a), end = next.get(a).length === 1, G = r.shaft === undefined && r.type !== 'atrium' && (g >= 6 || end), J = !!c && j >= 9; if (G) grilles.push({ ...p, room: r.id, state: r.damp > .6 || rnd() < .15 ? 'fallen off' : rnd() < .2 ? 'screwed shut' : 'loose' }); if (J) joins.push({ ...p, to: c }); for (const b of next.get(a)) if (!seen.has(b)) { seen.add(b); Q.push([b, G ? 1 : g + 1, J ? 1 : j + 1]); } } }
-  grilles.forEach((g, k) => g.name = 'G' + (k + 1)); return { runs, joins, grilles, dampers, fans };
+  const { L, W, rooms, cell } = P, cells = {}, runs = [], grilles = [], dampers = [], fans = [], pos = a => ({ i: a % L, j: Math.floor(a / L) % W, d: Math.floor(a / L / W) });
+  const room = a => rooms[cell[a]], plant = a => P.types[room(a).type].feeds === 'air', set = (a, b) => { cells[a] = (cells[a] || 0) | 1 << b; }, side = (a, b) => b - a === -1 ? 0 : b - a === 1 ? 1 : b < a ? 2 : 3;
+  const near = P.lines.air.filter(e => (e.n || 1) >= CRAWL && Math.abs(e.a - e.b) <= L && [e.a, e.b].every(a => room(a).shaft === undefined && !['lift', 'stairs'].includes(room(a).type)) && !(plant(e.a) && plant(e.b)));
+  for (const e of near) for (const [a, b] of [[e.a, e.b], [e.b, e.a]]) set(a, plant(a) ? MOUTH + side(a, b) : side(a, b));
+  // Only what can be got into: every connected stretch needs a mouth, or a crawlway that runs into it.
+  const next = new Map(), link = (a, b) => (next.get(a) || next.set(a, []).get(a)).push(b), seen = new Set(), meets = a => { const b = P.crawl.cells[a]; return !!b && crawlBoxes(b, []).some(([p, q]) => ductBoxes(cells[a]).some(([r, s]) => [0, 1, 2].every(e => Math.min(q[e], s[e]) - Math.max(p[e], r[e]) > .4))); };
+  for (const e of near) { link(e.a, e.b); link(e.b, e.a); }
+  for (const s of next.keys()) { if (seen.has(s)) continue; const Q = [s]; seen.add(s); for (const a of Q) if (!plant(a)) for (const b of next.get(a)) if (!seen.has(b)) { seen.add(b); Q.push(b); } if (!Q.some(a => plant(a) || meets(a))) for (const a of Q) delete cells[a]; }
+  const shut = new Set(P.doors.filter(q => q.t === 'bulkhead').map(q => P.at(q.x, q.z, q.d) * 2 + q.ax)), done = new Set();
+  for (const e of near) { const lo = Math.min(e.a, e.b), hi = Math.max(e.a, e.b), ax = hi - lo === 1 ? 0 : 1; if (!cells[lo] || !cells[hi] || done.has(lo * 2 + ax)) continue; done.add(lo * 2 + ax); runs.push({ a: lo, b: hi });
+    if (shut.has(lo * 2 + ax)) { const t = rnd(); dampers.push({ ...pos(lo), ax, a: lo, b: hi, name: 'D' + (dampers.length + 1), state: t < .45 ? 'open' : t < .8 ? 'shut' : 'stuck' }); }
+    if (plant(e.a) || plant(e.b)) { const a = plant(e.a) ? e.a : e.b, b = a === e.a ? e.b : e.a; fans.push({ ...pos(a), k: side(a, b), a, b, room: cell[a], name: 'F' + (fans.length + 1), broken: rnd() < .25 }); } }
+  // a grille every few cells, and always one at a dead end
+  seen.clear(); for (const start of next.keys()) { if (seen.has(start) || !cells[start] || plant(start)) continue; const Q = [[start, 3]]; seen.add(start); for (const [a, g] of Q) { const ways = [0, 1, 2, 3].filter(k => cells[a] >> k & 1), G = room(a).type !== 'atrium' && (g >= 6 || ways.length === 1);
+    if (G) { const { i, j, d } = pos(a); set(a, GRILLE); grilles.push({ i, j, x: i, z: j, d, room: cell[a], state: room(a).damp > .6 || rnd() < .15 ? 'fallen off' : rnd() < .2 ? 'screwed shut' : 'loose' }); }
+    for (const b of next.get(a)) if (!plant(b) && cells[b] && !seen.has(b)) { seen.add(b); Q.push([b, G ? 1 : g + 1]); } } }
+  grilles.forEach((g, k) => g.name = 'G' + (k + 1)); return { cells, runs, grilles, dampers, fans };
 }

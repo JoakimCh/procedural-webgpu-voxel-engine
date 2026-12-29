@@ -12,7 +12,7 @@ It runs on phones and tablets as well as on a PC. A Galaxy A26 at high quality h
 
 - A whole ship: 396 m long, five decks and 1,869 rooms by default. Seed, size and what is aboard can be changed.
 - Light that bounces, traced through voxels, with puddles that reflect and rooms that go dark when their power fails.
-- Doors, lifts, stairs, ladders, a tram that drives, and crawlways behind the walls.
+- Doors, lifts, stairs, ladders, a tram that drives, crawlways behind the walls and air ducts to crawl through.
 - Signs that lead the way, and a map of every deck.
 - Robots at work and small animals.
 - Lockers to open, crates to push, glass, mirrors and aquariums to break.

@@ -4,7 +4,7 @@ import { cam, st, $ } from './state.js';
 import { menu, tab, openMenu, closeMenu } from './menu.js';
 import { clamp } from './maths.js';
 import { deck, deckName, newDeck } from './deck.js';
-import { paintDeck, paintClimbs, paintCrawl, paintTram, INK, shade, WAYS } from './shipmap.js';
+import { paintDeck, paintClimbs, paintCrawl, paintDucts, paintTram, INK, shade, WAYS } from './shipmap.js';
 import { tram } from './tram.js';
 import { ZONE_COLOURS } from './ship.js';
 
@@ -21,7 +21,7 @@ function move(x, z, u) { const L = deck.L * 6, M = deck.W * 6; at.u = clamp(u, M
 const zoom = (k, sx = W / 2, sy = H / 2) => { const x = at.x + (sx - W / 2) / at.u, z = at.z + (sy - H / 2) / at.u, u = clamp(at.u * k, Math.min(fit(), 6), 60); move(x - (sx - W / 2) / u, z - (sy - H / 2) / u, u); };   // what is under the finger stays there
 function draw() {
   if (!open()) return; const u = at.u * dpr, x0 = at.x - W / 2 / at.u, z0 = at.z - H / 2 / at.u, area = [Math.floor(x0 / 6) - 1, Math.floor(z0 / 6) - 1, Math.ceil((x0 + W / at.u) / 6) + 1, Math.ceil((z0 + H / at.u) / 6) + 1];
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, view.width, view.height); g.setTransform(u, 0, 0, u, -x0 * u, -z0 * u); paintDeck(g, D, area, walls ? quiet : shade); if (walls) paintCrawl(g, D, area); paintClimbs(g, D, area);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, view.width, view.height); g.setTransform(u, 0, 0, u, -x0 * u, -z0 * u); paintDeck(g, D, area, walls ? quiet : shade); if (walls) { paintCrawl(g, D, area); paintDucts(g, D, area); } paintClimbs(g, D, area);
   const c = tram.car; if (c && deck.S.tram?.d === D.deck.d) paintTram(g, c);
   if (chosen) { g.strokeStyle = '#fff'; g.lineWidth = 3 / at.u; g.strokeRect(chosen.x * 6, chosen.z * 6, chosen.w * 6, chosen.h * 6); }
   // names, where they fit

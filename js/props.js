@@ -34,6 +34,10 @@ export const KINDS = {
     parts: [{ mesh: 'lift' }, ...[-1, 1].map(s => ({ mesh: 'liftGate', at: [-.9, 0, s * .37], slide: s * .6 })), { mesh: 'liftLamp', lit: true }, { mesh: 'liftDark', lit: false }] },
   liftdoor: { hx: .05, hz: .75, h: 2.25, push: 0, tone: .7, col: [.36, .37, .36], solids: [{ a: [-.05, 0, -.75], b: [.05, 2.25, .75], door: true }], parts: [-1, 1].map(s => ({ mesh: 'liftLeaf', at: [0, 0, s * .375], slide: s * .72 })) },   // at every landing
   hatch: { hx: .5, hz: .05, h: 1, push: 0, tone: .8, col: [.4, .3, .15], open: 'hatch', solids: [{ a: [-.5, 0, -.2], b: [.5, 1, .03], door: true }], parts: [{ mesh: 'hatch', at: [-.48, 0, .01], turn: -1.75 }] }, // into the crawlways, see crawlway.js
+  // in the air ducts (crawl.js): a grille in the floor that can be kicked out, a fire damper, and the fan in the air plant's wall; its blades are drawn by crawlway.js
+  grille: { hx: .36, hz: .36, h: .05, cells: false, push: .5, tone: 1.3, col: [.3, .3, .3], parts: [{ mesh: 'grille' }] },
+  damper: { hx: .375, hz: .04, h: .5, push: 0, tone: .9, col: [.45, .2, .12], solids: [{ a: [-.375, 0, -.04], b: [.375, .5, .04], door: true }], parts: [{ mesh: 'damper', at: [-.36, 0, 0], turn: -1.5 }] },
+  fan: { hx: .42, hz: .08, h: .56, push: 0, tone: .7, col: [.3, .3, .3], solids: [{ a: [-.375, .04, -.06], b: [.375, .54, .04], door: true }], parts: [{ mesh: 'fanFrame' }, { mesh: 'fanRing', at: [-.36, 0, .03], turn: -1.7 }] },
   block: { push: 0, cells: false, parts: [] }, // stands in for static furniture the player must not walk through
 };
 for (const K of Object.values(KINDS)) K.turned = { hx: K.hz, hz: K.hx, h: K.h };
@@ -111,6 +115,10 @@ export function propMeshes({ box, tube, poly, count, as }) {
     for (let k = 0; k < 5; k++) box([-.09, .15 + k * .04, -.212], [.09, .17 + k * .04, -.195], P, dark, .003); box([-.13, .24, -.27], [.13, .37, -.2], P, [.3, .34, .36], .02); for (const x of [-.08, .08]) tube([[x, .36, -.235], [x, .45, -.225]], .016, 7, P, grey);
     for (const s of [-1, 1]) { tube([[s * .16, .33, .02], [s * .2, .3, .1], [s * .17, .25, .2], [s * .1, .2, .25]], .013, 6, P, grey); }
     tube([[0, .42, -.02], [0, .48, -.02]], .045, 10, P, grey); });
+  make('grille', () => { const c = [.42, .43, .42]; for (const s of [-1, 1]) { box([s < 0 ? -.36 : .3, 0, -.36], [s < 0 ? -.3 : .36, .045, .36], P, c, .006); box([-.3, 0, s < 0 ? -.36 : .3], [.3, .045, s < 0 ? -.3 : .36], P, c, .006); } for (let k = 0; k < 9; k++) box([-.3, .008, -.27 + k * .064], [.3, .03, -.245 + k * .064], P, grey, 0); });
+  make('damper', () => { const c = [.62, .22, .1]; box([0, .01, -.012], [.72, .49, .012], P, c, .006); for (const y of [.1, .37]) box([.02, y, .012], [.7, y + .03, .03], P, c.map(v => v * .7), .004); box([.56, .2, -.05], [.62, .3, .05], P, dark, .006); });
+  make('fanFrame', () => { const c = [.36, .37, .36]; for (const s of [-1, 1]) { box([s < 0 ? -.44 : .375, -.02, -.05], [s < 0 ? -.375 : .44, .58, .05], P, c, .008); box([-.375, s < 0 ? -.02 : .54, -.05], [.375, s < 0 ? .04 : .58, .05], P, c, .008); } });
+  make('fanRing', () => { const at = (a, r) => [.36 + Math.cos(a) * r, .29 + Math.sin(a) * r, 0], q = []; for (let k = 0; k <= 18; k++) q.push(at(k / 9 * Math.PI, .235)); tube(q, .016, 6, P, grey); for (let k = 0; k < 3; k++) tube([[...at(k * 2.0944 + .5, .235).slice(0, 2), -.03], [.36, .29, -.045]], .009, 5, P, dark); tube([[.36, .29, -.05], [.36, .29, .02]], .05, 10, P, [.5, .18, .06]); box([0, .1, -.012], [.13, .14, .012], P, dark, 0); box([0, .44, -.012], [.13, .48, .012], P, dark, 0); });
   make('hatch', () => { const c = [.62, .5, .2]; box([.0, .02, -.03], [.96, .98, .012], P, c, .012); for (const [x0, x1, y0, y1] of [[.03, .93, .05, .12], [.03, .93, .88, .95], [.03, .1, .12, .88], [.86, .93, .12, .88]]) box([x0, y0, .01], [x1, y1, .03], P, c.map(v => v * .8), .006); for (let k = 0; k < 5; k++) box([.24, .56 + k * .05, .008], [.72, .585 + k * .05, .022], P, dark, .003);
     box([.74, .4, .01], [.84, .52, .045], P, grey, .008); tube([[.79, .46, .045], [.79, .46, .07]], .016, 8, P, dark); tube([[.73, .46, .07], [.86, .46, .07]], .013, 7, P, [.6, .12, .06]); for (const y of [.18, .78]) tube([[0, y, .01], [0, y + .1, .01]], .018, 8, P, dark); });
   // The tram: x across, z along the track. No glass is left in it.

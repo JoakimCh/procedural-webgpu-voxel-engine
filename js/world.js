@@ -7,7 +7,7 @@ import { SURF } from './surfaces.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 import { SHAFT as WELL } from './ship.js';
 import { THEMES, lookOf, makePieces } from './interior.js';
-import { deck, hallAt, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, trailsAt, INSET, useShip, useDeck, plan } from './deck.js';
+import { deck, hallAt, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, ductAt, airAt, trailsAt, INSET, useShip, useDeck, plan } from './deck.js';
 import { LIMITS } from './ship.js';
 export { STRIDE, MAXV, MAXI };
 export const INST = 9;       // floats per instance: xyz, lamp flicker, cos, sin, decay-map offset xz, tint (rgba8, 127 = 1)
@@ -56,8 +56,8 @@ export function coat(q) { const T = THEMES[lookOf(q).t], k = q.state === 'burnt'
 
 import { hang, place, SECTION } from './plates.js';
 import { TRAILS, LANE_W, laneAt, sidesOf } from './trails.js';
-import { drawLines, COLOURS } from './lines.js';
-import { crawlBoxes, has, RUN, LINK, SHAFT, UP, DOWN, HOLE } from './crawl.js';
+import { drawLines, drawDuct, COLOURS } from './lines.js';
+import { crawlBoxes, has, RUN, LINK, SHAFT, UP, DOWN, HOLE, ductBoxes, DUCT, DUCT_FLOOR, ROOF, MOUTH, GRILLE } from './crawl.js';
 const lengthwise = (q, i, j) => q.type === 'lift' || q.type === 'corridor' ? !thick(i, j, 0) || !thick(i, j, 1) : H(q.id, 5) < .5;   // which way ribs, pipes, ducts and lamps run, the same all through a room
 export function lampOf(i, j) {
   const q = roomAt(i, j); if (!q) return null; const big = q.w * q.h > 1, h = H(i, j, 4, deck.d), red = q.lamps === 'emergency', c = red ? [1, .2, .07] : THEMES[lookOf(q).t].lamp, along = lengthwise(q, i, j);
@@ -65,7 +65,8 @@ export function lampOf(i, j) {
   const hall = hallAt(i, j); if (hall?.up) { // in a tall room, all but the highest hang under the walkway; the middle has none
     const x = hall.x0 ? 1.1 : hall.x1 < 6 ? 4.9 : 0, z = hall.z0 ? 1.1 : hall.z1 < 6 ? 4.9 : 0; if (!x && !z) return { x: i * RS + 3, y: 3.5, z: j * RS + 3, hx: .1, hz: .1, r: 0, g: 0, b: 0, flicker: 0, none: true }; const l = !!z;
     return { x: i * RS + (l ? 3.1 : x), y: 3.5, z: j * RS + (l ? z : 3.1), hx: l ? 1.1 : .16, hz: l ? .16 : 1.1, r: c[0] * I, g: c[1] * I, b: c[2] * I, flicker: h > .95 && I > 0 ? 1 : 0 }; }
-  return { x: i * RS + 3.1, y: 3.5, z: j * RS + (q.type === 'lift' ? 4.1 : 3.1), hx: along ? 1.1 : .16, hz: along ? .16 : 1.1, r: c[0] * I, g: c[1] * I, b: c[2] * I, flicker: h > .95 && I > 0 ? 1 : 0 };
+  const air = ductAt(i, j), off = air >> (along ? 2 : 0) & 1 ? .6 : 0, half = off ? .75 : 1.1;   // shorter, beside a duct that runs across
+  return { x: i * RS + 3.1 - (along ? off : 0), y: 3.5, z: j * RS + (q.type === 'lift' ? 4.1 : 3.1 - (along ? 0 : off)), hx: along ? half : .16, hz: along ? .16 : half, r: c[0] * I, g: c[1] * I, b: c[2] * I, flicker: h > .95 && I > 0 ? 1 : 0 };
 }
 
 // Distance to the nearest solid, stored in the alpha of empty voxels so light rays can leap over open space.
@@ -137,6 +138,13 @@ export function genRoom(i, j) {
   const NX0 = boxed[0] ? INSET : nx0, NX1 = boxed[1] ? 6 - INSET : nx1, NZ0 = boxed[2] ? INSET : nz0, NZ1 = boxed[3] ? 6 - INSET : nz1, X0 = narrow ? NX0 : x0, X1 = narrow ? NX1 : xEnd, Z0 = narrow ? NZ0 : z0, Z1 = narrow ? NZ1 : zEnd;
   const plates = signsAt(i, j), boards = place(plates, { plane: k => narrow ? deep[k] || boxed[k] ? INSET : .25 : k === 0 || k === 2 ? .25 : k === 1 ? 6 - xEnd : 6 - zEnd }); for (const { a, b } of boards) busy.push([a.map(v => v - .04), b.map(v => v + .04)]);   // known before anything else goes on a wall
   for (const { h, k, inner } of hatches) if (inner || !narrow) { const pl = narrow ? k & 1 ? 6 - INSET : INSET : k & 1 ? 6 : .25, q = [1, 3, 0, 2][k], e = pl + (k & 1 ? -.02 : .02), [x, z] = k < 2 ? [e, 3] : [3, e]; frame(x, z, q, 1.4, .9, 1.4); obj('hatch', x, z, .25, [0, Math.PI / 2, Math.PI, -Math.PI / 2][q], h.kind === 'bot' ? [.75, 1, 1.15] : [1.1, 1, .9]); Object.assign(objs.at(-1), { id: `${D0}:hatch ${h.name}`, hatch: h.name, open: h.state === 'open' ? 1 : 0, jam: h.state === 'jammed' }); }
+  // Air ducts one can crawl in. through: does one pass this wall? Where it opens into a room there is a fan in the wall, and rungs under it.
+  const air = ductAt(i, j), through = k => (air >> k & 1 || air >> MOUTH + k & 1) === 1, DM = (DUCT[0] + DUCT[1]) / 2;
+  for (const q of airAt(i, j)) { const yaw = [0, Math.PI / 2, Math.PI, -Math.PI / 2], own = (id, more) => Object.assign(objs.at(-1), { id: `${D0}:${q.kind} ${q.name}`, [q.kind]: q.name }, more);
+    if (q.kind === 'grille') { const off = q.state === 'fallen off'; obj('grille', DM + (off ? -.5 : 0), DM + (off ? .3 : 0), off ? .25 : DUCT_FLOOR - .05, 0, [1, 1, 1]); own(q, { jam: q.state === 'screwed shut' }); }
+    else if (q.kind === 'damper') { obj('damper', q.ax ? DM : 5.88, q.ax ? 5.88 : DM, DUCT_FLOOR, yaw[q.ax ? 2 : 3], [1, 1, 1]); own(q, { open: q.state === 'open' ? 1 : q.state === 'stuck' ? .35 : 0, jam: q.state === 'stuck' }); }
+    else { const e = q.k & 1 ? 5.9 : .14, w = [1, 3, 0, 2][q.k]; obj('fan', q.k < 2 ? e : DM, q.k < 2 ? DM : e, DUCT_FLOOR - .04, yaw[w], [1, 1, 1]); own(q, { broken: q.broken, room: q.room }); busy.push(q.k < 2 ? [[q.k & 1 ? 5.4 : 0, .25, 3.4], [q.k & 1 ? 6 : .6, 4, 5]] : [[3.4, .25, q.k & 1 ? 5.4 : 0], [5, 4, q.k & 1 ? 6 : .6]]); } }
+  const underAir = (x, z, m = .05) => ductBoxes(air & 15).some(([a, b]) => x > a[0] - m && x < b[0] + m && z > a[2] - m && z < b[2] + m);
   const pick = a => a[Math.floor(rnd() * a.length)], paintC = () => pick([[.6, .2, .08], [.16, .3, .42], [.62, .5, .12], [.34, .42, .36], [.5, .48, .44]]);
   const lid = (p, w, c) => { const q = []; for (let k = 0; k < 7; k++) q.push([p[0] + Math.cos(k / 7 * 6.2832) * w, p[1], p[2] + S(k / 7 * 6.2832) * w]); poly(q, [0, 1, 0], MAT.paint, c); };
   const bottle = (F, x, y, z) => { const h = .12 + .12 * rnd(), c = paintC(), w = .03 + .02 * rnd(); F.tube([[x, y, z], [x, y + h, z]], w, 7, MAT.paint, c); lid(F.m([x, y + h, z]), w, c.map(v => v * .8)); F.tube([[x, y + h, z], [x, y + h + .05, z]], w * .4, 6, MAT.paint, c); lid(F.m([x, y + h + .05, z]), w * .4, [.12, .12, .12]); };
@@ -216,9 +224,10 @@ export function genRoom(i, j) {
     const map = (a, y, d) => ax === 0 ? [pl + s * d, y, a] : [a, y, pl + s * d];
     const wbox = (a0, a1, y0, y1, d1, m, c, bev, o) => { const p = map(a0, y0, 0), q = map(a1, y1, d1); box(p.map((x, k) => Math.min(x, q[k])), p.map((x, k) => Math.max(x, q[k])), m, c, bev, { skip: 'xyz'[ax] + (s > 0 ? '-' : '+'), ...o }); };
     const n = [0, 0, 0]; n[ax] = s;
-    const w0 = hole || OPEN[type], o = w0 && [Math.max(w0[0], lo), Math.min(w0[1], hi), w0[2], w0[3]], rects = o ? [[lo, o[0], .25, 3.75], [o[1], hi, .25, 3.75], [o[0], o[1], o[3], 3.75]] : [[lo, hi, .25, top]];
+    const w0 = hole || OPEN[type], o = w0 && [Math.max(w0[0], lo), Math.min(w0[1], hi), w0[2], w0[3]]; let rects = o ? [[lo, o[0], .25, 3.75], [o[1], hi, .25, 3.75], [o[0], o[1], o[3], 3.75]] : [[lo, hi, .25, top]];
     if (low) { if (o) rects.splice(2, 1); for (const r of rects) r[3] = Math.min(r[3], 2.75); }
     if (o && o[2] > .25) rects.push([o[0], o[1], .25, o[2]]);
+    if (through(ax + (s < 0 ? 1 : 0))) { const [p, q] = DUCT; rects = rects.flatMap(([a, b, y, Y]) => a < q && b > p && Y > DUCT_FLOOR ? [[a, p, y, Y], [q, b, y, Y], [Math.max(a, p), Math.min(b, q), y, DUCT_FLOOR]].filter(r => r[1] - r[0] > .01 && r[3] - r[2] > .01) : [[a, b, y, Y]]); }
     if (face) for (const [a0, a1, y0, y1] of rects) {
       if (a1 - a0 < .02) continue;
       const lo2 = y0 === .25 ? .2 : y0, hi2 = y1 === 3.75 ? 3.8 : y1; // tuck under floor and ceiling: no hairline seams
@@ -251,7 +260,7 @@ export function genRoom(i, j) {
         } else if (f < .88 && has2.length && fits(m - .12, m + .2, .4, 3.7, .2)) { // two pipes with clamps
           for (const [d, r, c] of [[-.05, .035, [.75, .75, .75]], [.09, .05, has2.length ? COLOURS[has2[0]] : grey]]) { wtube([[m + d, .3, .12], [m + d, 3.74, .12]], r, d < 0 ? MAT.rust : MAT.paint, c); for (const y of [.8, 1.9, 3.1]) wbox(m + d - r - .012, m + d + r + .012, y, y + .04, .12 + r + .012, MAT.paint, black, .005); }
         } else if (fits(m - .2, m + .2, 1.75, 2.1, .15)) { wbox(m - .2, m + .2, 1.8, 2.05, .06, MAT.paint, black, .008); wbox(m - .16, m + .16, 1.9, 1.96, .065, MAT.glow, [.08, .3, .26], 0); } // sign
-        if (T.wall !== MAT.wood && T.wall !== MAT.tile) into(3, () => { for (let k = 0; k < cnt; k++) for (const e of [.09, w - .09]) for (const y of [.52, 1.27, 1.53, 3.5]) { const a = a0 + k * w + e; wbox(a - .013, a + .013, y - .013, y + .013, y < 1.4 ? .08 : .055, MAT.paint, grey, 0); } }); // bolts
+        if (T.wall !== MAT.wood && T.wall !== MAT.tile) into(3, () => { for (let k = 0; k < cnt; k++) for (const e of [.09, w - .09]) for (const y of [.52, 1.27, 1.53, 3.5]) { if (y > y1) continue; const a = a0 + k * w + e; wbox(a - .013, a + .013, y - .013, y + .013, y < 1.4 ? .08 : .055, MAT.paint, grey, 0); } }); // bolts
       }
     }
     if (owner) { // the voxels in the wall, and the inside faces of the opening
@@ -267,11 +276,12 @@ export function genRoom(i, j) {
         if (type === WIN) { const p = F(o[0], 1.3, .1), r = F(o[1], 1.35, .16); box(p, r, MAT.paint, [.2, .2, .2], .01); }
       }
     }
-    if (o && face && narrow && type === ARCH && lo >= INSET) { if (!low) wbox(lo, hi, o[3], o[3] + .16, .12, MAT.paint, T.trim, .03); } // between two corridors only its upper edge shows
+    const beam = (a, b, y0, y1, d, c) => { for (const [p, q] of through(ax + (s < 0 ? 1 : 0)) && y1 > DUCT_FLOOR - .05 ? [[a, DUCT[0] - .03], [DUCT[1] + .03, b]] : [[a, b]]) if (q - p > .02) wbox(p, q, y0, y1, d, MAT.paint, c, .03); };   // over an opening, but not through a large duct
+    if (o && face && narrow && type === ARCH && lo >= INSET) { if (!low) beam(lo, hi, o[3], o[3] + .16, .12, T.trim); } // between two corridors only its upper edge shows
     else if (o && face) { // frame
       const f = .16, d = .12, y0 = o[2] > .25 ? o[2] - f : .25, next = type === WIN ? null : roomAt(i - (ax ? 0 : s), j - (ax ? s : 0)), F = next ? coat(next).trim : T.trim;   // in the colour of what is behind it
       wbox(o[0] - f, o[0], y0, o[3] + f, d, MAT.paint, F, .03); wbox(o[1], o[1] + f, y0, o[3] + f, d, MAT.paint, F, .03);
-      wbox(o[0], o[1], o[3], o[3] + f, d, MAT.paint, F, .03);
+      beam(o[0], o[1], o[3], o[3] + f, d, F);
       if (type === WIN) wbox(o[0] - .25, o[1] + .25, y0, o[2], .3, MAT.paint, T.trim, .03);
     }
   };
@@ -309,11 +319,13 @@ export function genRoom(i, j) {
   }
 
   const own0 = size();
-  if (narrow && bits) { // ---- the crawlways: cut out of the walls, then every face between empty and solid gets a panel
+  if (narrow && bits || air) { // ---- the crawlways and the large ducts: cut out of the walls, then every face between empty and solid gets a panel
     const I = INSET, grey = [.4, .42, .4], P = MAT.paint, hot = [.75, .56, .08];
-    boxed.forEach((yes, k) => { if (!yes) return; const lo = k & 1 ? 6 - I : 0, hi = k & 1 ? 6 : I, a = [lo, 2.75, I], b = [hi, 3.75, 6 - I], f = v => k < 2 ? v : [v[2], v[1], v[0]]; stamp(f(a), f(b), T.wc); use(0); box(f(a), f(b), P, T.wc.map(v => v * .7), .01, { skip: k < 2 ? 'y+z-z+' : 'y+x-x+' });
-      const e = k & 1 ? lo : hi, n = k & 1 ? -1 : 1; for (let q = 0; q < 4; q++) { const z = I + .35 + q * .72, u = f([Math.min(e, e + n * .025), 2.73, z]), v = f([Math.max(e, e + n * .025), 3.74, z + .07]); box(u, v, P, T.trim.map(x => x * .6), .008); } const u = f([Math.min(e, e + n * .02), 2.74, I]), v = f([Math.max(e, e + n * .02), 2.84, 6 - I]); box(u, v, P, hot.map(x => x * .7), .004); });
-    const cut = crawlBoxes(bits, hatches), G = new Uint8Array(VR * VY * VR), g = v => Math.round(v * 4); for (const [a, b] of cut) { carve(a, b); for (let z = g(a[2]); z < g(b[2]); z++) for (let y = g(a[1]); y < g(b[1]); y++) for (let x = g(a[0]); x < g(b[0]); x++) G[x + VR * (y + VY * z)] = 1; }
+    boxed.forEach((yes, k) => { if (!yes) return; const lo = k & 1 ? 6 - I : 0, hi = k & 1 ? 6 : I, a = [lo, 2.75, I], b = [hi, 3.75, 6 - I], f = v => k < 2 ? v : [v[2], v[1], v[0]]; stamp(f(a), f(b), T.wc); use(0); const part = (z0, z1, top) => box(f([lo, 2.75, z0]), f([hi, top, z1]), P, T.wc.map(v => v * .7), .01, { skip: k < 2 ? 'y+z-z+' : 'y+x-x+' }); if (through(k)) { part(I, DUCT[0], 3.75); part(...DUCT, DUCT_FLOOR); part(DUCT[1], 6 - I, 3.75); } else part(I, 6 - I, 3.75);
+      const e = k & 1 ? lo : hi, n = k & 1 ? -1 : 1; for (let q = 0; q < 4; q++) { const z = I + .35 + q * .72, u = f([Math.min(e, e + n * .025), 2.73, z]), v = f([Math.max(e, e + n * .025), through(k) && z + .07 > DUCT[0] && z < DUCT[1] ? DUCT_FLOOR - .01 : 3.74, z + .07]); box(u, v, P, T.trim.map(x => x * .6), .008); } const u = f([Math.min(e, e + n * .02), 2.74, I]), v = f([Math.max(e, e + n * .02), 2.84, 6 - I]); box(u, v, P, hot.map(x => x * .7), .004); });
+    const tunnels = narrow && bits ? crawlBoxes(bits, hatches) : [], inAir = ductBoxes(air); for (const [a, b] of ductBoxes(air & 15)) stamp(a.map((v, e) => e === 1 ? v - .25 : Math.max(0, v - .25)), b.map((v, e) => e === 1 ? v : Math.min(6, v + .25)), [.4, .42, .41]);
+    if (air >> GRILLE & 1) carve([DUCT[0], DUCT_FLOOR - .25, DUCT[0]], [DUCT[1], DUCT_FLOOR, DUCT[1]]);   // cut, but not lined: the grille lies in it
+    const cut = [...tunnels, ...inAir], G = new Uint8Array(VR * VY * VR), g = v => Math.round(v * 4); for (const [a, b] of cut) { carve(a, b); for (let z = g(a[2]); z < g(b[2]); z++) for (let y = g(a[1]); y < g(b[1]); y++) for (let x = g(a[0]); x < g(b[0]); x++) G[x + VR * (y + VY * z)] = 1; }
     use(0); const size3 = [VR, VY, VR], at = (p, q = [0, 0, 0]) => (p[0] + q[0]) + VR * (p[1] + q[1] + VY * (p[2] + q[2]));
     for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) { const u = (ax + 1) % 3, v = (ax + 2) % 3, step = [0, 0, 0]; step[ax] = s; const n = step.map(x => -x), U = size3[u], V = size3[v];
       for (let l = 0; l < size3[ax]; l++) { const need = new Uint8Array(U * V); let any = false; const p = [0, 0, 0]; p[ax] = l; if (l + s < 0 || l + s >= size3[ax]) continue;
@@ -330,14 +342,20 @@ export function genRoom(i, j) {
   const behind = [own0, size()];
 
   // ---- ceiling: ribs, pipes, a sagging cable
-  const across = lengthwise(q0, i, j), spans = (a, b, lo, hi) => { let out = [[lo, hi]]; for (const h of holes) if (h.up && !h.inner) { const [p, q, r, s] = across ? [h.x0, h.x1, h.z0, h.z1] : [h.z0, h.z1, h.x0, h.x1]; if (p < b + .07 && q > a - .07) out = out.flatMap(([u, v]) => [[u, Math.min(v, r - .07)], [Math.max(u, s + .07), v]].filter(([u, v]) => v - u > .1)); } return out; };   // what is left of a beam where the ceiling is open
+  const gaps = [...holes, ...ductBoxes(air & 15).map(([a, b]) => ({ up: true, x0: a[0], x1: b[0], z0: a[2], z1: b[2] }))];   // no beams or tiles where the ceiling is open, or a large duct lies against it
+  const across = lengthwise(q0, i, j), spans = (a, b, lo, hi) => { let out = [[lo, hi]]; for (const h of gaps) if (h.up && !h.inner) { const [p, q, r, s] = across ? [h.x0, h.x1, h.z0, h.z1] : [h.z0, h.z1, h.x0, h.x1]; if (p < b + .07 && q > a - .07) out = out.flatMap(([u, v]) => [[u, Math.min(v, r - .07)], [Math.max(u, s + .07), v]].filter(([u, v]) => v - u > .1)); } return out; };   // what is left of a beam where the ceiling is open
   for (const a of [1, 2.35, 3.85, 5.2]) if (a > (across ? NX0 : NZ0) - .1 && a + .16 < (across ? NX1 : NZ1) + .1) { const end = narrow && (a < INSET || a > 6 - INSET), lo = end ? INSET : across ? NZ0 : NX0, hi = end ? 6 - INSET : across ? NZ1 : NX1; for (const [u, v] of spans(a, a + .16, lo, hi)) box(across ? [a, 3.57, u] : [u, 3.57, a], across ? [a + .16, 3.75, v] : [v, 3.75, a + .16], MAT.paint, T.trim.map(x => x * .5 + .08), .025, { skip: 'y+' }); }
-  const lines = lineSet, drawn = lines ? drawLines(lines, narrow ? [X0, X1, Z0, Z1] : [types.x0 === GAP ? 0 : .25, types.x1 === GAP ? 6 : xEnd, types.z0 === GAP ? 0 : .25, types.z1 === GAP ? 6 : zEnd], { box, tube, into, rnd, shaft: !!shaftAt(i, j), open: !!hall?.up, leak: lines.leak, vent: lines.vent }) : [];
-  if (!hall?.up) for (let k = 0; k < 2; k++) { const rx = () => narrow ? INSET + .3 + rnd() * (5.4 - 2 * INSET) : .6 + rnd() * 4.8, a = [rx(), 3.6, NZ0 + .05 + rnd() * .3], b = [rx(), 3.6, NZ1 - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); into(3, () => as(SURF.plastic, () => tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35))); }
+  for (const q of airAt(i, j)) if (q.kind === 'fan') { // rungs up to it, and the box with its button
+    const hi = q.k & 1, w = hi ? 6 : types[q.k ? 'z0' : 'x0'] === GAP ? 0 : .25, m = hi ? -1 : 1, f = (d, y, a) => q.k < 2 ? [w + m * d, y, a] : [a, y, w + m * d], P = MAT.paint, iron = [.5, .46, .28], bx = (a, b, ...o) => box(a.map((v, e) => Math.min(v, b[e])), a.map((v, e) => Math.max(v, b[e])), ...o);
+    for (let y = .5; y < 3.15; y += .28) tube([f(.1, y, 3.86), f(.1, y, 4.2)], .016, 6, P, iron); for (const a of [3.86, 4.2]) { tube([f(.1, .3, a), f(.1, 3.2, a)], .018, 6, P, iron); for (const y of [.4, 1.8, 3.1]) tube([f(0, y, a), f(.1, y, a)], .014, 5, P, iron); }
+    bx(f(0, 1.3, 4.45), f(.1, 1.62, 4.68), P, [.62, .5, .1], .012); bx(f(.1, 1.36, 4.52), f(.125, 1.44, 4.61), P, [.55, .08, .05], .008); bx(f(.1, 1.5, 4.53), f(.112, 1.55, 4.6), q0.live && !q.broken ? MAT.glow : P, q0.live && !q.broken ? [.1, .6, .2] : [.1, .1, .1], 0); tube([f(.05, 1.62, 4.56), f(.05, 3.2, 4.56)], .014, 5, P, [.1, .1, .1]); }
+  drawDuct(air, narrow ? [X0, X1, Z0, Z1] : [types.x0 === GAP ? 0 : .25, types.x1 === GAP ? 6 : xEnd, types.z0 === GAP ? 0 : .25, types.z1 === GAP ? 6 : zEnd], { box, into });
+  const lines = lineSet, drawn = lines ? drawLines(lines, narrow ? [X0, X1, Z0, Z1] : [types.x0 === GAP ? 0 : .25, types.x1 === GAP ? 6 : xEnd, types.z0 === GAP ? 0 : .25, types.z1 === GAP ? 6 : zEnd], { box, tube, into, rnd, shaft: !!shaftAt(i, j), open: !!hall?.up, leak: lines.leak, duct: air }) : [];
+  if (!hall?.up && !(air & 15)) for (let k = 0; k < 2; k++) { const rx = () => narrow ? INSET + .3 + rnd() * (5.4 - 2 * INSET) : .6 + rnd() * 4.8, a = [rx(), 3.6, NZ0 + .05 + rnd() * .3], b = [rx(), 3.6, NZ1 - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); into(3, () => as(SURF.plastic, () => tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35))); }
 
   { // tiles between the ribs
     const low = across ? X0 : Z0, side = across ? NZ0 : NX0, end = across ? X1 : Z1, wide = across ? NZ1 : NX1, bays = [low, 1.08, 2.43, 3.93, 5.28, end].map(v => Math.min(end, Math.max(low, v))), span = wide;
-    into(3, () => { for (let b = 0; b < 5; b++) if (bays[b + 1] - bays[b] > .2) for (let k = 0; k < 4; k++) { const l = (span - side) / 4, p0 = bays[b] + (b ? .1 : .02), p1 = bays[b + 1] - .02, q0 = side + k * l + .02, q1 = q0 + l - .04, y = 3.72 - .012 * rnd(); if (rnd() < .12 || holes.some(h => { const [a, b, c, d] = across ? [h.x0, h.x1, h.z0, h.z1] : [h.z0, h.z1, h.x0, h.x1]; return h.up && a < p1 + .07 && b > p0 - .07 && c < q1 + .07 && d > q0 - .07; })) continue; const c = ceil.map(x => x * (.85 + .25 * rnd())); box(across ? [p0, y, q0] : [q0, y, p0], across ? [p1, 3.75, q1] : [q1, 3.75, p1], MAT.conc, c, 0, { skip: 'y+' }); } });
+    into(3, () => { for (let b = 0; b < 5; b++) if (bays[b + 1] - bays[b] > .2) for (let k = 0; k < 4; k++) { const l = (span - side) / 4, p0 = bays[b] + (b ? .1 : .02), p1 = bays[b + 1] - .02, q0 = side + k * l + .02, q1 = q0 + l - .04, y = 3.72 - .012 * rnd(); if (rnd() < .12 || gaps.some(h => { const [a, b, c, d] = across ? [h.x0, h.x1, h.z0, h.z1] : [h.z0, h.z1, h.x0, h.x1]; return h.up && a < p1 + .07 && b > p0 - .07 && c < q1 + .07 && d > q0 - .07; })) continue; const c = ceil.map(x => x * (.85 + .25 * rnd())); box(across ? [p0, y, q0] : [q0, y, p0], across ? [p1, 3.75, q1] : [q1, 3.75, p1], MAT.conc, c, 0, { skip: 'y+' }); } });
   }
   const strips = trailsAt(i, j); if (strips) TRAILS.forEach(({ paint }, k) => { // painted lines to follow
     const s = sidesOf(strips, k), c = laneAt(k), h = LANE_W / 2, y = .2535 + k * .0006, quad = (a, b, p, q) => poly([[a, y, p], [b, y, p], [b, y, q], [a, y, q]], [0, 1, 0], MAT.paint, paint), end = e => thick(i, j, e) ? .13 : 0;
@@ -353,7 +371,7 @@ export function genRoom(i, j) {
   });
 
   // ---- signs: door plates, directions, wall markings
-  use(0); const words = hang(boards, i, j, { box: (...a) => as(SURF.metal, () => box(...a)), rod: (a, b) => into(3, () => tube([a, b], .008, 5, MAT.paint, [.1, .1, .1])) });
+  use(0); const words = hang(boards, i, j, { box: (...a) => as(SURF.metal, () => box(...a)), rod: (a, b) => into(3, () => tube([a, [b[0], underAir(b[0], b[2]) ? DUCT_FLOOR - .05 : b[1], b[2]]], .008, 5, MAT.paint, [.1, .1, .1])) });
 
   // ---- lamp
   const L = lampOf(i, j), lx = L.x - i * RS, lz = L.z - j * RS, on = L.r > 0;
@@ -371,7 +389,7 @@ export function genRoom(i, j) {
   }
   use(3);
   for (let k = 0; k < 9; k++) { // hanging vines
-    const x = narrow ? INSET + .2 + rnd() * (5.6 - 2 * INSET) : .5 + rnd() * 5, low = rnd() < .5, z = low ? NZ0 + .17 : NZ1 - .2, d = decay(i * RS + x, j * RS + z); if (size() > 19000 || d[1] < .45 || (low ? types.z0 : types.z1) === GAP || openAt(x, z, true, .1)) continue;
+    const x = narrow ? INSET + .2 + rnd() * (5.6 - 2 * INSET) : .5 + rnd() * 5, low = rnd() < .5, z = low ? NZ0 + .17 : NZ1 - .2, d = decay(i * RS + x, j * RS + z); if (size() > 19000 || d[1] < .45 || (low ? types.z0 : types.z1) === GAP || openAt(x, z, true, .1) || underAir(x, z, .2)) continue;
     const l = .4 + rnd() * 1.1, q = []; for (let t = 0; t <= 6; t++) q.push([x + Math.sin(t * 1.3 + k) * .04, 3.72 - l * t / 6, z + Math.cos(t + k) * .03]);
     tube(q, .007, 3, MAT.leaf, [.2, .26, .08]);
     for (let t = 1; t <= 6; t++) for (let e = 0; e < 3; e++) blade(q[t], rnd() * 6.28, .1 + .07 * rnd(), .024, .02, green(), .07);

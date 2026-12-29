@@ -121,6 +121,12 @@ Some panels are missing (`recess` in `js/world.js`). The room lists them as `spo
 ### Lines
 Pipes, ducts and cable trays under the ceiling come from the plan (`lines` in `js/ship.js`, `linesAt()` in `js/deck.js`), never from chance. `js/lines.js` draws them: every system has its own lane, colour and height, the same everywhere, so lines cross without touching and go on from cell to cell. Thickness follows the number of rooms served. A line ends where it is used: air in a grille, pipes at a valve, cables in a junction box. In lifts and stairs they go up and down beside the door. Pipes on walls take the colours of what runs there. `tools/built.mjs` compares what is drawn with the plan.
 
+### Air ducts
+The large ducts are real spaces: `world.js` cuts them out of the voxels like the crawlways, and `drawDuct()` in `js/lines.js` puts the sheet metal round them. Beams, ceiling tiles, lamps, frames over openings and sign rods leave room for them, and pipes that cross dip under them.
+- In and out: rungs lead up to the fan in the wall of an air plant; where a crawlway crosses, the two join; grilles in the floor can be kicked out. A stretch without a way in is not planned large.
+- The fan's button swings it aside if there is power and the motor works, otherwise it is cranked by hand. Dampers sit where a bulkhead can cut a duct off; stuck ones are forced open. A grille that is screwed shut needs the crowbar.
+- `js/crawlway.js` moves you, `ductAt()` and `airAt()` in `js/deck.js` say what is where. Checks: `tools/built.mjs` and `node tools/check.js duct`.
+
 ### Colours and floor strips
 `ZONE_COLOURS` in `js/ship.js` is the ship's only colour code. Every room has a `section`; corridors and halls take that of the district they run through. Wall bands wear the colour of where you are, a door frame that of what lies behind it (the far view too), and the maps use the same table.
 
@@ -178,7 +184,7 @@ Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in cluste
 - `from` keeps leisure rooms and shops off ships with too few people; small ships only get kiosks (`P.kiosks`), and long narrow versions of what they do need. Officers' cabins lie near the bridge, windowless bunkrooms far from it.
 - Every district has its own janitor's closet, waste, ventilation and heating rooms (`every`). Waste rooms stack where they can, for a trash chute.
 - `js/crawl.js`: crawlways inside the walls, under the floor below doorways, and between decks beside the shafts. Small hatches for maintenance bots, larger ones for crew, all connected to a bot bay.
-- Air ducts (`P.ducts`) are as large as the rooms they serve ask for: some can be walked in, more can be crawled in. They join the crawlways, open by grilles, and are blocked by fire dampers at bulkheads and a fan at each plant. The fan's button swings it aside (`pressFan`); without power it stands still in the way and has to be cranked (`crankFan`).
+- Air ducts (`P.ducts`): a duct that serves `CRAWL` rooms or more is a box under the ceiling with room for a person lying down (`ductBoxes()`). See [Air ducts](#air-ducts).
 - `room.lamps` is `on`, `emergency` (dim red, from the district's battery: ways out and large rooms) or `off`.
 - Checked on 200 ships of nine sizes: every room can be reached, one bridge and one reactor each. On samples of five sizes: every part of the power chain, every direction sign's route and distance, pod seats for everyone.
 

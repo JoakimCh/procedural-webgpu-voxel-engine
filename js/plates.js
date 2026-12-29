@@ -25,7 +25,8 @@ export function place(signs, { plane, boxed }) {
 export function hang(plates, i, j, { box, rod }) {
   const list = [];
   for (const { s, a, b, n, ax, w, H, u, y0, D, face, fit, big, gap, hangs, right, paint, ink, side } of plates) {
-    const at = (a, y, e) => ax ? [a, y, e] : [e, y, a]; box(a, b, MAT.paint, paint, .006); if (hangs) for (const e of [-1, 1]) rod(at(u + e * w * .4, y0 + H, (D + face) / 2), at(u + e * w * .4, 3.76, (D + face) / 2));
+    const at = (a, y, e) => ax ? [a, y, e] : [e, y, a]; box(a, b, MAT.conc, paint, .006);   // not metal to the shader, so rust never hides the text
+    if (hangs) for (const e of [-1, 1]) rod(at(u + e * w * .4, y0 + H, (D + face) / 2), at(u + e * w * .4, 3.76, (D + face) / 2));
     let y = y0 + H - gap * fit; const z = face + Math.sign(face - D) * .002, dir = ax ? right[0] : right[1];
     const write = (t, x, y, size, ink) => { for (const [g, o] of lay(t)) list.push([at(u + dir * (x + o * size), y, z), size / 6, g, n, ink]); };
     for (const r of s.rows) { const size = (r.s ?? 1) * big * fit, x0 = -w / 2 + gap * fit; y -= size; if (r.a) write(r.a, x0, y, size, INK.yellow); write(r.t, x0 + (r.a ? big * 1.35 * fit : 0), y, size, r.ink ? INK[r.ink] : ink); if (r.m) { const q = size * .8; write(r.m, w / 2 - gap * fit - measure(r.m) * q, y, q, side); } y -= gap * fit; }

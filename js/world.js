@@ -317,7 +317,7 @@ export function genRoom(i, j) {
   });
 
   // ---- signs: door plates, directions, wall markings
-  use(0); const words = hang(boards, i, j, { box, rod: (a, b) => into(3, () => tube([a, b], .008, 5, MAT.paint, [.1, .1, .1])) });
+  use(0); const words = hang(boards, i, j, { box: (...a) => as(SURF.metal, () => box(...a)), rod: (a, b) => into(3, () => tube([a, b], .008, 5, MAT.paint, [.1, .1, .1])) });
 
   // ---- lamp
   const L = lampOf(i, j), lx = L.x - i * RS, lz = L.z - j * RS, on = L.r > 0;

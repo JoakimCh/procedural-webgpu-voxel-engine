@@ -21,5 +21,5 @@ export const checks = {
         const no = [.8, 1.5, 2.2].map(from); if (no.every(x => x)) bad.push([p.kind, i, j, p.k, ...no]); } }
     return { ok: n > 20 && !bad.length, tried: by, of: n, hidden: bad.length, bad: bad.slice(0, 8) };
   },
-  lower: () => checks.readable(0), upper: () => checks.readable(3),
+  lower: () => checks.readable(0), upper: () => checks.readable(3), third: () => checks.readable(2), top: () => checks.readable(4),
 };

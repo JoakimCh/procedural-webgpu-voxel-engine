@@ -12,9 +12,10 @@ const ZW = ${f(NZ * RS)};                                   // plane of the oute
 const SUNR = ${f(2 * RS)};                                  // how far in the sun can reach
 `;
 
-// Colours and masks use H, H2, H3, H4: 16 bits where the GPU has them and they are faster, otherwise 32. The caller puts one of these in front.
-// Positions, texture coordinates and sharp highlights stay 32 bit. Largest 16-bit value: 65504; smallest exact step near 1: 0.001.
-// L, L3: directions. mode 0: all 32 bit, 1: colours in 16, 2: directions and highlights in 16 too.
+// One source, two precisions: H is a 16-bit float where the GPU has them, otherwise 32-bit. half() writes the lines that go in front.
+// H, H2, H3, H4: colours and masks. L, L3: directions. Positions and texture coordinates stay f32.
+// The largest 16-bit value is 65504 and the smallest step near 1 is 0.001, so squares of bright colours and 1 - dot(n, h)^2 need care.
+// Mode 0: all 32 bit, 1: colours in 16, 2: directions and highlights too (the default).
 export const half = mode => (mode ? 'enable f16;\n' : '') + `const LEAN = ${mode === 2};\n` + [['H', mode > 0], ['L', mode === 2]].map(([a, on]) => ['', '2', '3', '4'].map(n => `alias ${a}${n} = ${n ? `vec${n}<${on ? 'f16' : 'f32'}>` : on ? 'f16' : 'f32'};\n`).join('')).join('');
 
 // ---------------------------------------------------------------- shared by every scene pass
@@ -555,18 +556,3 @@ fn tone(x: H3) -> H3 { let c = min(x * 1.05, H3(30.)); return clamp((c * (2.51 *
   var x = dec(sh) + H3(textureSampleLevel(b, s, i.uv, 0.).rgb) * H(pu.k.z); let q = H2(i.uv - .5); x *= 1. - dot(q, q) * .55;
   x = pow(tone(x), H3(1. / 2.2)); let g = fract(sin(dot(i.p.xy + pu.k.x, vec2f(12.9898, 78.233))) * 43758.547) - .5; return vec4f(vec3f(x) + g * .012, 1.);
 }`;
-
-export const inlined = code => {
-  const at = code.indexOf('@fragment fn fs('), end = code.indexOf('@fragment fn fsNone'); let b = code.slice(at, end); const sub = (x, y) => { if (!b.includes(x)) throw Error('inline: ' + x); b = b.split(x).join(y); };
-  const irr = (out, n) => `{ let d_ = H3(P.d); let l_ = length(d_); let r_ = clamp(l_, 0., .95); let q_ = max(.5 + .5 * dot(${n}, d_) / max(l_, 1e-4), 0.); let a_ = (1. - r_) / (1. + r_); ${out} = P.c * (a_ + (1. - a_) * (2. + 2. * r_) * pow(q_, 1. + 2. * r_)); }`;
-  const gg = (out, l, ro) => `{ let r_ = f32(${ro}); let f_ = f32(f0); let h_ = normalize(V + ${l}); let a_ = max(r_ * r_, .003); let nh_ = max(dot(N, h_), 0.); let lh_ = max(dot(${l}, h_), .1); let k_ = nh_ * nh_ * (a_ * a_ - 1.) + 1.; let y_ = (1. - lh_) * (1. - lh_); ${out} = H(min(a_ * a_ / (4. * k_ * k_ * max(lh_ * lh_, .1) * (r_ + .5)) * (f_ + (1. - f_) * y_ * y_ * (1. - lh_)), 2000.)); }`;
-  sub('P = probeH(i.w + n0 * select(.135, .03, leaf));', '{ let q_ = (i.w + n0 * select(.135, .03, leaf)) / GRID; let a_ = H4(textureSampleLevel(tPA, sGrid, q_, 0.)); let b_ = textureSampleLevel(tPB, sGrid, q_, 0.); let k_ = 1. / max(a_.a, .02); P.c = a_.rgb * k_; P.d = b_.xyz * f32(k_); P.v = a_.a; }');
-  sub('var E = irrH(P, Nh); if (leaf) { E = max(E, irrH(P, -Nh) * .7); }', 'var E = H3(0.); ' + irr('E', 'Nh') + ' if (leaf) { var E2 = H3(0.); ' + irr('E2', '(-Nh)') + ' E = max(E, E2 * .7); }');
-  sub('* p5H(1. - nv) *', '* (1. - nv) * (1. - nv) * (1. - nv) * (1. - nv) * (1. - nv) *');
-  sub('var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) *', 'var g0 = H(0.); ' + gg('g0', 'Ld', 'max(rough, .16)') + ' var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * g0 *');
-  sub('var m = irrH(P, R) * ao;', 'var m = H3(0.); ' + irr('m', 'R') + ' m *= ao;'); sub('else { spec += irrH(P, R) * fr * ao; }', 'else { var m = H3(0.); ' + irr('m', 'R') + ' spec += m * fr * ao; }');
-  sub('spec += s * ggxH(N, V, S, max(rough, .08), f0); }', 'var g1 = H(0.); ' + gg('g1', 'S', 'max(rough, .08)') + ' spec += s * g1; }');
-  sub('{ c = fogH(c, i.w, px); }', '{ let k_ = sqrt(min(distance(i.w, u.cam.xyz) / FOGR, 1.)); let n_ = f32(textureDimensions(tFog).z); let f_ = H4(textureSampleLevel(tFog, sLin, vec3f(px / u.res.xy, k_ - .5 / n_), 0.)); c = c * f_.a + f_.rgb * f_.rgb * 4.; }');
-  sub('return vec4f(vec3f(encodeH(max(c, H3(0.)))) + dith / 380., 1.);', 'let z_ = max(c, H3(0.)); return vec4f(vec3f(sqrt(z_ / (1. + max(z_.r, max(z_.g, z_.b))))) + dith / 380., 1.);');
-  return code.slice(0, at) + b + code.slice(end);
-};

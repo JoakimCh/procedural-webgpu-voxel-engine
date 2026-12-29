@@ -64,6 +64,28 @@ Build 8 (robots) was slower: 55.8 fps, slowest 1% 25.2 ms, 81% of frames at 60 f
 
 The software GPU used for tests cannot show whether a shader change helps a phone: interleaved timings of the probe variants differ by 1 to 3%. Compare on the phone, with the Robots switch on and off.
 
+### Tablet
+
+Lenovo TB310FU, Mali-G52 MC2 (Bifrost, much slower than the phone), low, 736x1024, 20 s benchmark over ADB, one tab, runs in mirrored order. Milliseconds, average of the runs:
+
+| | Build 7 | Build 8 | Build 9 | Build 9, robots off |
+|---|---|---|---|---|
+| Probes | 2.77 | 4.47 | 3.24 | 2.84 |
+| Sun shadow | 0.11 | 1.86 | 0.22 | 0.08 |
+| Rooms | 14.23 | 14.67 | 14.20 | 14.22 |
+| GPU total | 26.96 | 30.38 | 27.29 | 26.88 |
+
+16-bit floats (`shader-f16`), GPU total and rooms:
+
+| | GPU total | Rooms | Bloom and output |
+|---|---|---|---|
+| 32 bit | 27.06 | 13.90 | 5.04 |
+| Colours in 16 bit | 25.51 | 13.18 | 4.47 |
+| Same, helper functions pasted in | 25.88 | 13.25 | 4.47 |
+| Directions and highlights too (used) | 25.05 | 12.78 | 4.47 |
+
+Helper functions cost nothing: the compiler already pastes them in, so one source serves both precisions. The pictures differ by 45 to 58 dB PSNR from 32 bit.
+
 ## Memory
 
 Only 28 rooms exist at a time. Each has a fixed slot in buffers and textures that are allocated once, and a new room overwrites the slot of the one left behind. Measured over 300 columns (1,200 rooms): no new GPU buffers or textures, room data constant at 2.8 MB, JavaScript heap 2.5 to 2.8 MB. The one thing that grows is the list of objects somebody moved or opened, which is what makes them stay put. Opening everything in 40 columns added about 0.4 MB.

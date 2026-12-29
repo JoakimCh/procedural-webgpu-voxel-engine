@@ -12,6 +12,7 @@ import { moveBots } from './bots.js';
 import { moveLife } from './life.js';
 import { moveClimb, letGo } from './climb.js';
 import { moveCrawl, leave } from './crawlway.js';
+import { moveBody, body } from './body.js';
 import { moveTram } from './tram.js';
 import { moveWater } from './water.js';
 import { moveTools } from './tools.js';
@@ -50,9 +51,10 @@ export function simulate(dt) {
   moveOrbs(dt);
 }
 function stroll(dt, v) {
-  const k = 1 - Math.exp(-dt * 9); cam.vx += (v[0] - cam.vx) * k; cam.vz += (v[1] - cam.vz) * k;
+  const B = moveBody(dt, st.tour); if (B.down && !B.air) { const l = Math.hypot(...v), m = 1.3 / Math.max(1.3, l); v = [v[0] * m, v[1] * m]; }
+  const k = 1 - Math.exp(-dt * (B.air ? 1.5 : 9)); cam.vx += (v[0] - cam.vx) * k; cam.vz += (v[1] - cam.vz) * k;
   const mx = walk(0, cam.vx * dt, dt, st.tour), mz = (cam.x += mx, walk(2, cam.vz * dt, dt, st.tour)); cam.z += mz; if (!st.tour) { if (!mx) cam.vx = 0; if (!mz) cam.vz = 0; }
-  const sp = Math.hypot(cam.vx, cam.vz); cam.walk = (cam.walk || 0) + sp * dt; cam.bob = Math.sin(cam.walk * 4.2) * .018 * Math.min(1, sp); cam.sway = Math.sin(cam.walk * 2.1) * .02 * Math.min(1, sp);
+  const sp = Math.hypot(cam.vx, cam.vz); cam.walk = (cam.walk || 0) + (B.air ? 0 : sp * dt); cam.bob = Math.sin(cam.walk * 4.2) * .018 * Math.min(1, sp); cam.sway = Math.sin(cam.walk * 2.1) * .02 * Math.min(1, sp);
 }
 function moveOrbs(dt) {
   for (const o of orbs) if (o.on) {

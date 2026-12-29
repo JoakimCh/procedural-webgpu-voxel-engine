@@ -2,7 +2,7 @@
 // The plan is in crawl.js; world.js builds it from crawlBoxes() below, so what you crawl through is exactly what was planned.
 import { cam, st } from './state.js';
 import { EYE } from './config.js';
-import { deck, crawlAt, hatchesAt, roomAt } from './deck.js';
+import { deck, deckName, crawlAt, hatchesAt, roomAt } from './deck.js';
 import { has, RUN, LINK, SHAFT, UP, DOWN } from './crawl.js';
 import { live, objects, solidStill } from './objects.js';
 import { travel } from './travel.js';
@@ -34,11 +34,11 @@ const near = () => { let best = null, bd = 1.7; const i = Math.floor(cam.x / 6),
 
 // ---- what the label and its buttons say (travel.js)
 export function crawlWays() {
-  if (on) { if (on.path || on.wait) return []; const s = here(); if (!s) return []; const out = hatchesAt(s.i, s.j).filter(q => q.k === s.k).map(({ h }) => [`Out to ${place(h)}`, () => exit(h)]); if (has(s.bits, UP, s.k)) out.push([`Up to deck ${deck.d + 2}`, () => change(s.i, s.j, s.k, true)]); if (has(s.bits, DOWN, s.k)) out.push([`Down to deck ${deck.d}`, () => change(s.i, s.j, s.k, false)]); return out; }
+  if (on) { if (on.path || on.wait) return []; const s = here(); if (!s) return []; const out = hatchesAt(s.i, s.j).filter(q => q.k === s.k).map(({ h }) => [`Out to ${place(h)}`, () => exit(h)]); if (has(s.bits, UP, s.k)) out.push([`Up to deck ${deckName(deck.d + 1)}`, () => change(s.i, s.j, s.k, true)]); if (has(s.bits, DOWN, s.k)) out.push([`Down to deck ${deckName(deck.d - 1)}`, () => change(s.i, s.j, s.k, false)]); return out; }
   const n = near(), o = n && thing(n.h); return o && o.t > .75 ? [['Crawl in', () => { if (!on) enter(n.h); }]] : [];
 }
 export function crawlTip() {
-  if (on) return on.path ? 'Climbing in the wall' : here() ? 'Crawlway, at a shaft' : `Crawlway, deck ${deck.d + 1}`; const n = near(), o = n && thing(n.h); if (!o) return ''; const what = `Hatch ${n.h.name}`; return o.jam ? `${what}: jammed. Hit it with the crowbar` : o.t > .75 ? `${what}: open` : `${what}: shut`;
+  if (on) return on.path ? 'Climbing in the wall' : here() ? 'Crawlway, at a shaft' : `Crawlway, deck ${deckName(deck.d)}`; const n = near(), o = n && thing(n.h); if (!o) return ''; const what = `Hatch ${n.h.name}`; return o.jam ? `${what}: jammed. Hit it with the crowbar` : o.t > .75 ? `${what}: open` : `${what}: shut`;
 }
 export function freed(e) { const o = e.at?.o; if (o?.k === 'hatch' && o.jam && e.damage === 'blunt') { o.jam = false; o.open = 1; objects.keep(o); } }   // a blow with the crowbar opens a jammed one
 

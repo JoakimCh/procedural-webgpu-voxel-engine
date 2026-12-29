@@ -99,7 +99,9 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. "C
 | `js/deck.js` | the plan as the game reads it: what is on each side of a cell, routes, ways up and down |
 | `js/interior.js` | looks per room type, and the pieces of furniture |
 | `js/travel.js`, `js/climb.js` | lifts, tram and the ship panel; climbing by hand |
-| `js/minimap.js` | the small map on screen, painted once per cell entered: 0.4 ms, then 0.005 ms per turn |
+| `js/crawlway.js` | moving about behind the walls: hatches, shafts, crawling |
+| `js/body.js` | the player's body on foot: jumping, falling, crouching, what it stands on |
+| `js/shipmap.js` | the one painter of every map: the small one (`minimap.js`), the big one you open from it (`bigmap.js`) and the ship map page (`map.html`) |
 
 - One deck is loaded at a time, as a window of 7x5 cells that follows the player.
 - Ladders and stairs are paths the feet follow (`PATHS`), used for both the mesh and the climbing. Walk into one to climb; back turns round.
@@ -111,12 +113,20 @@ Corridors are about 3 m wide inside a 6 m cell. `thickSide` in `js/ship.js` says
 
 Some panels are missing (`recess` in `js/world.js`). The room lists them as `spots`, which is how the welder finds them.
 
+### Crawlways
+They run 3 m up inside the thick corridor walls, 1 m wide and 75 cm high, so they pass over the doors, and cross a corridor in a box under its ceiling. In the middle of some blank walls a shaft with rungs leads down to a hatch, or on to the next deck. `crawl()` in `js/crawl.js` finds the shortest ways from every hatch to a bot bay and keeps only those. It writes them as bits per corridor cell; `crawlBoxes()` turns the bits into boxes, and those same boxes are cut out of the voxels by `world.js`, painted by the maps and tried by `tools/built.mjs`.
+
+A hatch is an ordinary object that opens. Jammed ones need the crowbar, or a push from inside. Room culling goes on through crawlways only while you are in one, and through a hatch only while it stands open.
+
+### One ship, one source
+The builder, the maps and the checks ask the same functions (`newDeck()` in `js/deck.js`), so none of them can show another ship. `tools/built.mjs` builds every cell and walks and crawls through the result: every planned room, door, crawlway, shaft and hatch must be there and passable, and nothing drawn may stick into a crawlway. When something new takes up space, add it to that check.
+
 ### Rot
 Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.
 
 ### Not built yet, although it is in the plan
 - Lifts move the player at once instead of driving. The tram does drive, see below.
-- Crawlways and large ducts cannot be entered. About two thirds of the planned crawlways run in 25 cm room walls, where nobody fits: the planner has to route them through thick walls, or thicken the walls it uses.
+- The large air ducts cannot be entered, and robots do not use their hatches yet.
 - Tall rooms are not open from deck to deck.
 
 ## Memory
@@ -232,12 +242,14 @@ On by default, off while benchmarking. It shows every 2nd refresh on a 120 Hz sc
 | Command | What it does |
 |---|---|
 | `node tools/plan.mjs 1 24` | plans 24 ships and builds the rooms of one, without a GPU: everything reachable, everything fits |
+| `node tools/built.mjs 7 all` | builds a whole ship, then walks and crawls through its voxels: is it the planned ship? One deck: `7 1` |
+| `node tools/maps.js 390x780` | presses the buttons of both maps, with pictures (needs Playwright) |
 | `node tools/check.js tram` | plays through `tools/checks/tram.js` headless on this machine (needs Playwright). `tram:ride,walls` runs only those |
 | `node tools/device.mjs` | lists the devices: this PC, and phones and tablets over adb |
 | `node tools/device.mjs all bench` | the benchmark on all of them at once, as one table. `phone,tablet`, a check and a quality also work |
 | `node tools/shot.js '[...]'` | pictures of fixed views. `"sim":1` runs the simulation meanwhile, `"open":1` opens all furniture |
 
-- Checks: `tram`, `climb`, `welder`, `roam` (is everything in view drawn?) and `bench`. A new one is a function in a file in `tools/checks`; `kit.js` there has the helpers.
+- Checks: `tram`, `crawl` (hatches, crawlways, shafts), `body` (jump, crouch, action key), `climb`, `welder`, `roam` (is everything in view drawn?) and `bench`. A new one is a function in a file in `tools/checks`; `kit.js` there has the helpers.
 - `device.mjs` makes sure the engine is in the only open tab. It closes other tabs only with `--close-tabs`; without it, it stops and says so.
 - On Linux, headless Chrome needs `--enable-features=Vulkan --use-angle=vulkan` to reach the GPU. `device.mjs` sets both.
 

@@ -1,0 +1,39 @@
+// WHAT EVERY MAP IS PAINTED WITH: the small one under the place label, the big one you open from it, and the ship map page (map.html).
+// Units are metres. All of it comes from the functions of deck.js and crawl.js that world.js builds the ship from, so a map cannot
+// show another ship than the one you walk through. D: a deck, see newDeck() there.
+import { ZONE_COLOURS, INSET, ARCH, GALLERY, BULKHEAD, HATCH } from './ship.js';
+import { SOLID, DOOR, WIN, GAP } from './deck.js';
+import { crawlBoxes, has, RUN, SHAFT, UP, DOWN } from './crawl.js';
+
+export const WAYS = new Set(['corridor', 'atrium', 'station', 'tram']);
+export const INK = { way: '#5b6f69', wall: '#17120e', window: '#8fd3ea', door: '#f3ede2', bulkhead: '#f08347', hatch: '#e86aa6', gallery: '#7fe0f5', climb: '#f3ede2', broken: '#ff5a3c', crawl: '#e0803f', box: 'rgba(224,128,63,.5)', shaft: '#6fd08c', crew: '#ffffff', bot: '#4fb3e0' };
+export const shade = (D, i, j, r) => WAYS.has(r.type) ? INK.way : ZONE_COLOURS[r.zone];
+const N4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+function each(D, [i0, j0, i1, j1], f) { for (let j = Math.max(0, j0); j < Math.min(D.deck.W, j1); j++) for (let i = Math.max(0, i0); i < Math.min(D.deck.L, i1); i++) { const r = D.roomAt(i, j); if (r) f(i, j, r); } }
+
+// Rooms, walls as thick as they are, windows and doors, for the cells from [i0, j0] up to [i1, j1]. fill(D, i, j, room): a room's colour.
+export function paintDeck(p, D, area, fill = shade) {
+  const box = (x, z, w, h, c) => { p.fillStyle = c; p.fillRect(x, z, w, h); }, I = INSET, W = INK.wall;
+  each(D, area, (i, j, r) => { const X = i * 6, Z = j * 6; box(X, Z, 6.05, 6.05, fill(D, i, j, r)); if (D.upper(i, j)) box(X, Z, 6.05, 6.05, 'rgba(12,16,15,.6)');
+    if (r.type !== 'corridor') return; for (const a of [0, 6 - I]) for (const b of [0, 6 - I]) box(X + a, Z + b, I, I, W);
+    for (let k = 0; k < 4; k++) if (D.thick(i, j, k)) { const t = D.edge(k >> 1, i + (k === 1), j + (k === 3)), hole = t === DOOR ? 1.5 : t === SOLID || t === WIN ? 0 : 3, e = (3 - hole) / 2; for (const a of [I, 6 - I - e]) if (e) k < 2 ? box(X + (k ? 6 - I : 0), Z + a, I, e, W) : box(X + a, Z + (k === 3 ? 6 - I : 0), e, I, W); } });
+  each(D, area, (i, j) => { for (let k = 0; k < 4; k++) {
+    const t = D.edge(k >> 1, i + (k === 1), j + (k === 3)); if (t === GAP) continue; const X = i * 6 + (k === 1 ? 6 : 0), Z = j * 6 + (k === 3 ? 6 : 0), line = (a, b, w, c) => k < 2 ? box(X - w / 2, Z + a, w, b - a, c) : box(X + a, Z - w / 2, b - a, w, c);
+    line(-.3, 6.3, .6, W); if (t === WIN) line(.4, 5.6, .6, INK.window); if (t === SOLID || t === WIN) continue; const plan = D.planned(k >> 1, i + (k === 1), j + (k === 3))?.t;
+    if (t === DOOR) line(2.25, 3.75, .9, plan === BULKHEAD ? INK.bulkhead : plan === HATCH ? INK.hatch : INK.door); else { const n = [[i, j], [i + N4[k][0], j + N4[k][1]]].some(c => D.roomAt(...c)?.type === 'corridor'); line(n ? 1.5 : 1, n ? 4.5 : 5, .7, plan === GALLERY ? INK.gallery : INK.way); } } });
+}
+// Lifts, stairs and ladders, where they stand; what is stuck or blocked has a red cross.
+export function paintClimbs(p, D, area) {
+  const box = (x, z, w, h, c) => { p.fillStyle = c; p.fillRect(x, z, w, h); }, cross = (x, z) => { p.strokeStyle = INK.broken; p.lineWidth = .7; p.beginPath(); p.moveTo(x - 1.2, z - 1.2); p.lineTo(x + 1.2, z + 1.2); p.moveTo(x + 1.2, z - 1.2); p.lineTo(x - 1.2, z + 1.2); p.stroke(); };
+  each(D, area, (i, j) => { const s = D.shaftAt(i, j), X = i * 6, Z = j * 6;
+    if (s?.type === 'lift') { p.fillStyle = INK.climb; for (const d of [-1, 1]) { p.beginPath(); p.moveTo(X + 1.8, Z + 3 + d * .5); p.lineTo(X + 4.2, Z + 3 + d * .5); p.lineTo(X + 3, Z + 3 + d * 2.2); p.fill(); } if (s.stuck) cross(X + 3, Z + 3); return; }
+    for (const c of D.climbsAt(i, j)) { const [x, z] = D.anchor(i, j, c.wall), side = c.wall < 2, long = c.kind === 'stairs' ? 3.4 : 1.4, out = c.wall & 1 ? -1.1 : 0; for (let e = 0; e <= 4; e++) { const o = -long / 2 + long * e / 4 - .12; side ? box(X + x + out, Z + z + o, 1.1, .24, INK.climb) : box(X + x + o, Z + z + out, .24, 1.1, INK.climb); } if (c.blocked) cross(X + x + (side ? out + .5 : 0), Z + z + (side ? 0 : out + .5)); } });
+}
+// The crawlways: the very boxes that are cut out of the walls. Paler where they cross a corridor under its ceiling. ajar: hatches that stand open.
+export function paintCrawl(p, D, area, full = true) {
+  each(D, area, (i, j) => { const bits = D.crawlAt(i, j), X = i * 6, Z = j * 6; if (!bits) return;
+    crawlBoxes(bits, []).forEach(([a, b]) => { if (a[1] < 1) return; const over = [0, 1, 2, 3].some(k => has(bits, RUN, k) && !D.thick(i, j, k) && (k < 2 ? b[2] - a[2] : b[0] - a[0]) > 5 && (k < 2 ? a[0] : a[2]) === (k & 1 ? 4.75 : .25)); p.fillStyle = over ? INK.box : INK.crawl; p.fillRect(X + a[0], Z + a[2], b[0] - a[0], b[2] - a[2]); });
+    if (full) for (let k = 0; k < 4; k++) if (has(bits, SHAFT, k) && (has(bits, UP, k) || has(bits, DOWN, k))) { const m = k & 1 ? 5.25 : .75, [x, z] = k < 2 ? [m, 3] : [3, m]; p.fillStyle = INK.shaft; p.fillRect(X + x - .5, Z + z - .5, 1, 1); } });
+  if (full) each(D, area, (i, j, r) => { for (const { h, k, inner } of D.hatchesAt(i, j)) { if (!inner && r.type === 'corridor') continue; const e = inner ? k & 1 ? 4.55 : 1.45 : k & 1 ? 5.75 : .25, [x, z] = k < 2 ? [e, 3] : [3, e], s = h.kind === 'crew' ? .75 : .55; p.fillStyle = INK.wall; p.fillRect(i * 6 + x - s - .2, j * 6 + z - s - .2, 2 * s + .4, 2 * s + .4); p.fillStyle = h.state === 'jammed' && !D.deck.ajar.has(h.name) ? INK.broken : INK[h.kind]; p.fillRect(i * 6 + x - s, j * 6 + z - s, 2 * s, 2 * s); } });
+}
+export const paintTram = (p, c) => { p.fillStyle = c.power ? INK.door : INK.broken; p.fillRect(c.x - 2.3, c.z - 1.2, 4.6, 2.4); };

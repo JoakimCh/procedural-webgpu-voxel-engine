@@ -1,6 +1,6 @@
 // THE SHIP AS THE GAME SEES IT. ship.js plans; this turns the plan into plain data, and answers what the world generator, the
 // streaming, the robots and the far view ask about one deck. The page and the worker each hold a copy of the same data.
-import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD, INSET, thickSide } from './ship.js';
+import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD, INSET, thickSide, deckLetter } from './ship.js';
 export { INSET };
 
 export const SOLID = 0, DOOR = 1, OPENING = 2, WIN = 3, GAP = 4;     // what is between two cells. GAP: nothing, both are the same room
@@ -15,13 +15,22 @@ export function pack(P) {
 }
 export const plan = options => pack(planShip(options));
 
-export const deck = { S: null, d: 0, L: 0, W: 0, hull: [0, 0], ajar: new Set() };       // hull: z of the two outer sides where this deck is widest, metres
+const hash = (a, b, c) => { let h = Math.imul(a + 7, 0x9E3779B1) ^ Math.imul(b + 3, 0x85EBCA77) ^ Math.imul(c, 0xC2B2AE3D); h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D); h = Math.imul(h ^ h >>> 12, 0x297A2D39); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
+export const heavy = q => q?.t === BULKHEAD || q?.t === HATCH;
+export const local = ([x, z, q], a, b) => q === 0 ? [x + a, z + b] : q === 1 ? [x + b, z - a] : q === 2 ? [x - a, z - b] : [x - b, z + a];
+export const PATHS = { ladder: [[0, .95, 0], [0, .6, .3], [0, .6, 3.9], [0, 1.25, 4]], stairs: [[-1.75, .55, 0], [-1.25, .55, .1], [1.1, .55, 3.95], [1.75, .55, 4]] };
+export const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+// One deck, and every question about it. The game, the worker and the maps ask the same functions, so what a map shows is what gets built.
+// newDeck(): another one beside the game's own, for a map that shows a deck you are not on.
+export function newDeck() {
+const deck = { S: null, d: 0, L: 0, W: 0, hull: [0, 0], ajar: new Set() };       // hull: z of the two outer sides where this deck is widest, metres
 let edges = null, doorAtlas = null, inside = null, hatches = null;
 const at = (i, j) => i + deck.L * (j + deck.W * deck.d), within = (i, j) => i >= 0 && j >= 0 && i < deck.L && j < deck.W;
-const hash = (a, b, c) => { let h = Math.imul(a + 7, 0x9E3779B1) ^ Math.imul(b + 3, 0x85EBCA77) ^ Math.imul(c, 0xC2B2AE3D); h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D); h = Math.imul(h ^ h >>> 12, 0x297A2D39); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
 
-export function useShip(S) { deck.S = S; deck.L = S.L; deck.W = S.W; }
-export function useDeck(d) {
+const deckName = d => deckLetter(d, deck.S.D);
+function useShip(S) { deck.S = S; deck.L = S.L; deck.W = S.W; }
+function useDeck(d) {
   const { S } = deck, { L, W } = S; deck.d = d; inside = (i, j) => within(i, j) ? S.room[at(i, j)] : -1; doorAtlas = new Map(S.doors.filter(q => q.d === d).map(q => [(q.x + (q.ax ? 0 : 1)) * 2 + q.ax + (q.z + q.ax) * 4096, q]));   // kept under the cell on the far side, whose wall it is
   hatches = new Map(); deck.ajar.clear(); for (const h of S.crawl.hatches) if (h.d === d) { const put = (i, j, k) => { const c = i + j * 4096; (hatches.get(c) || hatches.set(c, []).get(c)).push({ h, k, inner: h.inner }); }; put(h.i, h.j, h.k); if (!h.inner) put(h.i + [-1, 1, 0, 0][h.k], h.j + [0, 0, -1, 1][h.k], h.k ^ 1); }
   let a = W, b = 0; for (let j = 0; j < W; j++) for (let i = 0; i < L; i++) if (inside(i, j) >= 0) { a = Math.min(a, j); b = Math.max(b, j + 1); } deck.hull = [a * RS, b * RS];
@@ -33,45 +42,44 @@ export function useDeck(d) {
     edges[(i + (L + 1) * j) * 2 + ax] = t;
   }
 }
-export const edge = (ax, i, j) => i < 0 || j < 0 || i > deck.L || j > deck.W ? SOLID : edges[(i + (deck.L + 1) * j) * 2 + ax];
-export const roomId = (i, j) => inside(i, j), roomAt = (i, j) => deck.S.rooms[inside(i, j)];
-export const planned = (ax, i, j) => doorAtlas.get(i * 2 + ax + j * 4096);      // the plan's door: its type, and later its lock
+const edge = (ax, i, j) => i < 0 || j < 0 || i > deck.L || j > deck.W ? SOLID : edges[(i + (deck.L + 1) * j) * 2 + ax];
+const roomId = (i, j) => inside(i, j), roomAt = (i, j) => deck.S.rooms[inside(i, j)];
+const planned = (ax, i, j) => doorAtlas.get(i * 2 + ax + j * 4096);      // the plan's door: its type, and later its lock
 // Behind the walls: the bits of crawl.js, and the hatches in a cell's four walls. One into a room is listed on both sides of its wall.
-const NONE = []; export const crawlAt = (i, j) => within(i, j) ? deck.S.crawl.cells[at(i, j)] || 0 : 0, hatchesAt = (i, j) => hatches?.get(i + j * 4096) || NONE;
-export const upper = (i, j) => within(i, j) && deck.S.upper[at(i, j)] === 1;    // the higher part of a tall room
-export const heavy = q => q?.t === BULKHEAD || q?.t === HATCH;
-export const shaftAt = (i, j) => { const r = roomAt(i, j); return r?.shaft === undefined ? null : deck.S.shafts[r.shaft]; };
+const NONE = [], crawlAt = (i, j) => within(i, j) ? deck.S.crawl.cells[at(i, j)] || 0 : 0, hatchesAt = (i, j) => hatches?.get(i + j * 4096) || NONE;
+const upper = (i, j) => within(i, j) && deck.S.upper[at(i, j)] === 1;    // the higher part of a tall room
+const shaftAt = (i, j) => { const r = roomAt(i, j); return r?.shaft === undefined ? null : deck.S.shafts[r.shaft]; };
 
 // Ways up and down that are climbed on foot. A cell's four walls: 0 low x, 1 high x, 2 low z, 3 high z.
 // anchor: the middle of a wall, where wall pieces are put, and the quarter turn that faces them into the room.
 // Corridors are narrow: their walls stand INSET into the cell, with room behind the panels for pipes, ducts and doorways as deep as
 // the wall. Not where a corridor goes on: thick() says which of the four walls of a cell are like that.
-export const thick = (i, j, wall) => { const t = edge(wall >> 1, i + (wall === 1), j + (wall === 3)); return thickSide(roomAt(i, j)?.type, roomAt(i + [-1, 1, 0, 0][wall], j + [0, 0, -1, 1][wall])?.type, t !== SOLID && t !== WIN); };
-export const anchor = (i, j, wall) => thick(i, j, wall) ? [[INSET + .07, 3, 1], [6 - INSET - .07, 3, 3], [3.05, INSET + .07, 0], [3.05, 6 - INSET - .07, 2]][wall] : [[.32, 3, 1], [(roomId(i + 1, j) < 0 ? 5.75 : 6) - .07, 3, 3], [3.05, .32, 0], [3.05, (roomId(i, j + 1) < 0 ? 5.75 : 6) - .07, 2]][wall];
-export const local = ([x, z, q], a, b) => q === 0 ? [x + a, z + b] : q === 1 ? [x + b, z - a] : q === 2 ? [x - a, z - b] : [x - b, z + a];
-export function climbsAt(i, j) {
+const thick = (i, j, wall) => { const t = edge(wall >> 1, i + (wall === 1), j + (wall === 3)); return thickSide(roomAt(i, j)?.type, roomAt(i + [-1, 1, 0, 0][wall], j + [0, 0, -1, 1][wall])?.type, t !== SOLID && t !== WIN); };
+const anchor = (i, j, wall) => thick(i, j, wall) ? [[INSET + .07, 3, 1], [6 - INSET - .07, 3, 3], [3.05, INSET + .07, 0], [3.05, 6 - INSET - .07, 2]][wall] : [[.32, 3, 1], [(roomId(i + 1, j) < 0 ? 5.75 : 6) - .07, 3, 3], [3.05, .32, 0], [3.05, (roomId(i, j + 1) < 0 ? 5.75 : 6) - .07, 2]][wall];
+function climbsAt(i, j) {
   const { S, d } = deck, r = roomAt(i, j); if (!r) return []; const out = S.ladders.filter(l => l.x === i && l.z === j && (l.d === d || l.d === d - 1)).map(l => ({ kind: 'ladder', wall: l.side < 0 ? 2 : 3, up: l.d === d, blocked: false })), s = r.shaft === undefined ? null : S.shafts[r.shaft]; if (!s) return out;
   const free = [0, 1, 2, 3].filter(k => edge(k >> 1, i + (k === 1), j + (k === 3)) === SOLID), kind = s.type === 'stairs' ? 'stairs' : 'ladder', put = (low, up) => { if (free.length) out.push({ kind, wall: free[low % 2 % free.length], up, blocked: s.blocked.includes(low) }); };   // every second flight is on the other wall, so the way up and the way down never meet
   if (s.to > d) put(d, true); if (s.from < d) put(d - 1, false); return out;
 }
 // The line the feet follow, from one deck's floor to the next, in the wall's own frame: [along, out, height].
-export const PATHS = { ladder: [[0, .95, 0], [0, .6, .3], [0, .6, 3.9], [0, 1.25, 4]], stairs: [[-1.75, .55, 0], [-1.25, .55, .1], [1.1, .55, 3.95], [1.75, .55, 4]] };
 
 // How damp a place is: smooth within a room, but walls keep it in.
-export function dampAt(x, z) {
+function dampAt(x, z) {
   const i = Math.floor(x / RS), j = Math.floor(z / RS), r = inside(i, j); if (r < 0) return 0; const u = x / RS - i - .5, v = z / RS - j - .5, a = u < 0 ? -1 : 1, b = v < 0 ? -1 : 1, D = deck.S.damp, near = inside(i + a, j) === r, side = inside(i, j + b) === r, p = near ? Math.abs(u) : 0, q = side ? Math.abs(v) : 0, k = at(i, j);
   return (D[k] * (1 - p) + (near ? D[k + a] : 0) * p) * (1 - q) + (side ? D[k + b * deck.L] * (1 - p) + (near ? D[k + a + b * deck.L] : 0) * p : 0) * q;
 }
 
 // The way from one cell to another through openings a person can use, as a list of cells. ok: which cells may be entered.
-export const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-export const passable = (i, j, a, b) => { const t = a ? edge(0, a > 0 ? i + 1 : i, j) : edge(1, i, b > 0 ? j + 1 : j); return t === DOOR || t === OPENING || t === GAP; };
-export function route(from, goal, ok = () => true) { // goal: a function that says whether a cell will do
+const passable = (i, j, a, b) => { const t = a ? edge(0, a > 0 ? i + 1 : i, j) : edge(1, i, b > 0 ? j + 1 : j); return t === DOOR || t === OPENING || t === GAP; };
+function route(from, goal, ok = () => true) { // goal: a function that says whether a cell will do
   const L = deck.L, key = (i, j) => i + j * L, came = new Map([[key(...from), -1]]), Q = [from]; for (const [i, j] of Q) { if (goal(i, j)) { const out = []; for (let k = key(i, j); k >= 0; k = came.get(k)) out.unshift([k % L, Math.floor(k / L)]); return out; } for (const [a, b] of STEPS) { const k = key(i + a, j + b); if (within(i + a, j + b) && !came.has(k) && passable(i, j, a, b) && ok(i + a, j + b)) { came.set(k, key(i, j)); Q.push([i + a, j + b]); } } } return null;
 }
 // Where a visit starts: a room with a view and lamps that work, the greener the better.
-export function start() {
+function start() {
   const { S } = deck, nice = { garden: 9, observation: 8, lounge: 7, mess: 5, school: 3, bridge: 4, atrium: 4, corridor: -20 }; let best = null, bs = -1e9;
   for (const r of S.rooms) { const s = (nice[r.type] || 0) + (r.lamps === 'on' ? 6 : 0) + Math.min(r.growth, .6) * 8 - (r.state === 'flooded' || r.state === 'burnt' ? 8 : 0) + (r.d ? 1 : 0) + hash(r.id, 1, S.seed); if (s > bs) { bs = s; best = r; } }
   return { room: best, d: best.d, i: best.x + (best.w >> 1), j: best.z + (best.h >> 1) };
 }
+  return { deck, deckName, useShip, useDeck, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, crawlAt };
+}
+export const { deck, deckName, useShip, useDeck, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, crawlAt } = newDeck();

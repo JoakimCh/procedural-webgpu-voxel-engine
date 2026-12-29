@@ -1,6 +1,7 @@
+import { deckLetter } from './ship.js';
 // FINDING YOUR WAY: a location code for every spot, and the signs a crew would have put up.
 // Code: deck, frame (6 m steps from the bow), side and lane from the middle. D 14 P2 = deck D, frame 14, port side, second lane.
-export const codeAt = (P, x, z, d) => `${String.fromCharCode(64 + P.D - d)} ${P.L - x} ${z < P.W / 2 ? 'P' + (P.W / 2 - z) : 'S' + (z - P.W / 2 + 1)}`;
+export const codeAt = (P, x, z, d) => `${deckLetter(d, P.D)} ${P.L - x} ${z < P.W / 2 ? 'P' + (P.W / 2 - z) : 'S' + (z - P.W / 2 + 1)}`;
 export const codeOf = (P, r) => { const x = r.x + r.w - 1; return r.z < P.W / 2 && r.z + r.h > P.W / 2 ? codeAt(P, x, P.W / 2, r.d).replace(/S1$/, 'C') : codeAt(P, x, r.z < P.W / 2 ? r.z + r.h - 1 : r.z, r.d); };
 export const PLACES = [['Bridge', 'bridge'], ['Sickbay', 'sickbay'], ['Mess hall', 'mess'], ['Lift', 'lift'], ['Escape pods', 'pods'], ['Tram', 'station'], ['Hangar', 'hangar'], ['Engines', 'engines'], ['Garden', 'garden'], ['Atrium', 'atrium'], ['School', 'school'], ['Cryo hall', 'cryo'], ['Storm shelter', 'shelter']];
 
@@ -14,7 +15,7 @@ export function routes(P, type) {
 }
 
 export function signs(P) {
-  const { L, W, D, rooms, cell, at, get } = P, out = [], ways = PLACES.filter(([, t]) => rooms.some(r => r.type === t)).map(([name, type]) => ({ name, type, ...routes(P, type) })), side = (a, b) => b - a === 1 ? 'bow' : b - a === -1 ? 'stern' : b - a === L ? 'starboard' : b - a === -L ? 'port' : b > a ? 'up' : 'down', letter = d => String.fromCharCode(64 + D - d);
+  const { L, W, D, rooms, cell, at, get } = P, out = [], ways = PLACES.filter(([, t]) => rooms.some(r => r.type === t)).map(([name, type]) => ({ name, type, ...routes(P, type) })), side = (a, b) => b - a === 1 ? 'bow' : b - a === -1 ? 'stern' : b - a === L ? 'starboard' : b - a === -L ? 'port' : b > a ? 'up' : 'down', letter = d => deckLetter(d, D);
   const put = (kind, x, z, d, lines, more) => out.push({ kind, x, z, d, code: codeAt(P, x, z, d), lines, ...more }), zone = (x, d) => P.districts.find(q => q.d === d && x >= q.x0 && x <= q.x1)?.zone;
   for (const r of rooms) if (r.type === 'corridor') { const a = at(r.x, r.z, r.d), arms = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([u, v]) => { const c = get(r.x + u, r.z + v, r.d); return c >= 0 && ['corridor', 'station', 'atrium'].includes(rooms[c].type); }).length;
     if (arms > 2) { const by = {}; for (const w of ways) { if (w.next[a] < 0) continue; let e = a; while (w.next[e] >= 0) e = w.next[e]; const k = side(a, w.next[a]), to = Math.floor(e / L / W); (by[k] ||= []).push({ m: w.cells[a] * 6, type: w.type, text: `${w.name}${to === r.d ? '' : ', deck ' + letter(to)}, ${w.cells[a] * 6} m` }); } const rows = Object.entries(by).map(([k, v]) => ({ to: k, places: v.sort((p, q) => p.m - q.m).map(p => p.text) })); put('direction', r.x, r.z, r.d, rows.map(q => `To ${q.to}: ${q.places.join('; ')}`), { rows }); }

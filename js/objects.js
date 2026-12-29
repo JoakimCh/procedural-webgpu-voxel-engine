@@ -1,5 +1,6 @@
 // Movable and openable objects: pushing, falling, sliding, opening, and keeping the voxels in step with them.
 // An object belongs to the room it stands in. Once touched it is remembered, so it is still there when you come back.
+import { body, bodyBox, height } from './body.js';
 import * as W from './world.js';
 import { KINDS, sizeOf, cellsOf, stampProp, eachSolid } from './props.js';
 import { mod, clamp } from './maths.js';
@@ -78,10 +79,10 @@ export function shove(o, ax, d, depth = 0) {
   if (ax) o.z += d; else o.x += d; wake(o); if (depth < 3) for (const q of riders) shove(q, ax, d, depth + 1); return true;
 }
 // The player moves along one axis. Returns how far they got.
-const R = .24, bodyOf = (x, z) => [x - R, .3, z - R, x + R, 2, z + R];
+const R = .24, HEIGHTS = [.15, .65, 1.15, 1.6];
 export function walk(ax, d, dt, ghost) {
-  if (!d) return 0; const x = cam.x + (ax ? 0 : d), z = cam.z + (ax ? d : 0); if (!ghost) for (const [a, b] of [[R, R], [R, -R], [-R, R], [-R, -R]]) if (solidStill(x + a, .4, z + b) || solidStill(x + a, 1.4, z + b)) return 0;
-  const now = bodyOf(cam.x, cam.z), next = bodyOf(x, z), far = R + Math.abs(d) + .01, hits = live.filter(o => { const s = sizeOf(o); if (Math.abs(o.x - cam.x) > s.hx + far || Math.abs(o.z - cam.z) > s.hz + far) return false; return bars(next, now, o); }); if (!hits.length) return d;
+  if (!d) return 0; const x = cam.x + (ax ? 0 : d), z = cam.z + (ax ? d : 0); if (!ghost) for (const [a, b] of [[R, R], [R, -R], [-R, R], [-R, -R]]) if (HEIGHTS.some(h => h < height() && solidStill(x + a, body.y + h, z + b) && !solidStill(cam.x + a, body.y + h, cam.z + b))) return 0;
+  const now = bodyBox(cam.x, cam.z), next = bodyBox(x, z), far = R + Math.abs(d) + .01, hits = live.filter(o => { const s = sizeOf(o); if (Math.abs(o.x - cam.x) > s.hx + far || Math.abs(o.z - cam.z) > s.hz + far) return false; return bars(next, now, o); }); if (!hits.length) return d;
   const go = ghost ? d : d * Math.min(...hits.map(o => KINDS[o.k].push)); let ok = true; for (const o of hits) { if (shove(o, ax, go)) o[ax ? 'vz' : 'vx'] = go / dt * .5; else ok = false; } return ghost ? d : ok ? go : 0;
 }
 // An orb flew into something: nudge it.

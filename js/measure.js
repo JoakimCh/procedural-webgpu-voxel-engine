@@ -1,4 +1,5 @@
 // The frame loop, adaptive resolution, statistics, benchmark and cost test.
+import { body } from './body.js';
 import { RS } from './world.js';
 import { clamp } from './maths.js';
 import { BUILD } from './config.js';
@@ -21,7 +22,7 @@ export function govern(ms) {
   if (slow > 20 && st.scale > G.Qs.minScale) { ceilScale = st.scale; st.scale = Math.max(G.Qs.minScale, st.scale - (ema > 28 ? .16 : .08)); slow = -30; fast = 0; } else if (fast > (st.scale + .08 >= ceilScale ? 900 : 150) && st.scale < 1) { st.scale = Math.min(1, st.scale + .08); fast = 0; }
 }
 export function loop(now) { // never more than 3 frames queued: low input lag, honest frame times
-  if (!st.run) return; requestAnimationFrame(loop); const step = now - tick; tick = now; if (step > 3 && step < 60) { steps.push(step); if (steps.length > 90) steps.shift(); }
+  if (!st.run) return; requestAnimationFrame(loop); if (st.paused) { last = tick = now; return; } const step = now - tick; tick = now; if (step > 3 && step < 60) { steps.push(step); if (steps.length > 90) steps.shift(); }
   // Cap: show every 2nd refresh on a 120 Hz screen, and so on. Even waits look smoother than uneven faster ones.
   if (now === last || G.queued > 2) return; const every = refresh(); if (st.cap && !st.bench && every.skip > 1 && now - last < (every.skip - .5) * every.ms) return; const ms = now - last; last = now; const dt = Math.min(.05, ms / 1000);
   simulate(dt); frame(dt); drawMini(); const d = G.dev; G.queued++; d.queue.onSubmittedWorkDone().then(() => { if (d === G.dev) G.queued--; }, () => { });
@@ -32,7 +33,7 @@ let tick = 0; const steps = [];
 // The screen's refresh time: a low percentile, because a busy GPU only ever makes steps longer.
 const refresh = () => { if (steps.length < 30) return { ms: 1000 / 60, skip: 1 }; const ms = [...steps].sort((a, b) => a - b)[steps.length >> 3]; return { ms, skip: Math.max(1, Math.floor(1000 / ms / 60 + .1)) }; };
 export function hud() {
-  const n = objects.near, label = n ? (n.open ? 'Close ' : 'Open ') + ({ locker: 'locker', cabinet: 'cabinet', drawers: 'drawers', hatch: 'hatch' })[n.k] : ''; $('bUse').hidden = !n || !!n.jam; if (n && !n.jam && $('bUse').textContent !== label) $('bUse').textContent = label;
+  const n = objects.near, label = n ? (n.open ? 'Close ' : 'Open ') + ({ locker: 'locker', cabinet: 'cabinet', drawers: 'drawers', hatch: 'hatch' })[n.k] : ''; $('bDuck').setAttribute('aria-pressed', body.want); $('bUse').hidden = !n || !!n.jam; if (n && !n.jam && $('bUse').textContent !== label) $('bUse').textContent = label;
   showPlace(); $('fps').textContent = Math.round(1000 / ema); $('ms').textContent = ema.toFixed(1) + ' ms'; if (!$('panel').open) return;
   const g = Object.entries(info.gpu), tot = g.reduce((a, b) => a + b[1], 0), row = (a, b, w) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); if (w != null) { const i = document.createElement('i'); i.style.width = clamp(w * 100, 1, 100) + '%'; r.append(i); } return r; };
   $('stats').replaceChildren(row('Resolution', `${G.w} × ${G.h}`), row('Rooms drawn', `${vis.length} of ${SLOTS}`), row('Triangles', Math.round(info.tris / 100) / 10 + 'k'), row('Scene draw calls', String(info.draws)), row('Probes updated per frame', (info.units * 2304).toLocaleString('en')));

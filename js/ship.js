@@ -51,6 +51,7 @@ export const FEATURES = {
   leaks: { name: 'Burst water pipes' }, fires: { name: 'Burnt rooms' }, faults: { name: 'Power faults' },
 };
 export const SYSTEMS = { air: 'air plant', water: 'water treatment', power: 'reactor', coolant: 'coolant plant' };
+export const deckLetter = (d, decks) => String.fromCharCode(64 + decks - d);   // the decks' names, A at the top: on signs, maps, buttons and in location codes
 export const OUT = -1, VOID = -2, ARCH = 'arch', DOOR = 'door', BULKHEAD = 'bulkhead', GALLERY = 'gallery', HATCH = 'hatch';
 
 const step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };

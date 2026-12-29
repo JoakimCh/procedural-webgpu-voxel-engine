@@ -6,7 +6,7 @@ const root=path.join(__dirname,'..'),out=path.join(root,'shots')+'/';fs.mkdirSyn
 const srv=http.createServer((q,r)=>{const f=path.join(root,q.url==='/'?'index.html':q.url);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':f.endsWith('.js')?'text/javascript':'text/html'});r.end(fs.readFileSync(f))}).listen(0);
 (async()=>{const shots=JSON.parse(process.argv[2]),q=process.argv[3]||'low',[w,h]=(process.argv[4]||'640x360').split('x').map(Number);
 const b=await chromium.launch({args:['--enable-unsafe-webgpu']});const p=await b.newPage({viewport:{width:w,height:h}});
-p.on('console',m=>{if(!/favicon|ERR_|404/.test(m.text()))console.log('>',m.text().slice(0,900))});p.on('pageerror',e=>console.log('ERR',e.message));
+p.on('console',m=>{if(!/favicon|ERR_|404/.test(m.text()))console.log('>',m.text().slice(0,900))});p.on('pageerror',e=>{console.log('ERR',e.message);process.exit(1)});
 await p.addInitScript(q=>{localStorage.setItem('deck-quality',q);
  let tx,dev,cfg;const P=GPUCanvasContext.prototype;P.configure=function(c){cfg=c;dev=c.device;tx=null};
  P.getCurrentTexture=function(){const c=this.canvas;if(!tx||tx.width!==c.width||tx.height!==c.height)tx=dev.createTexture({size:[c.width,c.height],format:cfg.format,usage:17});return tx};

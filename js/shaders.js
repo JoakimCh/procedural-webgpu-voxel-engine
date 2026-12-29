@@ -94,9 +94,11 @@ fn flash(p: vec3f, soft: bool) -> vec4f {               // rgb light, a = visibi
   return vec4f(vec3f(1., .94, .84) * 26. * spot * v / (r2 + 1.2), v);
 }
 // ---- far view: colour + distance panorama, corrected for where the eye really is
+// Each half of the map is a hemisphere flattened to a square: no trigonometry, sharpest straight out of the
+// window, and walls and floors outside stay aligned with the texels.
 fn panoUV(d: vec3f) -> vec2f {
-  let h = atan2(d.x, abs(d.z)) / PI + .5; let v = .5 - asin(clamp(d.y, -1., 1.)) / PI;
-  return vec2f(clamp(h, .001, .999) * .5 + select(0., .5, d.z > 0.), v);
+  let q = clamp(vec2f(d.x, -d.y) / (abs(d.z) + max(abs(d.x), abs(d.y))) * .5 + .5, vec2f(.001), vec2f(.999));
+  return vec2f(q.x * .5 + select(0., .5, d.z > 0.), q.y);
 }
 fn pano1(t: texture_2d<f32>, ax: f32, o: vec3f, d: vec3f, n: i32) -> vec3f {
   let a = vec3f(ax, 2., select(0., ZW, d.z > 0.)); let e = o - a; var q = d; var s = 60.;
@@ -133,7 +135,7 @@ export const DEPTH = COMMON + VERTEX + /* wgsl */`
 
 export const SCENE = COMMON + VERTEX + /* wgsl */`
 override Q: i32 = 0;                                    // 0 low, 1 medium, 2 high
-override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 sun+flashlight, 32 fog, 64 all shading
+override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 sun+flashlight, 32 fog, 64 all shading, 128 window view
 fn on(b: i32) -> bool { return (OFF & b) == 0; }
 struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32 };
 @vertex fn vs(v: VI) -> VO {
@@ -275,7 +277,10 @@ struct FO { @builtin(position) pos: vec4f, @location(0) d: vec3f };
 @fragment fn fsSky(i: FO) -> @location(0) vec4f {
   let o = u.cam.xyz; let d = normalize(i.d); let tz = select(-o.z, ZW - o.z, d.z > 0.) / d.z; let tx = select(u.grid.x - o.x, u.grid.x + 42. - o.x, d.x > 0.) / d.x; var w = o + d * tz; var c = vec3f(0.);
   if (tx < tz) { w = o + d * FOGR; let y = o.y + d.y * tx; if (y > 0. && y < 4.) { c = corridor(o, d, tx); } }      // past the loaded rooms
-  else if (w.y > .3 && w.y < 3.7) { c = sky(o, d, 5); }
+  else if (w.y > .3 && w.y < 3.7 && on(128)) {       // while two panoramas cross-fade, each pixel picks one: never twice the cost
+    let k = fract(52.9829189 * fract(dot(i.pos.xy, vec2f(.06711056, .00583715)))) < u.pano.z;
+    if (k) { c = pano1(tPano1, u.pano.y, o, d, 3); } else { c = pano1(tPano0, u.pano.x, o, d, 3); }
+  }
   if (u.grid.w == 0.) { c = fog(c, w, i.pos.xy); } return encode(c);
 }
 
@@ -399,7 +404,7 @@ fn space(d: vec3f) -> vec3f {
 }
 @compute @workgroup_size(8, 8) fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) li: vec3u) {
   let k = wg.z; let px = vec2u(t.tiles[k].xy) + wg.xy * 8u + li.xy; let sz = vec2f(textureDimensions(o)); let uv = (vec2f(px) + .5) / sz;
-  let s = select(-1., 1., uv.x > .5); let a = (fract(uv.x * 2.) - .5) * PI; let e = (.5 - uv.y) * PI; let d = vec3f(sin(a) * cos(e), sin(e), cos(a) * cos(e) * s);
+  let s = select(-1., 1., uv.x > .5); let q = vec2f(fract(uv.x * 2.), uv.y) * 2. - 1.; let d = normalize(vec3f(q.x, -q.y, (1. - max(abs(q.x), abs(q.y))) * s));
   let org = vec3f(t.org.x, 2., select(0., 24., s > 0.)); var x = .3; var m = 0.; let far = select(420., 900., s > 0.); var gl = 0.;
   for (var i = 0; i < 130; i++) { let r = map(org + d * x, s); if (r.x < .0009 * x + .004) { m = r.y; break; } x += r.x; if (x > far) { break; } }
   let p = org + d * x; var c = vec3f(0.); var dist = x;

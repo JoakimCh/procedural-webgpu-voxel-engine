@@ -9,6 +9,7 @@ Notes for whoever changes the engine or builds a game on it. Numbers and their h
 - [Room shader rules](#room-shader-rules)
 - [Frame rate cap](#frame-rate-cap)
 - [Memory](#memory)
+- [The plan is the blueprint](#the-plan-is-the-blueprint): read this before adding anything to the ship
 - [The ship](#the-ship)
 - [The ship's plan](#the-ships-plan)
 - [Moving objects](#moving-objects)
@@ -77,6 +78,61 @@ On by default, off while benchmarking. It shows every 2nd refresh on a 120 Hz sc
 Only 35 rooms exist at a time (the measurements below are from the older world, with 28). Each has a fixed slot in buffers and textures that are allocated once, and a new room overwrites the slot of the one left behind. Measured over 300 columns (1,200 rooms): no new GPU buffers or textures, room data constant at 2.8 MB, JavaScript heap 2.5 to 2.8 MB. The one thing that grows is the list of objects somebody moved or opened, which is what makes them stay put. Opening everything in 40 columns added about 0.4 MB.
 
 Garbage matters as much as leaks: collecting it can cost a frame. Code that runs per object per step should compare numbers first and only then build arrays (`close` before `boxOf` in `js/objects.js`), and `sizeOf` returns shared objects.
+
+## The plan is the blueprint
+
+The ship is planned once, as a whole, before anything is built. The world, the maps, the signs and the checks only read that plan. So the ship you walk through, the ship on the map and the ship the signs talk about cannot differ, and every space on the map can be entered.
+
+```
+options (seed, size, what is aboard)
+   |  planShip()   js/ship.js, with power, lines, crawl, signs, trails
+   v
+the plan P ------ pack() in js/deck.js: plain data, sent to the worker
+   |
+   v
+newDeck()        js/deck.js: every question about the plan has one function here
+   |-- js/world.js     builds a cell: mesh, voxels, objects
+   |-- js/shipmap.js   paints every map: small, big and map.html
+   |-- js/rooms.js     loads and culls; js/crawlway.js, climb.js, lift.js, tram.js move you
+   `-- tools/built.mjs builds the ship and compares it with the plan
+```
+
+### The rules
+
+1. **Plan it first.** Whatever takes up space, can be entered, leads somewhere, has a name or a state, or is used by more than one file belongs in the plan. Never decide it while building a cell: a cell sees only itself, and the maps would not know.
+2. **One place for the shape.** Sizes and positions come from one function or constant that builder, map, movement and check all use, such as `crawlBoxes()`, `ductBoxes()`, `holesAt()` or `SHAFT`. Do not type the same number twice.
+3. **Ask `js/deck.js`.** Builder, game and maps do not read the raw plan where a question exists. If it does not, add it to `newDeck()`.
+4. **Nothing virtual.** No teleporting, no doors painted on walls, no space that is larger inside. What moves between two places travels the way between them.
+5. **Same options, same ship.** Planner and builder use only their seeded random numbers (`rnd`, `H`), never `Math.random()`. That is for things that move, such as animals and sparks.
+6. **The way stays open.** Every room must be reachable, also by climbing alone, without power. The planner takes rubble away again where it would cut a room off, and whatever is stuck can be forced.
+7. **The plan is not changed by playing.** What the player opens, breaks or moves is kept apart, by the object's `id`. The exception is `js/power.js`: change a `fault` and call `settle(P)`.
+
+Loose things may be left to the builder: which cupboard stands in which corner, crates, plants, rust. They follow the plan's room type, `state`, `comfort` and damp, and keep clear of what was planned. Give a piece a fixed place in the plan as soon as something else depends on it.
+
+### Adding something
+
+| Step | Where | Air ducts, as an example |
+|---|---|---|
+| 1. Plan it | `js/ship.js`, or a file of its own that it calls | `ducts(P, rnd)` in `js/crawl.js` sets `P.ducts` |
+| 2. Send it on | `pack()` in `js/deck.js`, plain data only | `ducts: { cells, grilles, dampers, fans }` |
+| 3. Ask for it | a function per cell in `newDeck()` | `ductAt(i, j)`, `airAt(i, j)` |
+| 4. Build it | `js/world.js`: cut or fill the voxels, draw the mesh, add objects | `ductBoxes()`, `drawDuct()`, `KINDS.fan` |
+| 5. Leave it room | whatever else is drawn there | pipes dip under it, lamps move aside |
+| 6. Use it | movement, loading and culling, if you can go in | `js/crawlway.js`, `js/rooms.js` |
+| 7. Show it | `js/shipmap.js`, and the key and room text in `map.html` | `paintDucts()` |
+| 8. Check it | `tools/built.mjs`, and a play-through in `tools/checks/` | nothing sticks in, a way in exists; `duct.js` |
+| 9. Write it down | this file, and [TODO.md](../TODO.md) | [Air ducts](#air-ducts) |
+
+A new room type needs only a row in `ROOMS` (`js/ship.js`) and one in `LOOKS` (`js/interior.js`): size, zone, how many, what it wants to be next to, and what stands in it.
+
+### Before you push
+
+- `node tools/plan.mjs`: many ships of several sizes. Is every room reachable, and does every cell fit its buffers?
+- `node tools/built.mjs 7 all`: builds every cell, then walks and crawls through its voxels. Every planned room, door, crawlway, duct, shaft, hatch, sign and pipe must be there, and nothing may stick into a way through. Try another seed too.
+- `node tools/holes.mjs`: do openings between decks line up?
+- `node tools/check.js` with the checks concerned, and `node tools/device.mjs all bench` for the cost.
+
+A check that fails means the plan or the builder is wrong. Do not make the check looser to get past it.
 
 ## The ship
 
@@ -158,9 +214,6 @@ A shaft is empty from its lowest deck to its highest (`SHAFT` in `js/ship.js`, c
 They run 3 m up inside the thick corridor walls, 1 m wide and 75 cm high, so they pass over the doors, and cross a corridor in a box under its ceiling. In the middle of some blank walls a shaft with rungs leads down to a hatch, or on to the next deck. `crawl()` in `js/crawl.js` finds the shortest ways from every hatch to a bot bay and keeps only those. It writes them as bits per corridor cell; `crawlBoxes()` turns the bits into boxes, and those same boxes are cut out of the voxels by `world.js`, painted by the maps and tried by `tools/built.mjs`.
 
 A hatch is an ordinary object that opens. Jammed ones need the crowbar, or a push from inside. Room culling goes on through crawlways only while you are in one, and through a hatch only while it stands open.
-
-### One ship, one source
-The builder, the maps and the checks ask the same functions (`newDeck()` in `js/deck.js`), so none of them can show another ship. `tools/built.mjs` builds every cell and walks and crawls through the result: every planned room, door, crawlway, shaft and hatch must be there and passable, and nothing drawn may stick into a crawlway. When something new takes up space, add it to that check.
 
 ### Rot
 Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.

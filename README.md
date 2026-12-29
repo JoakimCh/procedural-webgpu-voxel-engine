@@ -49,6 +49,8 @@ Plain JavaScript modules in `js/`, started by `js/main.js`:
 - **The picture**: `frame.js` runs the passes of a frame, and `shaders.js` holds all WGSL.
 - **The game**: objects, robots, animals, hits, water, sound and controls each have their own file.
 
+The plan is the blueprint: the world, the maps and the signs are all made from it. Read [how to add to the ship](docs/design.md#the-plan-is-the-blueprint) before you change it.
+
 [docs/design.md](docs/design.md) explains how each part works and how to add to it, [docs/measurements.md](docs/measurements.md) has the numbers, and [TODO.md](TODO.md) shows what comes next.
 
 ## Testing

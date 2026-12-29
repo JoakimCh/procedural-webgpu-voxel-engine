@@ -4,7 +4,6 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 
 ## Next
 - [ ] Danger labels on electrical parts, names at tram stops, emergency points
-- [ ] Lifts that really move
 - [ ] One colour code for the sections: the same on door frames and trim, corridor walls, door plates, signs and maps
 - [ ] Coloured strips on the floor to follow, as in hospitals: from the main ways to sickbay, surgery, pharmacy and quarantine, along real routes
 - [ ] Tall rooms open from deck to deck, with the galleries looking into them
@@ -25,6 +24,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - Landscapes outside the windows (they show space)
 
 ## Built
+- [x] Lifts that really move: a car and a shaft you can look along, landing doors, riding past the decks
 - [x] Pipes, ducts and cable trays follow the ship's plan, in corridors and rooms
 - [x] Decks above and below are really there: open slabs, a real view, climbing without a pause
 - [x] A jump lets go of a ladder, and you fall through the opening

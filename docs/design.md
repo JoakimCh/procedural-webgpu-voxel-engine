@@ -31,7 +31,7 @@ Notes for whoever changes the engine or builds a game on it. Numbers and their h
 | `js/frame.js`, `js/gpu.js`, `js/light.js`, `js/shaders.js` | the GPU passes of one frame, textures and pipelines, which light to refresh, all WGSL |
 | `js/props.js`, `js/objects.js` | things that can be pushed or opened: the catalogue and the behaviour |
 | `js/game.js`, `js/body.js`, `js/climb.js`, `js/crawlway.js` | the player and the tour, the body on foot, ladders and stairs, behind the walls |
-| `js/travel.js`, `js/tram.js` | lifts and changing deck, the tram that drives |
+| `js/travel.js`, `js/tram.js`, `js/lift.js` | the place label and its buttons, the tram that drives, the lifts |
 | `js/bots.js`, `js/life.js`, `js/bodies.js` | robots, animals and the welder, and how they are drawn |
 | `js/controls.js`, `js/action.js`, `js/menu.js` | input, the one action that E and the Use button do, the menu |
 | `js/minimap.js`, `js/bigmap.js`, `js/shipmap.js` | the small and the big map, and the painter both share with `map.html` |
@@ -60,6 +60,7 @@ The planner's files are listed under [The ship](#the-ship), those for hits under
 Once the light in view has settled, only a quarter of the probe updates run. Rooms whose light never settles (a flickering lamp, a robot's headlamp) get a small steady share of their own. Before Build 14 one flickering lamp kept every visible probe at full rate: 5.9 ms instead of 3.7 on the phone (high), 5.8 instead of 3.2 on the tablet (low).
 
 ## Room shader rules
+- With 16 bits the square of anything below .008 is zero. So never divide by the length of a vector that may be short, and give every quotient the bound it has on paper. `tools/device.mjs all dots` looks for the white pixels this leaves.
 
 - Code a room cannot need is compiled out, not branched around: `G.build` makes variants without flashlight and without sun.
 - Debug views live in their own variant, compiled on first use.
@@ -119,6 +120,14 @@ Some panels are missing (`recess` in `js/world.js`). The room lists them as `spo
 
 ### Lines
 Pipes, ducts and cable trays under the ceiling come from the plan (`lines` in `js/ship.js`, `linesAt()` in `js/deck.js`), never from chance. `js/lines.js` draws them: every system has its own lane, colour and height, the same everywhere, so lines cross without touching and go on from cell to cell. Thickness follows the number of rooms served. A line ends where it is used: air in a grille, pipes at a valve, cables in a junction box. In lifts and stairs they go up and down beside the door. Pipes on walls take the colours of what runs there. `tools/built.mjs` compares what is drawn with the plan.
+
+### Lifts
+A shaft is empty from its lowest deck to its highest (`SHAFT` in `js/ship.js`, cut by `holesAt()`), with a wall and doors at every landing. There is one car, an object like the tram, and `shafts[k].at` in the plan says where it stands, in decks, so every map shows the same. A stuck car hangs between two decks for good.
+
+- The car is only in the world while it is within a deck of you. Elsewhere it is a number that moves, so all lifts together cost next to nothing.
+- What is in the car is carried: you, crates, robots. Passing a deck is the same seamless `crossDeck()` as on a ladder; the next deck is loaded before the car may enter it.
+- The lamp is in the voxels while the car stands still. Moving, it takes the one slot for a travelling light (`headlamp()` in `js/bots.js`).
+- `tools/checks/lift.js` rides them, `tools/built.mjs` looks for anything in a shaft.
 
 ### Crawlways
 They run 3 m up inside the thick corridor walls, 1 m wide and 75 cm high, so they pass over the doors, and cross a corridor in a box under its ceiling. In the middle of some blank walls a shaft with rungs leads down to a hatch, or on to the next deck. `crawl()` in `js/crawl.js` finds the shortest ways from every hatch to a bot bay and keeps only those. It writes them as bits per corridor cell; `crawlBoxes()` turns the bits into boxes, and those same boxes are cut out of the voxels by `world.js`, painted by the maps and tried by `tools/built.mjs`.

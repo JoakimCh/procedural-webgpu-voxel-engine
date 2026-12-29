@@ -73,7 +73,7 @@ export async function setup(progress) {
 
   // Materials: written once by compute, then thrown nowhere: no image is ever downloaded.
   const enc = G.dev.createCommandEncoder(), p = enc.beginComputePass(), m1 = (x, l) => x.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 });
-  p.setPipeline(G.pMat); p.setBindGroup(0, bg(G.pMat, 0, m1(G.mA, 0), m1(G.mN, 0))); p.dispatchWorkgroups(G.Qs.mat / 8, G.Qs.mat / 8, 7); p.setPipeline(G.pMip);
+  p.setPipeline(G.pMat); p.setBindGroup(0, bg(G.pMat, 0, m1(G.mA, 0), m1(G.mN, 0))); p.dispatchWorkgroups(G.Qs.mat / 8, G.Qs.mat / 8, 8); p.setPipeline(G.pMip);
   for (const x of [G.mA, G.mN]) for (let l = 1; l < mips; l++) { const n = Math.ceil((G.Qs.mat >> l) / 8); p.setBindGroup(0, bg(G.pMip, 0, m1(x, l - 1), m1(x, l))); p.dispatchWorkgroups(n, n, x.depthOrArrayLayers); }
   p.end(); G.dev.queue.submit([enc.finish()]);
 

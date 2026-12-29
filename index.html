@@ -16,66 +16,73 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:active{tr
 #open{position:fixed;top:12px;left:12px;display:flex;align-items:baseline;gap:8px;padding:12px 14px}#fps{font:600 24px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#ms{color:var(--dim);font-variant-numeric:tabular-nums}
 #foot{position:fixed;inset:auto 12px 14px;display:grid;gap:12px;justify-items:center;pointer-events:none}#foot button{pointer-events:auto}
 #acts{justify-self:end;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-#bUse{background:var(--hot);color:#1a0d05;padding:0 22px}
-#moves{justify-self:end;display:flex;gap:10px;align-items:end}#bJump,#bDuck{width:68px;height:68px;padding:0;border-radius:50%;font-size:14px}@media(not (pointer:coarse)){#bJump,#bDuck{display:none}}
+#hint{margin:0;max-width:90vw;color:rgba(243,237,226,.82);font-size:17px;text-align:center;text-shadow:0 0 3px #000,0 1px 6px #000;pointer-events:none}#hint kbd{font:600 15px/1 Barlow,sans-serif;margin-right:8px;padding:2px 7px;border:1px solid rgba(243,237,226,.55);border-radius:4px}
+#moves{justify-self:end;display:flex;gap:10px;align-items:end}#bAct,#bJump,#bDuck{width:68px;height:68px;padding:0;border-radius:50%;font-size:14px}@media(not (pointer:coarse)){#bAct,#bJump,#bDuck{display:none}}@media(pointer:coarse){#hint kbd{display:none}}#bAct{transition:opacity .15s}#bAct.idle{opacity:.45}
 #bFire{width:84px;height:84px;padding:0;border-radius:50%;background:var(--hot);color:#1a0d05;font-size:18px}#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(243,237,226,.85);pointer-events:none}
 #note{margin:0;max-width:520px;padding:10px 14px;border-radius:6px;background:var(--glass);text-align:center;pointer-events:none}
 #stick{position:fixed;left:-56px;top:-56px;width:112px;height:112px;border-radius:50%;border:2px solid rgba(243,237,226,.35);pointer-events:none}#knob{position:absolute;inset:32px;border-radius:50%;background:rgba(243,237,226,.55)}
 #here{position:fixed;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}#mini{position:static;border-radius:6px;cursor:pointer}#bMap{padding:0;line-height:0;pointer-events:auto}
-#map{width:100vw;max-width:none;height:100dvh;max-height:none;border-radius:0;background:#14110e}#map[open]>div{display:grid;grid-template-rows:auto 1fr auto;height:100%;padding:0}#mapV{position:static;width:100%;height:100%;min-height:0;cursor:grab}#map header{margin:0;padding:12px;gap:8px;flex-wrap:wrap}#map header h2{margin-right:auto}#map header div{display:flex;gap:8px;flex-wrap:wrap}#map button:disabled{opacity:.4;cursor:default}#mapS{margin:0;padding:12px 14px max(14px,env(safe-area-inset-bottom));background:#1d1814;min-height:4.4em}
+#menu #map{display:grid;grid-template-rows:auto 1fr auto;padding:0;overflow:hidden}#mapB{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}#mapB h2{margin-right:auto;font-size:22px}#mapB div{display:flex;gap:6px;flex-wrap:wrap}#mapB button{padding:0 12px}#mapV{position:static;width:100%;height:100%;min-height:0;cursor:grab;background:#14110e}#mapS{margin:0;padding:12px 14px max(14px,env(safe-area-inset-bottom));min-height:4.4em}
 #where{max-width:calc(100vw - 190px);padding:8px 12px;border-radius:6px;background:var(--glass);text-align:right;line-height:1.25}#where b{display:block;font:600 20px/1.1 "Barlow Condensed",sans-serif}#where span{color:var(--dim);font-size:14px}
 #ways{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}#fade{position:fixed;inset:0;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .2s}#fade.on{opacity:1;pointer-events:auto}
 .range{display:grid;grid-template-columns:5.5em 1fr 5em;gap:10px;align-items:center;min-height:44px}.range output{text-align:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--hot)}input[type=number]{width:100%;font:500 16px Barlow,sans-serif;background:#120f0c;color:var(--ink);border:0;border-radius:6px;padding:10px;min-height:44px}.range button{padding:0 8px}.tick{display:flex;gap:10px;align-items:center;min-height:40px}.tick input{width:22px;height:22px;accent-color:var(--hot)}
 #boot{position:fixed;inset:0;background:var(--bg);display:grid;align-content:end;padding:clamp(20px,6vw,64px)}#boot h1{font:600 clamp(40px,9vw,84px)/.95 "Barlow Condensed",sans-serif;margin:0 0 12px;max-width:11em;text-wrap:balance}#boot p{margin:0 0 24px;max-width:56ch;color:var(--dim)}#track{height:5px;background:#3a322a}#bar{height:100%;width:0;background:var(--hot)}.bad #track{display:none}
-dialog{border:0;border-radius:10px;padding:0;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:#1d1814;color:var(--ink)}dialog::backdrop{background:rgba(0,0,0,.25)}dialog>div{padding:18px}
-dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}h2{font:600 27px/1 "Barlow Condensed",sans-serif;margin:0}h3{font-size:16px;margin:18px 0 8px}dialog button{background:#352c24}dialog button[aria-pressed=true]{background:var(--ink)}
+#menu{position:fixed;inset:0 auto 0 0;margin:0;border:0;padding:0;width:min(460px,100vw);max-width:none;height:100dvh;max-height:none;background:#1d1814;color:var(--ink)}#menu[open]{display:grid;grid-template-rows:auto 1fr auto}#menu[data-on=map]{width:100vw}#menu::backdrop{background:rgba(0,0,0,.15)}
+#menu>header{display:flex;background:#14110e;justify-content:space-between}#tabs{display:flex;flex:0 1 412px}#tabs button,#close{background:none;border-radius:0;min-height:52px;padding:0 4px;color:var(--dim)}#tabs button{flex:1 1 auto;border-bottom:3px solid transparent}#tabs button[aria-selected=true]{color:var(--ink);background:#1d1814;border-color:var(--hot)}#close{width:48px;font-size:18px}#menu :focus-visible{outline-offset:-3px}
+#menu section{overflow:auto;overscroll-behavior:contain;padding:4px 18px max(24px,env(safe-area-inset-bottom))}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-top:8px;text-align:left;line-height:1.25}#menu .sw{background:#352c24;color:var(--ink)}.sw::after{content:"";flex:none;width:42px;height:24px;border-radius:12px;background:radial-gradient(circle at 12px 50%,#bdb3a3 8px,transparent 8.8px),#14110e}.sw[aria-pressed=true]::after{background:radial-gradient(circle at 30px 50%,#1a0d05 8px,transparent 8.8px),var(--hot)}#menu button:disabled{opacity:.45;cursor:default}.small{margin:6px 0 0;color:var(--dim);font-size:15px}
+#menu .build{padding:8px 18px max(8px,env(safe-area-inset-bottom));background:#14110e;color:var(--dim);font-size:14px}#menu[data-on=map] .build{display:none}#boot .build{margin:14px 0 0;font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:7em 1fr;gap:8px 12px;margin:0}dt{font-weight:600}dd{margin:0;color:var(--dim)}
+h2{font:600 27px/1 "Barlow Condensed",sans-serif;margin:0}h3{font-size:16px;margin:18px 0 8px}#menu section button{background:#352c24}#menu .seg button[aria-pressed=true],#mapB button[aria-pressed=true]{background:var(--ink)!important}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 0 auto;padding:0 6px}.rows div{display:grid;grid-template-columns:1fr auto;padding:4px 0}.rows span{color:var(--dim)}.rows b{font-weight:600;font-variant-numeric:tabular-nums}.rows i{grid-column:1/-1;height:4px;background:var(--hot);border-radius:2px;margin-top:3px}
 textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(--ink);border:0;border-radius:6px;padding:10px;font:500 16px/1.4 Barlow,sans-serif;resize:vertical}.go{width:100%;margin-top:18px;background:var(--hot)!important;color:#1a0d05}
 .wide{width:100%;margin-top:8px}
-.keys{color:var(--dim);margin:16px 0 0;font-size:15px}
 @media(max-width:400px){#acts{gap:6px}#acts button{padding:0 11px}}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="3D view of the ship. Drag to look, use the left side of a touch screen or WASD to walk."></canvas>
-<button id="open" aria-label="Performance, quality and debug views"><span id="fps">0</span> fps <span id="ms"></span></button>
+<button id="open" aria-label="Menu">Menu <span id="fps">0</span> <span id="ms">fps</span></button>
 <div id="stick" hidden><div id="knob"></div></div>
 <div id="foot"><p id="note">Touring by itself. Drag the left side to walk, the right side to look. Tap lockers and drawers to open them.</p>
 <div id="ways" hidden></div>
-<button id="bUse" hidden>Open</button>
-<div id="moves"><button id="bJump">Jump</button><button id="bDuck" aria-pressed="false">Crouch</button><button id="bFire" hidden>Fire</button></div>
+<p id="hint" aria-live="polite" hidden><kbd>E</kbd><span id="hintT"></span></p>
+<div id="moves"><button id="bAct" class="idle">Use</button><button id="bJump">Jump</button><button id="bDuck" aria-pressed="false">Crouch</button><button id="bFire" hidden>Fire</button></div>
 <div id="acts"><button id="bTour" aria-pressed="true">Tour</button><button id="bLamps" aria-pressed="true">Lamps</button><button id="bFlash" aria-pressed="false">Flashlight</button><button id="bOrb">Throw orb</button><button id="bTool" aria-pressed="false">Hands</button></div></div>
 <div id="dot" hidden></div>
 <div id="here"><div id="where" aria-live="polite"><b></b><span></span></div><button id="bMap" aria-label="Open the big map"><canvas id="mini"></canvas></button></div>
 <div id="fade"></div>
-<dialog id="panel"><div>
-  <header><h2>Engine</h2><button id="close">Close</button></header>
-  <div class="rows" id="stats"></div>
-  <button id="bShip" class="wide">Choose another ship</button>
-  <h3>GPU time per pass</h3><div class="rows" id="gpu"></div>
-  <h3>Quality</h3><div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
-  <h3>Frame rate</h3><button id="bCap" class="wide" aria-pressed="true">Hold a steady 60 fps (cooler, saves battery)</button>
-  <h3>Map</h3><button id="bMini" class="wide" aria-pressed="true">Small map of the rooms around you (tap it for the big one)</button>
-  <h3>Robots and animals</h3><button id="bBots" class="wide" aria-pressed="true">Cleaning, plant-care and welding robots</button><button id="bLife" class="wide" aria-pressed="true">Animals: rats, cats, spiders, insects, snails</button>
-  <h3>Shader precision</h3><button id="bHalf" class="wide" aria-pressed="true">16-bit colour maths (faster on most phones)</button>
-  <h3>View</h3><div class="seg"><button data-v="0">Final</button><button data-v="1">Light</button><button data-v="2">Normals</button><button data-v="3">Colour</button><button data-v="4">Voxels</button></div>
-  <button id="bench" class="go">Run 20 second benchmark</button>
-  <button id="cost" class="wide">Find what costs most (about a minute)</button>
-  <div id="resultBox" hidden><textarea id="result" readonly aria-label="Benchmark result"></textarea><button id="copy">Copy result</button></div>
-  <p class="keys">Keyboard: WASD walk, Shift run, Space jump, C crouch (tap or hold), E open, press or crawl in, F flashlight, G throw orb, 1 hands, 2 pistol, 3 crowbar, click or Q to use it, L lamps, T tour, V view, M map.</p>
-</div></dialog>
-<dialog id="ship"><div>
-  <header><h2>Ship</h2><button id="shipClose">Close</button></header>
-  <div id="shipForm"></div>
-  <p id="shipNow" class="keys"></p>
-  <button id="shipLoad" class="go">Load this ship</button>
-</div></dialog>
-<dialog id="map" aria-labelledby="mapT"><div>
-  <header><h2 id="mapT"></h2><div><button id="mapUp">Deck up</button><button id="mapDown">Deck down</button><button id="mapWalls" aria-pressed="false">Behind walls</button><button id="mapMe">Find me</button><button id="mapOut" aria-label="Zoom out">−</button><button id="mapIn" aria-label="Zoom in">+</button><button id="mapClose">Close</button></div></header>
-  <canvas id="mapV" aria-label="Map of the ship. Drag to move, pinch or use the wheel to zoom, tap a room to read about it."></canvas>
-  <p id="mapS" aria-live="polite"></p>
-</div></dialog>
-<div id="boot"><h1 id="bootT">Building the ship from maths</h1><p id="bootS">No models or images to download. Your GPU is making the materials, the light and the view outside right now.</p><div id="track"><div id="bar"></div></div></div>
+<dialog id="menu" aria-label="Menu">
+  <header><div id="tabs" role="tablist"><button role="tab" data-tab="map">Map</button><button role="tab" data-tab="settings">Settings</button><button role="tab" data-tab="ship">Ship</button><button role="tab" data-tab="tests">Tests</button><button role="tab" data-tab="help">Controls</button></div><button id="close" aria-label="Close the menu">✕</button></header>
+  <section id="map" role="tabpanel" aria-labelledby="mapT" hidden>
+    <div id="mapB"><h2 id="mapT"></h2><div><button id="mapUp">Deck up</button><button id="mapDown">Deck down</button><button id="mapWalls" aria-pressed="false">Behind walls</button><button id="mapMe">Find me</button><button id="mapOut" aria-label="Zoom out">−</button><button id="mapIn" aria-label="Zoom in">+</button></div></div>
+    <canvas id="mapV" tabindex="0" aria-label="Map of the ship. Drag to move, pinch or use the wheel to zoom, tap a room to read about it."></canvas>
+    <p id="mapS" aria-live="polite"></p>
+  </section>
+  <section id="settings" role="tabpanel" aria-label="Settings" hidden>
+    <h3>Screen</h3><button id="bFull" class="sw" aria-pressed="true"><span>Fullscreen</span></button><p id="fullNo" class="small" hidden>This browser does not allow fullscreen here.</p><button id="bMini" class="sw" aria-pressed="true"><span>Small map in the corner</span></button>
+    <h3>Quality</h3><div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+    <button id="bCap" class="sw" aria-pressed="true"><span>Steady 60 fps, cooler and saves battery</span></button><button id="bHalf" class="sw" aria-pressed="true"><span>16-bit colour maths, faster on most phones</span></button>
+    <h3>Life on board</h3><button id="bBots" class="sw" aria-pressed="true"><span>Robots</span></button><button id="bLife" class="sw" aria-pressed="true"><span>Animals</span></button>
+  </section>
+  <section id="ship" role="tabpanel" aria-label="Ship" hidden>
+    <p id="shipNow"></p><h3>Another ship</h3><div id="shipForm"></div>
+    <button id="shipLoad" class="go">Load this ship</button>
+  </section>
+  <section id="tests" role="tabpanel" aria-label="Tests" hidden>
+    <div class="rows" id="stats"></div>
+    <button id="bench" class="go">Run 20 second benchmark</button><button id="cost" class="wide">Find what costs most (about a minute)</button>
+    <div id="resultBox" hidden><textarea id="result" readonly aria-label="Test result"></textarea><button id="copy">Copy result</button></div>
+    <h3>Show</h3><div class="seg"><button data-v="0">Final</button><button data-v="1">Light</button><button data-v="2">Normals</button><button data-v="3">Colour</button><button data-v="4">Voxels</button></div>
+    <h3>GPU time per pass</h3><div class="rows" id="gpu"></div>
+  </section>
+  <section id="help" role="tabpanel" aria-label="Controls" hidden>
+    <h3>Touch</h3><dl><dt>Left side</dt><dd>Drag to walk</dd><dt>Right side</dt><dd>Drag to look</dd><dt>Use</dt><dd>Do what the line of text says: open, crawl in, call the tram</dd><dt>Tap</dt><dd>Open what you tap, or use the tool in hand</dd><dt>Small map</dt><dd>Tap to open the big one</dd></dl>
+    <h3>Keyboard</h3><dl><dt>W A S D</dt><dd>Walk, with Shift to run</dd><dt>Space</dt><dd>Jump</dd><dt>C</dt><dd>Crouch, tap or hold</dd><dt>E</dt><dd>Open, press or crawl in</dd><dt>F</dt><dd>Flashlight</dd><dt>G</dt><dd>Throw an orb</dd><dt>1 2 3</dt><dd>Hands, pistol, crowbar</dd><dt>Q or click</dt><dd>Use what is in hand</dd><dt>M</dt><dd>Map</dd><dt>L T V</dt><dd>Lamps, tour, view</dd></dl>
+  </section>
+  <footer class="build"></footer>
+</dialog>
+<div id="boot"><h1 id="bootT">Building the ship from maths</h1><p id="bootS">No models or images to download. Your GPU is making the materials, the light and the view outside right now.</p><div id="track"><div id="bar"></div></div><p class="build"></p></div>
 <script type="module">
 import { boot } from './js/main.js';
 const hot = window.claude?.hot;

@@ -5,7 +5,7 @@ const root = path.join(__dirname, '..'), out = path.join(root, 'shots'), KIND = 
 module.exports = async (quality, size, ship) => {
   fs.mkdirSync(out, { recursive: true }); const [width, height] = size.split('x').map(Number);
   const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': KIND[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(0, '127.0.0.1');
-  const b = await chromium.launch({ args: ['--enable-unsafe-webgpu'] }), page = await b.newPage({ viewport: { width, height } });
+  const b = await chromium.launch({ args: ['--enable-unsafe-webgpu'] }), page = await b.newPage({ viewport: { width, height }, ...(width < 600 ? { hasTouch: true, isMobile: true } : {}) })   /* a narrow window is a phone: touch, and its buttons */;
   page.on('console', m => { if (!/favicon|ERR_|404/.test(m.text())) console.log('>', m.text().slice(0, 900)); }); page.on('pageerror', e => { console.log('ERR', e.message); process.exit(1); });
   await page.addInitScript(([q, ship]) => {
     localStorage.setItem('deck-quality', q); if (ship) localStorage.setItem('deck-ship', ship);

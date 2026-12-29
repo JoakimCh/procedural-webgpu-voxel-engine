@@ -6,6 +6,8 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 
 - `js/mesh.js`: mesh builder. `js/props.js`, `js/objects.js`: things that can be pushed or opened.
 - `js/world.js`: room generator (mesh, voxels, decay map, lamp). Pure maths, runs in a worker.
+- `js/menu.js`: the menu and its tabs, fullscreen, the build number. A new tab is a button and a section in `index.html`, and `tab('name', { show, hide })` where it is filled.
+- `js/action.js`: the one action E and the Use button do, and the line of text that tells it.
 - `js/font.js`, `js/plates.js`, `js/letters.js`: the ship's lettering, the plates it is on, and drawing it.
 - `js/shaders.js`: all WGSL. Order: shared, rooms, probes, fog, space, materials, post.
 - `js/config.js`: quality levels and other tuning. `js/main.js`: start-up.
@@ -245,6 +247,7 @@ On by default, off while benchmarking. It shows every 2nd refresh on a 120 Hz sc
 | Command | What it does |
 |---|---|
 | `node tools/plan.mjs 1 24` | plans 24 ships and builds the rooms of one, without a GPU: everything reachable, everything fits |
+| `node tools/menu.js 390x780` | goes through the menu's tabs, fullscreen and the action line; under 600 wide it is a phone |
 | `node tools/built.mjs 7 all` | builds a whole ship, then walks and crawls through its voxels: is it the planned ship? One deck: `7 1` |
 | `node tools/maps.js 390x780` | presses the buttons of both maps, with pictures (needs Playwright) |
 | `node tools/check.js tram` | plays through `tools/checks/tram.js` headless on this machine (needs Playwright). `tram:ride,walls` runs only those |

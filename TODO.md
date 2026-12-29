@@ -24,6 +24,8 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - Landscapes outside the windows (they show space)
 
 ## Built
+- [x] One menu with tabs (map, settings, ship, tests, controls), fullscreen, build number at the start and in the menu
+- [x] What you can do shows as a line of text; E or a fixed Use button does it
 - [x] A plate at every door, directions over crossings and along corridors, location codes, deck lists at lifts and stairs, hatch labels
 - [x] Crawlways behind the corridor walls, with hatches and shafts between decks
 - [x] Automatic check that the built ship is the planned ship

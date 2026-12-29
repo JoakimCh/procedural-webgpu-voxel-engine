@@ -1,4 +1,6 @@
 // The frame loop, adaptive resolution, statistics, benchmark and cost test.
+import { showAction } from './action.js';
+import { menu, openMenu, closeMenu } from './menu.js';
 import { body } from './body.js';
 import { RS } from './world.js';
 import { clamp } from './maths.js';
@@ -6,7 +8,6 @@ import { BUILD } from './config.js';
 import { cam, st, orbs, info, G, $, SLOTS } from './state.js';
 import { vis } from './rooms.js';
 import { frame } from './frame.js';
-import { objects } from './objects.js';
 import { resetBots } from './bots.js';
 import { resetLife } from './life.js';
 import { simulate, tourStart, home, stand } from './game.js';
@@ -33,20 +34,20 @@ let tick = 0; const steps = [];
 // The screen's refresh time: a low percentile, because a busy GPU only ever makes steps longer.
 const refresh = () => { if (steps.length < 30) return { ms: 1000 / 60, skip: 1 }; const ms = [...steps].sort((a, b) => a - b)[steps.length >> 3]; return { ms, skip: Math.max(1, Math.floor(1000 / ms / 60 + .1)) }; };
 export function hud() {
-  const n = objects.near, label = n ? (n.open ? 'Close ' : 'Open ') + ({ locker: 'locker', cabinet: 'cabinet', drawers: 'drawers', hatch: 'hatch' })[n.k] : ''; $('bDuck').setAttribute('aria-pressed', body.want); $('bUse').hidden = !n || !!n.jam; if (n && !n.jam && $('bUse').textContent !== label) $('bUse').textContent = label;
-  showPlace(); $('fps').textContent = Math.round(1000 / ema); $('ms').textContent = ema.toFixed(1) + ' ms'; if (!$('panel').open) return;
+  $('bDuck').setAttribute('aria-pressed', body.want); showAction();
+  showPlace(); $('fps').textContent = Math.round(1000 / ema); if (menu.tab !== 'tests') return;
   const g = Object.entries(info.gpu), tot = g.reduce((a, b) => a + b[1], 0), row = (a, b, w) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); if (w != null) { const i = document.createElement('i'); i.style.width = clamp(w * 100, 1, 100) + '%'; r.append(i); } return r; };
   $('stats').replaceChildren(row('Resolution', `${G.w} × ${G.h}`), row('Rooms drawn', `${vis.length} of ${SLOTS}`), row('Triangles', Math.round(info.tris / 100) / 10 + 'k'), row('Scene draw calls', String(info.draws)), row('Probes updated per frame', (info.units * 2304).toLocaleString('en')));
   $('gpu').replaceChildren(...(G.hasTime && g.length ? [...g.map(([k, v]) => row(k, v.toFixed(2) + ' ms', v / Math.max(tot, 1))), row('GPU total', tot.toFixed(2) + ' ms')] : [row('GPU timers', 'not offered by this browser')]));
 }
 export function benchStart() {
-  $('panel').close(); home(); resetBots(); resetLife(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], gpu: {}, n: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
+  closeMenu(); home(); resetBots(); resetLife(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], gpu: {}, n: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
 }
 // Cost test: replay the same frames with one thing changed at a time. The baseline repeats to show the noise.
 // off: bits from the scene shader; n: samples; k: resolution scale; plain: no anisotropic filtering; pre: depth first
 export const COSTS = [{ name: 'Everything on' }, { name: 'Without window view', off: 128 }, { name: 'Half the pixels', k: .707 }, { name: 'Flat colour, no shading', off: 64 }, { name: 'Flat colour, no antialiasing', off: 64, n: 1 }, { name: 'Everything on, 2nd run' }, { name: 'Without anisotropic filtering', plain: true }, { name: 'Without fog lookup', off: 32 }, { name: 'Without rust and moss layer', off: 1 }, { name: 'Without flashlight', off: 16 }, { name: 'Without sun and flashlight', off: 272 }, { name: 'Depth drawn first', pre: true }, { name: 'Without all optional features', off: 319, plain: true }, { name: 'Everything on, 3rd run' }, { name: 'Everything on, from an inner room', inner: true }, { name: 'Inner room, without window view', inner: true, off: 128 }];
 export async function costTest(frames = 80) {
-  $('panel').close(); st.run = false; st.bench = {}; const keep = st.scale, out = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : NaN, d = G.dev; st.flash = true; st.lampT = 1; st.view = 0; st.scale = 1; orbs.forEach(o => o.on = 0); $('note').hidden = false;
+  closeMenu(); st.run = false; st.bench = {}; const keep = st.scale, out = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : NaN, d = G.dev; st.flash = true; st.lampT = 1; st.view = 0; st.scale = 1; orbs.forEach(o => o.on = 0); $('note').hidden = false;
   try {
     // Two frames stay queued: an idle phone GPU lowers its clock and every result would look slow.
     const base = []; for (const { name, off = 0, n = 4, k: res = 1, plain = false, pre = false, inner = false } of COSTS) {
@@ -59,7 +60,7 @@ export async function costTest(frames = 80) {
   st.cost = null; st.bench = null; G.P = G.full; st.scale = keep; st.flash = false; $('note').hidden = true; sync(); G.queued = 0; st.run = true; last = performance.now(); requestAnimationFrame(loop);
 }
 export const gpuName = () => { const a = G.adapter || {}; return [a.vendor, a.architecture, a.description].filter(Boolean).join(' ') || 'not reported'; };
-export function showResult(lines) { $('result').value = [`Build ${BUILD}`, ...lines].join('\n'); $('resultBox').hidden = false; $('panel').showModal(); hud(); $('resultBox').scrollIntoView(); }
+export function showResult(lines) { $('result').value = [`Build ${BUILD}`, ...lines].join('\n'); $('resultBox').hidden = false; openMenu('tests'); $('resultBox').scrollIntoView(); }
 export function benchStep(ms) {
   const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
   ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped, robots ${st.robots ? 'on' : 'off'}, animals ${st.animals ? 'on' : 'off'}, ${G.half ? 16 : 32}-bit, ship ${deck.S.seed}, ${deck.L}x${deck.W}x${deck.S.D}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);

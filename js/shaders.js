@@ -220,7 +220,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   var alb = ma.rgb * ma.rgb * vc.rgb * vc.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1.; var cav = mn.a;
   let stain = F.a * .925; alb *= 1. - .45 * stain * (1. - .5 * h);
   let metal = i.m < 3u;
-  let rk = select(0., smoothstep(.0, .22, rs + (rn.b - .5) * .7), metal);
+  let rk = select(0., smoothstep(.0, .22, rs + (rn.a - .5) * .55), metal);
   // Rust: near black where it is deep, brown, then orange and pale dust. Its rim is where paint lifts: darker, with an edge.
   let rc = mix(mix(H3(.03, .018, .013), H3(.17, .062, .026), smoothstep(.1, .5, rn.a)), H3(.36, .17, .07), smoothstep(.5, .95, rn.a)) * (.55 + .8 * clamp(rn.b, 0., 1.));
   alb = mix(alb, rc, rk); alb *= 1. - 1.2 * rk * (1. - rk); rough = mix(rough, .88, rk); nt = mix(nt, rn.xy * 2. - 1., rk); cav = mix(cav, .45 + .55 * clamp(rn.b, 0., 1.), rk);
@@ -629,6 +629,8 @@ fn space(d: vec3f) -> vec3f {
 export const MATERIALS = /* wgsl */`
 @group(0) @binding(0) var oA: texture_storage_2d_array<rgba8unorm, write>;
 @group(0) @binding(1) var oN: texture_storage_2d_array<rgba8unorm, write>;
+@group(0) @binding(2) var tH: texture_2d_array<f32>;
+@group(0) @binding(3) var oH: texture_storage_2d_array<r32float, write>;
 fn h2(p: vec2i, s: u32) -> f32 { var q = vec2u(p) * vec2u(1597334677u, 3812015801u) + s * 2654435769u; let n = (q.x ^ q.y) * 1597334677u; return f32((n ^ (n >> 15u)) & 0xffffffu) / 16777216.; }
 fn vn(p: vec2f, per: i32, s: u32) -> f32 { let i = vec2i(floor(p)); var f = fract(p); f = f * f * (3. - 2. * f); let a = (i % per + per) % per; let b = (a + 1) % per; return mix(mix(h2(a, s), h2(vec2i(b.x, a.y), s), f.x), mix(h2(vec2i(a.x, b.y), s), h2(b, s), f.x), f.y); }
 fn fb(p: vec2f, per: i32, s: u32) -> f32 { var v = 0.; var a = .5; var q = p * f32(per); var k = per; for (var i = 0; i < 5; i++) { v += a * vn(q, k, s + u32(i)); a *= .5; q *= 2.; k *= 2; } return v / .97; }
@@ -660,9 +662,12 @@ fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres,
     default: { let e = abs(fract(p) - .5); let holes = smoothstep(.7, .8, vn(p * 64., 64, 3u)) * smoothstep(.45, .6, fb(p, 6, 8u)); return .55 + .22 * fb(p, 8, 6u) + .12 * fb(p, 64, 7u) - .3 * holes - .35 * smoothstep(.493, .498, max(e.x, e.y)); }
   }
 }
+// Heights go into a texture first. Slope and hollows need eight neighbours each, and working those out again took ten times as long to compile.
+@compute @workgroup_size(8, 8) fn heights(@builtin(global_invocation_id) id: vec3u) { textureStore(oH, id.xy, id.z, vec4f(height(id.z, (vec2f(id.xy) + .5) / f32(textureDimensions(oH).x)))); }
+fn near(id: vec3u, x: i32, y: i32) -> f32 { let n = i32(textureDimensions(tH).x); return textureLoad(tH, (vec2i(id.xy) + vec2i(x, y) + n) % n, id.z, 0).r; }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = f32(textureDimensions(oA).x); let p = (vec2f(id.xy) + .5) / n; let m = id.z; let layer = select(m, 7u, m == 6u); let e = 1. / n; let h = height(m, p);
-  let g = vec2f(height(m, p + vec2f(e, 0.)) - height(m, p - vec2f(e, 0.)), height(m, p + vec2f(0., e)) - height(m, p - vec2f(0., e))) * n * .5;
+  let n = f32(textureDimensions(oA).x); let p = (vec2f(id.xy) + .5) / n; let m = id.z; let layer = select(m, 7u, m == 6u); let h = near(id, 0, 0);
+  let g = vec2f(near(id, 1, 0) - near(id, -1, 0), near(id, 0, 1) - near(id, 0, -1)) * n * .5;
   let amp = array<f32, 8>(.012, .010, .013, .008, .008, .010, .005, .014)[m]; let nn = normalize(vec3f(-g * amp, 1.));
   // Moss is only ever a cover, so it needs no layer with colour: normal, height, and how fresh it is.
   if (m == 7u) { textureStore(oN, id.xy, 6, vec4f(nn.xy * .5 + .5, h, clamp(fb(p, 9, 60u) * 1.5 - .25 + .25 * (cell(p, 88, 55u).y - .5), 0., 1.))); return; }
@@ -676,7 +681,7 @@ fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres,
     case 6u: { c = vec3f(.74) * (.55 + .55 * smoothstep(.2, .95, h)) * (.78 + .3 * f1); r = .93; }
     default: { c = vec3f(.68) * (.65 + .5 * f1) * (.8 + .3 * f2); r = .85; }
   }
-  let cav = clamp(.5 + (h - (height(m, p + vec2f(6. * e, 0.)) + height(m, p - vec2f(6. * e, 0.)) + height(m, p + vec2f(0., 6. * e)) + height(m, p - vec2f(0., 6. * e))) * .25) * 3. + .4, 0., 1.);
+  let cav = clamp(.5 + (h - (near(id, 6, 0) + near(id, -6, 0) + near(id, 0, 6) + near(id, 0, -6)) * .25) * 3. + .4, 0., 1.);
   if (m == 1u) { textureStore(oA, id.xy, 6, vec4f(nn.xy * .5 + .5, clamp(h, 0., 1.), clamp(.15 + 1.15 * (fb(p, 13, 34u) - .28) + .5 * (f2 - .5) + .35 * (h - .5), 0., 1.))); }   // packed: normal, height, colour ramp
   textureStore(oA, id.xy, layer, vec4f(sqrt(c), r)); textureStore(oN, id.xy, layer, vec4f(nn.xy * .5 + .5, clamp(h, 0., 1.), cav));
 }`;

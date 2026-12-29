@@ -57,13 +57,13 @@ export async function setup(progress) {
   G.buildDepth = () => G.dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: 'vs', buffers: vtx }, fragment: { module: mScene, entryPoint: 'fsNone', targets: [{ format: HDR, writeMask: 0 }] }, primitive: { cullMode: 'back' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }, multisample: { count: 4 } });
   const shadow = (entryPoint, cullMode, depthBias) => step(G.dev.createRenderPipelineAsync({ layout: dl, vertex: { module: mDepth, entryPoint, buffers: vtx }, primitive: { cullMode }, depthStencil: { format: 'depth16unorm', depthWriteEnabled: true, depthCompare: 'less', depthBias, depthBiasSlopeScale: 2 } }));
   G.pBodyFlash = null; { const dev = G.dev; dev.createRenderPipelineAsync({ layout: dl, vertex: { module: mDepth, entryPoint: 'vsFlashBody', buffers: BODY }, primitive: { cullMode: 'none' }, depthStencil: { format: 'depth16unorm', depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2 } }).then(p => { if (G.dev === dev) G.pBodyFlash = p; }, e => console.error(e.message)); }
-  const comp = (module, layout = 'auto', constants = {}) => step(G.dev.createComputePipelineAsync({ layout, compute: { module, entryPoint: 'main', constants } }));
+  const comp = (module, layout = 'auto', constants = {}, entryPoint = 'main') => step(G.dev.createComputePipelineAsync({ layout, compute: { module, entryPoint, constants } }));
   const post = (entryPoint, format, blend) => step(G.dev.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mPost, entryPoint: 'vs' }, fragment: { module: mPost, entryPoint, targets: [{ format, blend }] } }));
   const st3 = (n, extra = [], format = 'rgba16float') => G.dev.createBindGroupLayout({ entries: [...Array(n).keys()].map(binding => ({ binding, visibility: C, storageTexture: { format, viewDimension: '3d' } })).concat(extra) });
   const probeL = st3(2, [{ binding: 2, visibility: C, buffer: {} }]), fogL = st3(1, [], 'rgba8unorm'), one = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
-  [G.full, G.pMirror, G.pFlash, G.pSun, G.pProbe, G.pFog, G.pPano, G.pMat, G.pMip, G.pFirst, G.pDown, G.pUp, G.pFinal] = await Promise.all([
+  let pHigh; [G.full, G.pMirror, G.pFlash, G.pSun, G.pProbe, G.pFog, G.pPano, pHigh, G.pMat, G.pMip, G.pFirst, G.pDown, G.pUp, G.pFinal] = await Promise.all([
     step(G.build(4, 0)), step(G.build(1, 0, 'mirror')),
-    shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: G.Qs.rays }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat), comp(mMip),
+    shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: G.Qs.rays }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat, 'auto', {}, 'heights'), comp(mMat), comp(mMip),
     post('first', 'rgba16float'), post('down', 'rgba16float'), post('upp', 'rgba16float', { color: one, alpha: one }), post('outp', G.fmt)]); G.P = G.full; G.debug = null; G.pProbeBot = null;
   G.pText = null; { const d = G.dev; makeLetters(sceneL, mScene).then(p => { if (d === G.dev) G.pText = p; }, e => console.error(e.message)); }
   G.pMark = G.pBits = G.pHeld = G.pPane = G.pTank = G.pBody = G.pShade = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
@@ -73,9 +73,10 @@ export async function setup(progress) {
 
   // Materials: written once by compute, then thrown nowhere: no image is ever downloaded.
   const enc = G.dev.createCommandEncoder(), p = enc.beginComputePass(), m1 = (x, l) => x.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 });
-  p.setPipeline(G.pMat); p.setBindGroup(0, bg(G.pMat, 0, m1(G.mA, 0), m1(G.mN, 0))); p.dispatchWorkgroups(G.Qs.mat / 8, G.Qs.mat / 8, 8); p.setPipeline(G.pMip);
+  const n8 = G.Qs.mat / 8, high = tex([G.Qs.mat, G.Qs.mat, 8], 'r32float', TB | SB), set = (p, o) => G.dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: Object.entries(o).map(([k, resource]) => ({ binding: +k, resource })) });
+  p.setPipeline(pHigh); p.setBindGroup(0, set(pHigh, { 3: high.createView() })); p.dispatchWorkgroups(n8, n8, 8); p.setPipeline(G.pMat); p.setBindGroup(0, set(G.pMat, { 0: m1(G.mA, 0), 1: m1(G.mN, 0), 2: high.createView() })); p.dispatchWorkgroups(n8, n8, 8); p.setPipeline(G.pMip);
   for (const x of [G.mA, G.mN]) for (let l = 1; l < mips; l++) { const n = Math.ceil((G.Qs.mat >> l) / 8); p.setBindGroup(0, bg(G.pMip, 0, m1(x, l - 1), m1(x, l))); p.dispatchWorkgroups(n, n, x.depthOrArrayLayers); }
-  p.end(); G.dev.queue.submit([enc.finish()]);
+  p.end(); G.dev.queue.submit([enc.finish()]); high.destroy();
 
   if (G.hasTime) { G.qs = G.dev.createQuerySet({ type: 'timestamp', count: 18 }); G.qr = buf(256, BU.QUERY_RESOLVE | BU.COPY_SRC); G.qm = [0, 1, 2].map(() => ({ b: buf(144, BU.COPY_DST | BU.MAP_READ), busy: false })); }
 }

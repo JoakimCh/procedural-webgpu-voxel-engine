@@ -14,7 +14,8 @@ const SUNR = ${f(2 * RS)};                                  // how far in the su
 
 // Colours and masks use H, H2, H3, H4: 16 bits where the GPU has them and they are faster, otherwise 32. The caller puts one of these in front.
 // Positions, texture coordinates and sharp highlights stay 32 bit. Largest 16-bit value: 65504; smallest exact step near 1: 0.001.
-export const half = on => (on ? 'enable f16;\n' : '') + ['', '2', '3', '4'].map(n => `alias H${n} = ${n ? `vec${n}<${on ? 'f16' : 'f32'}>` : on ? 'f16' : 'f32'};\n`).join('');
+// L, L3: directions. mode 0: all 32 bit, 1: colours in 16, 2: directions and highlights in 16 too.
+export const half = mode => (mode ? 'enable f16;\n' : '') + `const LEAN = ${mode === 2};\n` + [['H', mode > 0], ['L', mode === 2]].map(([a, on]) => ['', '2', '3', '4'].map(n => `alias ${a}${n} = ${n ? `vec${n}<${on ? 'f16' : 'f32'}>` : on ? 'f16' : 'f32'};\n`).join('')).join('');
 
 // ---------------------------------------------------------------- shared by every scene pass
 export const COMMON = LAYOUT + /* wgsl */`
@@ -164,10 +165,10 @@ fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: f32) -> f32 {
   let k = nh * nh * (a * a - 1.) + 1.; return a * a / (4. * k * k * max(lh * lh, .1) * (rough + .5)) * (f0 + (1. - f0) * p5(1. - lh));
 }
 // The same helpers as above, in half precision, for the shaders that run per pixel.
-struct Ph { c: H3, d: vec3f, v: H };                    // the direction feeds sharp highlights: 32 bit
+struct Ph { c: H3, d: L3, v: H };
 fn probeH(p: vec3f) -> Ph {
   let q = p / GRID; let a = H4(textureSampleLevel(tPA, sGrid, q, 0.)); let b = textureSampleLevel(tPB, sGrid, q, 0.);
-  let k = 1. / max(a.a, .02); return Ph(a.rgb * k, b.xyz * f32(k), a.a);
+  let k = 1. / max(a.a, .02); return Ph(a.rgb * k, L3(b.xyz) * L(k), a.a);
 }
 fn irrH(s: Ph, n: H3) -> H3 {
   let d = H3(s.d); let l = length(d); let r = clamp(l, 0., .95); let q = max(.5 + .5 * dot(n, d) / max(l, 1e-4), 0.);
@@ -176,7 +177,12 @@ fn irrH(s: Ph, n: H3) -> H3 {
 fn decodeH(c: H3) -> H3 { let q = c * c; return q / max(1. - max(q.r, max(q.g, q.b)), .004); }
 fn encodeH(c: H3) -> H3 { return sqrt(c / (1. + max(c.r, max(c.g, c.b)))); }
 fn p5H(x: H) -> H { let y = x * x; return y * y * x; }
-fn ggxH(n: vec3f, v: vec3f, l: vec3f, rough: H, f0: H) -> H { return H(min(ggx(n, v, l, f32(rough), f32(f0)), 2000.)); }   // the peak would overflow
+fn ggxH(n: L3, v: L3, l: L3, rough: H, f0: H) -> H {
+  if (!LEAN) { return H(min(ggx(vec3f(n), vec3f(v), vec3f(l), f32(rough), f32(f0)), 2000.)); }   // the peak would overflow
+  // 1 - dot(n, h)^2 loses everything in 16 bits near a highlight; the cross product keeps it. Roughness has a floor for the same reason.
+  let h = normalize(v + l); let a = H(max(rough * rough, .01)); let nh = H(max(dot(n, h), 0.)); let lh = H(max(dot(l, h), .1)); let x = H3(cross(n, h));
+  let k = a / (nh * nh * a * a + dot(x, x)); return min(k * k / (4. * max(lh * lh, .1) * (rough + .5)) * (f0 + (1. - f0) * p5H(1. - lh)), 2000.);
+}
 fn fogH(c: H3, w: vec3f, px: vec2f) -> H3 {
   let k = sqrt(min(distance(w, u.cam.xyz) / FOGR, 1.)); let n = f32(textureDimensions(tFog).z);
   let f = H4(textureSampleLevel(tFog, sLin, vec3f(px / u.res.xy, k - .5 / n), 0.)); return c * f.a + f.rgb * f.rgb * 4.;
@@ -187,17 +193,17 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
 }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   if (!on(64)) { return vec4f(i.c.rgb * abs(i.n.y * .5 + .5), 1.); }
-  let ray = i.w - u.cam.xyz; let dist = length(ray); let V = -ray / dist; let N0 = normalize(i.n); let px = i.pos.xy;
+  let ray = i.w - u.cam.xyz; let dist = length(ray); let V = L3(-ray / dist); let N0 = L3(normalize(i.n)); let px = i.pos.xy;
   let dith = fract(52.9829189 * fract(dot(px, vec2f(.06711056, .00583715)))) - .5;
   let leaf = i.m == 6u; let glow = i.m == 15u; let layer = select(min(i.m, 5u), 5u, leaf);
-  let T = select(normalize(cross(vec3f(0., 1., 0.), N0) + vec3f(1e-5, 0., 0.)), vec3f(1., 0., 0.), abs(N0.y) > .9); let B = cross(N0, T);
+  let T = select(normalize(cross(L3(0., 1., 0.), N0) + L3(1e-5, 0., 0.)), L3(1., 0., 0.), abs(N0.y) > .9); let B = cross(N0, T);
   var uv = i.uv; let near = clamp(1.6 - dist * .3, 0., 1.);
 
   let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = H4(textureSample(tField, sGrid, (i.w.xz + i.home) / GRID.xz)); let vc = H4(i.c);
   let lod = max(.5 * log2(max(dot(gx, gx), dot(gy, gy))) + f32(textureNumLevels(tMA) - 1u), 0.);
   // Parallax: slide the texture along the view by its own height. Off on low.
   if (Q > 0 && on(2) && near > 0. && !leaf) {
-    let vt = vec2f(dot(V, T), dot(V, B)) / max(dot(V, N0), .25) * .011 * near;
+    let vt = vec2f(f32(dot(V, T)), f32(dot(V, B))) / max(f32(dot(V, N0)), .25) * .011 * near;
     // Read the height as blurred as the shift is long. Otherwise neighbouring pixels land in or jump over a groove, which draws dashes.
     let hl = max(lod, log2(length(vt) * f32(textureDimensions(tMN).x) + 1.) + .5);
     for (var k = 0; k < 1 + Q; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, hl).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
@@ -222,14 +228,14 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   rough = mix(rough, .03, wet); nt += micro * 1.2; nt *= 1. - smoothstep(.0, .55, wet); cav = mix(cav, 1., wet);
   if (wet > .01) { let q = i.w.xz; let t = u.cam.w; nt += wet * .012 * H2(vec2f(sin(q.x * 9. + t * 1.3 + sin(q.y * 5. + t)), sin(q.y * 11. - t * 1.1 + sin(q.x * 6. - t * .7))) * clamp(3. / dist, 0., 1.)); }
   if (leaf) { alb = vc.rgb * vc.rgb * 1.6; rough = .5; nt = H2(0.); cav = 1.; }
-  let N = normalize(T * f32(nt.x) + B * f32(nt.y) + N0 * f32(sqrt(max(1. - dot(nt, nt), .08)))); let Nh = H3(N); let ao = vc.a * mix(.45, 1., cav);
+  let N = normalize(T * L(nt.x) + B * L(nt.y) + N0 * L(sqrt(max(1. - dot(nt, nt), .08)))); let Nh = H3(N); let ao = vc.a * mix(.45, 1., cav);
 
   // Indirect + lamps + orbs: one probe lookup.
-  var P = Ph(H3(.4), N0 * .3, 1.); if (on(8)) { P = probeH(i.w + N0 * select(.135, .03, leaf));
+  var P = Ph(H3(.4), N0 * .3, 1.); let n0 = vec3f(N0); if (on(8)) { P = probeH(i.w + n0 * select(.135, .03, leaf));
     // In gaps narrower than a voxel every probe nearby is inside something solid, and the surface would turn black.
     // Towards the eye there is always open space, so borrow the light from there, dimmed as a gap would be.
     // Colour only, no direction: a second full probe lookup would cost every pixel registers.
-    if (P.v < .2) { let g = H4(textureSampleLevel(tPA, sGrid, (i.w + N0 * .1 + V * .4) / GRID, 0.)); let k = smoothstep(.02, .2, P.v); P.c = mix(g.rgb * (.5 / max(g.a, .1)), P.c, k); P.d *= f32(k); } } var E = irrH(P, Nh); if (leaf) { E = max(E, irrH(P, -Nh) * .7); }
+    if (P.v < .2) { let g = H4(textureSampleLevel(tPA, sGrid, (i.w + n0 * .1 + vec3f(V) * .4) / GRID, 0.)); let k = smoothstep(.02, .2, P.v); P.c = mix(g.rgb * (.5 / max(g.a, .1)), P.c, k); P.d *= L(k); } } var E = irrH(P, Nh); if (leaf) { E = max(E, irrH(P, -Nh) * .7); }
   let nv = H(max(dot(N, V), 0.)); let R = H3(reflect(-V, N)); let f0 = mix(.05, H(select(.05, .3, i.m == 2u)) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5H(1. - nv) * (1. - rough * .75);
   let dl = length(P.d); let Ld = P.d / max(dl, 1e-4);
   var dif = E * ao; var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) * H(max(dot(N, Ld), 0.));
@@ -243,17 +249,17 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   else { spec += irrH(P, R) * fr * ao; }
 
   // Direct lights with their own shadow maps.
-  let nsun = dot(N, u.sunD.xyz); if (on(256) && i.w.z > ZW - SUNR && nsun > 0.) { let s = H3(sunVis(i.w + N0 * .02) * nsun * u.sunC.rgb); dif += s; spec += s * ggxH(N, V, u.sunD.xyz, max(rough, .08), f0); }
+  let S = L3(u.sunD.xyz); let nsun = f32(dot(N, S)); if (on(256) && i.w.z > ZW - SUNR && nsun > 0.) { let s = H3(sunVis(i.w + n0 * .02) * nsun * u.sunC.rgb); dif += s; spec += s * ggxH(N, V, S, max(rough, .08), f0); }
   if (on(16) && u.flashP.w > .5) {
-    let fl = flash(i.w + N0 * .012, Q > 1); let L = normalize(u.flashP.xyz - i.w); let nl = select(max(dot(N, L), 0.), abs(dot(N, L)), leaf); let fc = H3(fl.rgb * nl); dif += fc; spec += fc * ggxH(N, V, L, max(rough, .08), f0);
-    let b = u.bounceP.xyz - i.w; let r2 = dot(b, b); dif += H3(u.bounceC.rgb * max(dot(N, b) / sqrt(r2) * .8 + .2, 0.) / (r2 + 1.)); }
+    let fl = flash(i.w + n0 * .012, Q > 1); let D = L3(normalize(u.flashP.xyz - i.w)); let nl = select(max(dot(N, D), 0.), abs(dot(N, D)), leaf); let fc = H3(fl.rgb) * H(nl); dif += fc; spec += fc * ggxH(N, V, D, max(rough, .08), f0);
+    let b = u.bounceP.xyz - i.w; let r2 = dot(b, b); dif += H3(u.bounceC.rgb * max(dot(vec3f(N), b) / sqrt(r2) * .8 + .2, 0.) / (r2 + 1.)); }
 
   spec = min(spec, H3(5.)); var c = alb * dif + spec; if (glow) { c = vc.rgb * H(select(5. * u.res.w * i.glow, 1.6, i.w.y < 3.)); }
   if (on(512)) {
   let mode = i32(u.grid.w);
-  if (mode == 1) { c = dif * .5 + spec; } else if (mode == 2) { let q = N * .5 + .5; return vec4f(q * .9, 1.); } else if (mode == 3) { return vec4f(vec3f(encodeH(alb * 1.5)), 1.); }
+  if (mode == 1) { c = dif * .5 + spec; } else if (mode == 2) { let q = vec3f(N) * .5 + .5; return vec4f(q * .9, 1.); } else if (mode == 3) { return vec4f(vec3f(encodeH(alb * 1.5)), 1.); }
   else if (mode == 4) {                                 // the scene as the light sees it
-    let q = i.w - N0 * .1; let a = vox(vec3i(floor(q * 4.))); let g = abs(fract(q * 4.) - .5); let e = 1. - .5 * step(.46, max(max(g.x * (1. - abs(N0.x)), g.y * (1. - abs(N0.y))), g.z * (1. - abs(N0.z)))); c = H3(select(vec3f(.02), a.rgb, a.a > .1) * e * 1.2) * irrH(P, H3(N0)); }
+    let q = i.w - n0 * .1; let a = vox(vec3i(floor(q * 4.))); let g = abs(fract(q * 4.) - .5); let e = 1. - .5 * step(.46, max(max(g.x * (1. - abs(n0.x)), g.y * (1. - abs(n0.y))), g.z * (1. - abs(n0.z)))); c = H3(select(vec3f(.02), a.rgb, a.a > .1) * e * 1.2) * irrH(P, H3(N0)); }
   }
   else if (on(32)) { c = fogH(c, i.w, px); }
   return vec4f(vec3f(encodeH(max(c, H3(0.)))) + dith / 380., 1.);
@@ -549,3 +555,18 @@ fn tone(x: H3) -> H3 { let c = min(x * 1.05, H3(30.)); return clamp((c * (2.51 *
   var x = dec(sh) + H3(textureSampleLevel(b, s, i.uv, 0.).rgb) * H(pu.k.z); let q = H2(i.uv - .5); x *= 1. - dot(q, q) * .55;
   x = pow(tone(x), H3(1. / 2.2)); let g = fract(sin(dot(i.p.xy + pu.k.x, vec2f(12.9898, 78.233))) * 43758.547) - .5; return vec4f(vec3f(x) + g * .012, 1.);
 }`;
+
+export const inlined = code => {
+  const at = code.indexOf('@fragment fn fs('), end = code.indexOf('@fragment fn fsNone'); let b = code.slice(at, end); const sub = (x, y) => { if (!b.includes(x)) throw Error('inline: ' + x); b = b.split(x).join(y); };
+  const irr = (out, n) => `{ let d_ = H3(P.d); let l_ = length(d_); let r_ = clamp(l_, 0., .95); let q_ = max(.5 + .5 * dot(${n}, d_) / max(l_, 1e-4), 0.); let a_ = (1. - r_) / (1. + r_); ${out} = P.c * (a_ + (1. - a_) * (2. + 2. * r_) * pow(q_, 1. + 2. * r_)); }`;
+  const gg = (out, l, ro) => `{ let r_ = f32(${ro}); let f_ = f32(f0); let h_ = normalize(V + ${l}); let a_ = max(r_ * r_, .003); let nh_ = max(dot(N, h_), 0.); let lh_ = max(dot(${l}, h_), .1); let k_ = nh_ * nh_ * (a_ * a_ - 1.) + 1.; let y_ = (1. - lh_) * (1. - lh_); ${out} = H(min(a_ * a_ / (4. * k_ * k_ * max(lh_ * lh_, .1) * (r_ + .5)) * (f_ + (1. - f_) * y_ * y_ * (1. - lh_)), 2000.)); }`;
+  sub('P = probeH(i.w + n0 * select(.135, .03, leaf));', '{ let q_ = (i.w + n0 * select(.135, .03, leaf)) / GRID; let a_ = H4(textureSampleLevel(tPA, sGrid, q_, 0.)); let b_ = textureSampleLevel(tPB, sGrid, q_, 0.); let k_ = 1. / max(a_.a, .02); P.c = a_.rgb * k_; P.d = b_.xyz * f32(k_); P.v = a_.a; }');
+  sub('var E = irrH(P, Nh); if (leaf) { E = max(E, irrH(P, -Nh) * .7); }', 'var E = H3(0.); ' + irr('E', 'Nh') + ' if (leaf) { var E2 = H3(0.); ' + irr('E2', '(-Nh)') + ' E = max(E, E2 * .7); }');
+  sub('* p5H(1. - nv) *', '* (1. - nv) * (1. - nv) * (1. - nv) * (1. - nv) * (1. - nv) *');
+  sub('var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) *', 'var g0 = H(0.); ' + gg('g0', 'Ld', 'max(rough, .16)') + ' var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * g0 *');
+  sub('var m = irrH(P, R) * ao;', 'var m = H3(0.); ' + irr('m', 'R') + ' m *= ao;'); sub('else { spec += irrH(P, R) * fr * ao; }', 'else { var m = H3(0.); ' + irr('m', 'R') + ' spec += m * fr * ao; }');
+  sub('spec += s * ggxH(N, V, S, max(rough, .08), f0); }', 'var g1 = H(0.); ' + gg('g1', 'S', 'max(rough, .08)') + ' spec += s * g1; }');
+  sub('{ c = fogH(c, i.w, px); }', '{ let k_ = sqrt(min(distance(i.w, u.cam.xyz) / FOGR, 1.)); let n_ = f32(textureDimensions(tFog).z); let f_ = H4(textureSampleLevel(tFog, sLin, vec3f(px / u.res.xy, k_ - .5 / n_), 0.)); c = c * f_.a + f_.rgb * f_.rgb * 4.; }');
+  sub('return vec4f(vec3f(encodeH(max(c, H3(0.)))) + dith / 380., 1.);', 'let z_ = max(c, H3(0.)); return vec4f(vec3f(sqrt(z_ / (1. + max(z_.r, max(z_.g, z_.b))))) + dith / 380., 1.);');
+  return code.slice(0, at) + b + code.slice(end);
+};

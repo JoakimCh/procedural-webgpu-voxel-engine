@@ -6,7 +6,11 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 
 - `js/world.js`: room generator (mesh, voxels, decay map, lamp). Pure maths, runs in a worker.
 - `js/shaders.js`: all WGSL. Order: shared, rooms, probes, fog, far view, materials, post.
-- `js/main.js`: streaming, portal culling, passes, frame loop, controls. Tuning table `QUALITY` is at the top.
+- `js/config.js`: quality levels and other tuning. `js/main.js`: start-up.
+- `js/rooms.js`: streaming and portal culling. `js/doors.js`: sliding doors. `js/game.js`: player, tour, orbs.
+- `js/frame.js`: the GPU passes of one frame. `js/gpu.js`: textures and pipelines. `js/light.js`: which light and far view to refresh.
+- `js/measure.js`: frame loop, adaptive resolution, benchmark, cost test. `js/controls.js`: input and buttons.
+- `js/state.js`, `js/maths.js`: shared state and helpers. The world's layout is defined once, in `world.js`; the shaders read it from there.
 - `tools/shot.js`: renders fixed views headless with Playwright, for checking changes.
 
 ## Frame

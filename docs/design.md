@@ -215,7 +215,7 @@ A shaft is empty from its lowest deck to its highest (`SHAFT` in `js/ship.js`, c
 ### Crawlways
 They run 3 m up inside the thick corridor walls, 1 m wide and 75 cm high, so they pass over the doors, and cross a corridor in a box under its ceiling. In the middle of some blank walls a shaft with rungs leads down to a hatch, or on to the next deck. `crawl()` in `js/crawl.js` finds the shortest ways from every hatch to a bot bay and keeps only those. It writes them as bits per corridor cell; `crawlBoxes()` turns the bits into boxes, and those same boxes are cut out of the voxels by `world.js`, painted by the maps and tried by `tools/built.mjs`.
 
-A hatch is an ordinary object that opens. Jammed ones need the crowbar, or a push from inside. Room culling goes on through crawlways only while you are in one, and through a hatch only while it stands open.
+A hatch is an ordinary object that opens: it slides up inside the wall (`rise` in `KINDS`), so nothing swings into the corridor. Jammed ones need the crowbar, or a push from inside. Room culling goes on through crawlways only while you are in one, and through a hatch only while it stands open.
 
 ### Rot
 Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.

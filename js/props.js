@@ -8,7 +8,7 @@ import { SURF } from './surfaces.js';
 // pane: a sheet of glass, w x h around (0, y, z), see glass.js. tone: pitch of the sound when hit, lower for big hollow things.
 // solids: a hollow thing's own boxes, instead of one: { a, b: corners in local space; door: gone while it is open; lit: a lamp }. Parts and boxes
 // with `lit` count only while the object is lit. While it is `moving` such a thing is left out of the voxels, for they are slow to rebuild.
-// A part turns about a hinge ({ at, turn }) or slides out ({ slide }). `spin` names the object's own angle for a part. `delay` staggers parts. `inside`: drawn only once open, untinted. col: its colour in the voxels.
+// A part turns about a hinge ({ at, turn }) or slides out ({ slide }) or up ({ rise }). `spin` names the object's own angle for a part. `delay` staggers parts. `inside`: drawn only once open, untinted. col: its colour in the voxels.
 export const KINDS = {
   crateW: { hx: .35, hz: .35, h: .7, push: .6, col: [.5, .36, .22], parts: [{ mesh: 'crateW' }] },
   crateM: { hx: .35, hz: .35, h: .66, push: .5, col: [.36, .4, .38], parts: [{ mesh: 'crateM' }] },
@@ -37,7 +37,7 @@ export const KINDS = {
     ...[-1, 1].flatMap(s => [{ a: [-.95, 0, s < 0 ? -1.35 : 1.27], b: [.95, 1, s < 0 ? -1.27 : 1.35] }, { a: [-.95, 1, s < 0 ? -1.35 : 1.27], b: [.95, 2.4, s < 0 ? -1.27 : 1.35], still: true }, { a: [-.95, 0, s < 0 ? -1.35 : .75], b: [-.87, 2.4, s < 0 ? -.75 : 1.35], still: true }]), { a: [-.95, 0, -.75], b: [-.9, 2.2, .75], door: true, still: true }],
     parts: [{ mesh: 'lift' }, ...[-1, 1].map(s => ({ mesh: 'liftGate', at: [-.9, 0, s * .37], slide: s * .6 })), { mesh: 'liftLamp', lit: true }, { mesh: 'liftDark', lit: false }] },
   liftdoor: { hx: .05, hz: .75, h: 2.25, push: 0, tone: .7, col: [.36, .37, .36], solids: [{ a: [-.05, 0, -.75], b: [.05, 2.25, .75], door: true }], parts: [-1, 1].map(s => ({ mesh: 'liftLeaf', at: [0, 0, s * .375], slide: s * .72 })) },   // at every landing
-  hatch: { hx: .5, hz: .05, h: 1, push: 0, tone: .8, col: [.4, .3, .15], open: 'hatch', solids: [{ a: [-.5, 0, -.2], b: [.5, 1, .03], door: true }], parts: [{ mesh: 'hatch', at: [-.48, 0, .01], turn: -1.75 }] }, // into the crawlways, see crawlway.js
+  hatch: { hx: .5, hz: .05, h: 1, push: 0, tone: .8, col: [.4, .3, .15], open: 'hatch', solids: [{ a: [-.5, 0, -.2], b: [.5, 1, .03], door: true }], parts: [{ mesh: 'hatch', at: [-.48, 0, -.115], rise: .96 }] }, // into the crawlways, see crawlway.js. It slides up inside the wall and leaves its lower edge in sight
   // in the air ducts (crawl.js): a grille in the floor that can be kicked out, a fire damper, and the fan in the air plant's wall; its blades are drawn by crawlway.js
   grille: { hx: .36, hz: .36, h: .05, cells: false, push: .5, tone: 1.3, col: [.3, .3, .3], parts: [{ mesh: 'grille' }] },
   damper: { hx: .375, hz: .04, h: .5, push: 0, tone: .9, col: [.45, .2, .12], solids: [{ a: [-.375, 0, -.04], b: [.375, .5, .04], door: true }], parts: [{ mesh: 'damper', at: [-.36, 0, 0], turn: -1.5 }] },

@@ -129,7 +129,7 @@ export function placeObjects() {
     o.first = n; const c = Math.cos(o.yaw), s = Math.sin(o.yaw), tint = o.tint8 ??= o.tint.reduce((a, v, e) => a | clamp(Math.round(v * 127), 0, 255) << e * 8, 0);
     for (const p of KINDS[o.k].parts) {
       if (n >= MAXPARTS) return; const D = p.delay || 0, k = clamp((o.t * (1 + D) - D), 0, 1), e = k * k * (3 - 2 * k), at = p.at || ORIGIN, lz = at[2] + (p.slide || 0) * e, a = o.yaw + (p.turn || 0) * e + (p.spin ? o[p.spin] : 0);
-      const w = n * W.INST; F[w] = o.x + c * at[0] + s * lz; F[w + 1] = o.y + at[1] + (deckOf(o) - deck.d) * 4; F[w + 2] = o.z - s * at[0] + c * lz; F[w + 3] = 1; F[w + 4] = Math.cos(a); F[w + 5] = Math.sin(a); F[w + 6] = o.home[0] - o.x; F[w + 7] = o.home[1] - o.z; B[w + 8] = p.inside ? 0x7f9f9f9f : tint; n++;
+      const w = n * W.INST; F[w] = o.x + c * at[0] + s * lz; F[w + 1] = o.y + at[1] + (p.rise || 0) * e + (deckOf(o) - deck.d) * 4; F[w + 2] = o.z - s * at[0] + c * lz; F[w + 3] = 1; F[w + 4] = Math.cos(a); F[w + 5] = Math.sin(a); F[w + 6] = o.home[0] - o.x; F[w + 7] = o.home[1] - o.z; B[w + 8] = p.inside ? 0x7f9f9f9f : tint; n++;
     }
   }
   objects.count = n; if (n) G.dev.queue.writeBuffer(G.rooms, SLOTS * 5 * W.INST * 4, F, 0, n * W.INST);

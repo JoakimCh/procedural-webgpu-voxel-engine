@@ -526,6 +526,13 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
 // Pure chance would leave lumps that the average over the last updates cannot remove: light would drift over still walls.
 var<private> s0: vec3u; var<private> turn: f32;
 fn pick(salt: u32) -> vec3f { return fract(hash3(s0 + salt) + turn * vec3f(.8191725, .6710436, .5497005)); }
+// How open a place is. A block of light is 25 cm wide and its rays start in its middle, so what touches a wall there gets more light than it should.
+// Count the solid blocks around it: 9 of 26 beside a flat wall, 15 along an edge, 18 between two walls, 19 in a corner.
+// The light is stored that much weaker, so corners, gaps and what stands against a wall get soft shadows, and no pixel pays for it.
+fn open(c: vec3i) -> f32 {
+  var n = 0.; for (var k = 0; k < 27; k++) { if (k != 13) { n += step(.1, vox(c + vec3i(k % 3, (k / 3) % 3, k / 9) - 1).a); } }
+  return max(1. - max(n - 9., 0.) * .07, .25);
+}
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
   let un = units[id.y / 4u]; turn = floor(un.w); let blend = select(fract(un.w), 1., fract(un.w) > .998); let c = vec3i(un.xyz) + vec3i(id * vec3u(1u, 0u, 1u)) + vec3i(0, i32(id.y % 4u), 0);
   if (vox(c).a > .1) { textureStore(oA, id, vec4f(0.)); textureStore(oB, id, vec4f(0.)); return; }
@@ -557,7 +564,7 @@ fn pick(salt: u32) -> vec3f { return fract(hash3(s0 + salt) + turn * vec3f(.8191
     else if (h.a > .1) { let q = p + d * h.t + h.n * .126; add(h.alb * h.alb * 1.3 * w * (irr(probe(q), h.n) + u.sunC.rgb * sunVis(q) * max(dot(h.n, u.sunD.xyz), 0.)), d); }
     else if (h.z != 0.) { add(min(sky(d), vec3f(3.)) * w, d); }
   }
-  let m = ring(c); var na = c0; var nb = d1 / max(lum(c0), 1e-5);
+  let m = ring(c); var na = c0 * open(c); var nb = d1 / max(lum(c0), 1e-5);
   let oa = textureLoad(tPA, m, 0); let ob = textureLoad(tPB, m, 0).xyz;
   if (blend < 1. && oa.a > .5) { let mx = max(lum(oa.rgb), .02) * 6.; na *= min(1., mx / max(lum(na), 1e-5)); let ol = lum(oa.rgb); let nl = lum(na); na = mix(oa.rgb, na, blend); nb = mix(ob * ol, nb * nl, blend) / max(mix(ol, nl, blend), 1e-5); }
   textureStore(oA, id, vec4f(na, 1.)); textureStore(oB, id, vec4f(nb, 0.));

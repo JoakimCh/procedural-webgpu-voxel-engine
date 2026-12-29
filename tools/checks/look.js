@@ -1,15 +1,18 @@
-// Close looks at what tends to look wrong, for judging by eye: corners, ducts and pipes at the ceiling, furniture against a wall, rust and moss.
-//   node tools/device.mjs pc look high --pictures      then see shots/
-import { E, cam, st, S, rooms, calm, visit, put, settle } from './kit.js';
-const { live } = E, lit = t => rooms(t).filter(r => r.lamps === 'on' && r.w * r.h < 3), H = (x, z) => E.W.decay(x, z);
-async function room(t, n = 0) { calm(); st.flash = false; const l = lit(t), r = l[n % l.length]; await visit(r.d, r.x, r.z); for (const s of E.slots) if (s.lamp) s.lamp.flicker = 0; return r; }
-const aim = (p, from, h) => { put(from[0], from[1], Math.atan2(p[0] - from[0], from[1] - p[2]), Math.atan2(p[1] - (h ?? 1.65), Math.hypot(p[0] - from[0], p[2] - from[1]))); };
+// Close looks at what tends to look wrong, for judging by eye: corners, things at the ceiling, furniture against a wall, rust and moss.
+//   node tools/device.mjs pc look high --pictures      then see shots/. Compare two versions with --dir=OLD
+import { E, cam, st, rooms, calm, visit, put, settle } from './kit.js';
+const { live } = E, hide = document.createElement('style'); hide.textContent = 'body>*:not(#view){visibility:hidden}';
+const lamp = r => E.slots.find(s => s.i === r.x && s.j === r.z)?.lamp, bright = l => l ? l.r + l.g + l.b : 0;
+async function room(t, n) { calm(); st.flash = false; document.head.append(hide); const l = rooms(t).filter(r => r.lamps === 'on' && r.w * r.h < 3), r = l[n % l.length]; await visit(r.d, r.x, r.z); for (const s of E.slots) if (s.lamp) s.lamp.flicker = 0; return { r, x: r.x * 6, z: r.z * 6, l: bright(lamp(r)) }; }
+const aim = (p, x, z, y = 1.65) => { put(x, z, Math.atan2(p[0] - x, z - p[2]), Math.atan2(p[1] - y, Math.hypot(p[0] - x, p[2] - z))); };
 const done = async o => { await settle(60); return { ok: true, ...o }; };
+// Try many rooms, look where find() says, and keep the best lit place: find returns [score, target, camera x, z] or nothing.
+async function best(type, step, find) { let b = null; for (let n = 0; n < 14; n++) { const q = await room(type, n * step), f = find(q); if (f) for (const c of f) { const v = c[0] * Math.min(q.l, 6); if (!(b?.v > v) && !E.solid(c[2], 1.65, c[3]) && !E.solid(c[2], .3, c[3])) b = { v, n: n * step, c }; } } if (!b) return { ok: false, why: 'no such place' }; const q = await room(type, b.n); aim(b.c[1], b.c[2], b.c[3]); return done({ score: +b.v.toFixed(2), room: q.r.id }); }
+const walls = q => { const L = []; for (let x = 1.7; x < 4.4; x += .4) for (let z = 1.7; z < 4.4; z += .4) for (const d of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const a = [q.x + x, 1.2, q.z + z], h = E.raycast(a, [d[0], 0, d[1]], 2); if (h && h.t > .5 && h.t < 1.3) L.push({ a, h, d }); } return L; };
+const patch = k => best('corridor', 23, q => walls(q).map(({ a, h, d }) => [E.W.decay(h.p[0], h.p[2])[k], [h.p[0] + d[1] * .4, .55, h.p[2] + d[0] * .4], a[0], a[2]]));
 export const checks = {
-  async ceiling() { const r = await room('corridor', 37); aim([r.x * 6 + 2, 3.6, r.z * 6 + 1.6], [r.x * 6 + 3.6, r.z * 6 + 4]); return done(); },
-  async corner() { const r = await room('cabin', 5); aim([r.x * 6 + .3, 3.4, r.z * 6 + .3], [r.x * 6 + 2.6, r.z * 6 + 2.6]); return done(); },
-  async locker() { for (let n = 0; n < 12; n++) { await room('corridor', n * 17); const o = live.find(o => o.k === 'locker' && Math.hypot(o.x - cam.x, o.z - cam.z) < 5); if (!o) continue; const f = [Math.sin(o.yaw), Math.cos(o.yaw)], s = [f[1], -f[0]], p = [o.x + f[0] * 1.1 + s[0] * 1.2, o.z + f[1] * 1.1 + s[1] * 1.2]; if (E.solid(p[0], 1, p[1])) continue; aim([o.x + s[0] * .3, 1, o.z + s[1] * .3], p); return done(); } return { ok: false }; },
-  async rust() { return patch(2); }, async moss() { return patch(1); },
+  ceiling: () => best('corridor', 37, q => [[1, [q.x + 1.7, 3.8, q.z + 1.7], q.x + 3.4, q.z + 3.8]]),
+  corner: () => best('cabin', 5, q => [[1, [q.x + .3, 3.4, q.z + .3], q.x + 2.6, q.z + 2.6]]),
+  locker: () => best('cabin', 7, q => live.filter(o => o.k === 'locker' && o.x > q.x && o.x < q.x + 6 && o.z > q.z && o.z < q.z + 6).flatMap(o => [1, -1].map(e => { const f = [Math.sin(o.yaw), Math.cos(o.yaw)], s = [f[1] * e, -f[0] * e]; return [1, [o.x + s[0] * .35, .9, o.z + s[1] * .35], o.x + f[0] * 1.3 + s[0] * 1.2, o.z + f[1] * 1.3 + s[1] * 1.2]; }))),
+  rust: () => patch(2), moss: () => patch(1),
 };
-// the place on a wall or floor with most of it: decay is [water, moss, rust, stain]
-async function patch(k) { let best = null; for (let n = 0; n < 8; n++) { const r = await room('corridor', n * 23); for (let x = 1.6; x < 4.4; x += .3) for (let z = 1.6; z < 4.4; z += .3) { const v = H(r.x * 6 + x, r.z * 6 + z)[k]; if (!best || v > best.v) best = { v, r, x: r.x * 6 + x, z: r.z * 6 + z }; } } const { r } = best; await visit(r.d, r.x, r.z); const w = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => E.raycast([best.x, .8, best.z], [a, 0, b], 3)).filter(Boolean).sort((a, b) => a.t - b.t)[0], n = w.n; aim([w.p[0], .5, w.p[2]], [w.p[0] + n[0] * .7 + n[2] * .3, w.p[2] + n[2] * .7 + n[0] * .3], 1.65); cam.y = .9; await settle(60); return { ok: true, much: +best.v.toFixed(2) }; }

@@ -15,7 +15,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 function clip(P, axis, s) { const out = []; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length], da = 1 - s * a[axis], db = 1 - s * b[axis]; if (da >= 0) out.push(a); if (da * db < 0) { const t = da / (da - db); out.push(a.map((x, e) => x + (b[e] - x) * t)); } } return out; }
 
 export function addMark(e) {
-  const { mark, size = .05 } = e.answer; if (!mark || !G.pMark) return; const layer = MARKS.indexOf(mark), r = size * (.85 + .3 * Math.random());
+  const { mark, size = .05 } = e.answer; if (!mark || !G.pMark || !e.shape) return; const layer = MARKS.indexOf(mark), r = size * (.85 + .3 * Math.random());
   const id = next, m = marks[id]; next = (next + 1) % N; if (!m.n) marksInfo.count++;
   // Texture axes: v points up on walls, because the marks are painted as if lit from above. A little tilt and a mirror flip hide the repeats.
   const n = e.local, pose = e.at ? poseOf(e.at) : null, up = Math.abs(n[1]) > .9 ? [0, 0, 1] : [0, 1, 0], t0 = unit(cross(up, n)), b0 = cross(n, t0), q = (Math.random() - .5) * .8, c = Math.cos(q), s = Math.sin(q), flip = Math.random() < .5 ? -1 : 1;

@@ -297,7 +297,7 @@ fn fall(p: vec3f, v: vec3f, t: f32) -> vec3f { return p + v * t - vec3f(0., 4.9 
     p += i.v.xyz * (1. - exp(-3. * t)) / 3.; let s = i.s.x * (1. + 2.6 * sqrt(age)); w = p + (r * q.x + up * q.y) * s; a = .34 * (1. - age) * (1. - age) * smoothstep(.15, .5, distance(p, u.cam.xyz));
   } else if (kind == 4u) { let s = i.s.x * (1. - age * .5); let k = i.s.z * 6.; w = p + (r * (q.x * cos(k) - q.y * sin(k)) + up * (q.x * sin(k) + q.y * cos(k))) * s; }
   else if (kind == 2u) {                                 // spark: a streak along its path
-    p = fall(p, i.v.xyz, t); let v = i.v.xyz - vec3f(0., 9.8 * t, 0.); let e = u.cam.xyz - p; w = p + normalize(cross(v, e)) * q.x * i.s.x * max(1., length(e) * .35) + v * .008 * (q.y - 1.); c *= (1. - age) * 2.5;
+    p = fall(p, i.v.xyz, t); let v = i.v.xyz - vec3f(0., 9.8 * t, 0.); let e = u.cam.xyz - p; w = p + normalize(cross(v, e)) * q.x * i.s.x * max(1., length(e) * .35) + v * .005 * (q.y - 1.); c *= (1. - age) * 2.5;
   } else {                                               // chip or drop: flies, hops once, lies still, shrinks away
     p = fall(p, i.v.xyz, min(t, land)); var turn = i.s.z * 40. + min(t, land) * (8. + 30. * i.s.z); if (t > land) { let vy = (9.8 * land - i.v.y) * .28; let h = clamp(t - land, 0., vy * .204); p += vec3f(i.v.x * .3 * h, vy * h - 4.9 * h * h + .004, i.v.z * .3 * h); turn += h * 14.; }
     let s = i.s.x * smoothstep(1., .85, age); let ax = normalize(vec3f(sin(turn), .4 + cos(turn), sin(i.s.z * 50.))); let x = normalize(cross(ax, vec3f(.31, .2, .93))); let y = cross(ax, x);
@@ -309,6 +309,34 @@ fn fall(p: vec3f, v: vec3f, t: f32) -> vec3f { return p + v * t - vec3f(0., 4.9 
 @fragment fn fsBit(i: BO) -> @location(0) vec4f {
   let r = 1. - dot(i.q.xy, i.q.xy) * i.q.z; if (r <= 0.) { discard; } let k = r * r; if (i.kind == 2u || i.kind == 4u) { return i.c * k; }
   let e = small(i.w, normalize(vec3f(0., 1., 0.) + normalize(u.cam.xyz - i.w)), 1.); let a = i.c.a * k; return vec4f(encode(fog(i.c.rgb * e, i.w, i.pos.xy)).rgb * a, a);
+}
+
+// Glass and mirrors: pieces that hang in place, fall, or lie where they landed.
+@group(1) @binding(0) var tRefl: texture_2d<f32>;       // the rooms as the nearest mirror sees them
+@group(1) @binding(1) var sRefl: sampler;
+struct PaneIn { @location(0) a: vec4f, @location(1) m: vec4f, @location(2) v: vec4f, @location(3) n: vec4f };
+struct PO { @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) n: vec3f, @location(2) rim: f32, @location(3) @interpolate(flat, either) k: vec3f };   // k: mirror, seed, has a reflection
+fn turn(p: vec3f, ax: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return p * c + cross(ax, p) * s + ax * dot(ax, p) * (1. - c); }
+@vertex fn vsPane(i: PaneIn, @builtin(instance_index) id: u32) -> PO {
+  let mir = step(99., i.n.w); let land = i.n.w - mir * 100.; let t = u.cam.w - i.v.w; var n = i.n.xyz; var o = i.a.xyz; var c = i.m.xyz; var refl = f32(id);
+  if (t > 0. && i.v.w < 1e7) { refl = 0.;
+    let f = min(t, land); c = fall(c, i.v.xyz, f); let k = smoothstep(0., .12, t - land + .06); let s = i.m.w;   // tumbles, then lies flat
+    let ax = normalize(vec3f(s - .5, .3 - fract(s * 7.), fract(s * 13.) - .5)); let a = f * (3. + 9. * fract(s * 31.)); let o1 = turn(o, ax, a); let n1 = turn(n, ax, a);
+    let u1 = normalize(cross(vec3f(0., 1., 0.), n) + vec3f(1e-4, 0., 0.)); let flat1 = u1 * dot(o, u1) + cross(u1, vec3f(0., 1., 0.)) * o.y; o = mix(o1, turn(flat1, vec3f(0., 1., 0.), s * 6.28), k); n = normalize(mix(n1, vec3f((s - .5) * .1, 1., (fract(s * 9.) - .5) * .1), k)); c.y += k * (.003 + s * .006);
+  }
+  let w = c + o; return PO(u.vp * vec4f(w, 1.), w, n, i.a.w, vec3f(mir, i.m.w, refl));
+}
+@fragment fn fsPane(i: PO) -> @location(0) vec4f {
+  let V = normalize(u.cam.xyz - i.w); var N = normalize(i.n); if (dot(N, V) < 0.) { N = -N; } let nv = max(dot(N, V), 0.); let R = reflect(-V, N); let P = probe(i.w + N * .135); let line = 1. - smoothstep(0., .5 + 1.1 * fract(i.k.y * 23.), i.rim / max(fwidth(i.rim), 1e-5));
+  let fr = .06 + .94 * p5(1. - nv); let e = irr(P, N); var c = irr(P, R); let s = dot(R, u.sunD.xyz); if (s > .99) { c += u.sunC.rgb * sunVis(i.w + N * .02) * smoothstep(.995, .9995, s) * 12.; }
+  let fl = normalize(u.flashP.xyz - i.w); c += flash(i.w + N * .02, false).rgb * pow(max(dot(R, fl), 0.), 300.) * 6.; let cracked = step(.001, abs(i.n.y) + abs(1. - length(i.n))); let edge = line * cracked;
+  if (i.k.x > .5) {
+    if (i.k.z > .5) { let q = i.pos.xy / u.res.xy + vec2f(i.k.y - .5, fract(i.k.y * 17.) - .5) * .07 * cracked; c = decode(textureSampleLevel(tRefl, sRefl, clamp(q, vec2f(.002), vec2f(.998)), 0.).rgb); }
+    else {                                              // loose pieces, and mirrors too far away for a picture of their own: one ray through the voxels
+      let h = trace(i.w + N * .3, R, 9., 24); if (h.a > .9) { c = h.alb * 2.; } else if (h.a > .1) { c = h.alb * h.alb * 1.3 * irr(probe(i.w + N * .3 + R * h.t + h.n * .126), h.n); } }
+    c = c * vec3f(.86, .9, .89) + e * .015; c = mix(c, e * .8, edge * .75); return vec4f(encode(fog(c, i.w, i.pos.xy)).rgb, 1.);
+  }
+  let a = max(fr, max(.05, edge * .7)); return vec4f(encode(fog(mix(c, e * vec3f(.75, .9, .86), edge), i.w, i.pos.xy)).rgb * a, a);
 }
 
 @fragment fn fsNone() -> @location(0) vec4f { return vec4f(0.); }   // depth-first test

@@ -4,7 +4,7 @@ import { MAT } from './mesh.js';
 import { SURF } from './surfaces.js';
 
 // hx, hz: half size; h: height; push: how easily it slides (0 = fixed); parts: what is drawn, and how each part opens.
-// tone: pitch of the sound when hit, lower for big hollow things.
+// pane: a sheet of glass, w x h around (0, y, z), see glass.js. tone: pitch of the sound when hit, lower for big hollow things.
 // A part turns about a hinge ({ at, turn }) or slides out ({ slide }). `spin` names the object's own angle for a part. `delay` staggers parts. `inside`: drawn only once open, untinted. col: its colour in the voxels.
 export const KINDS = {
   crateW: { hx: .35, hz: .35, h: .7, push: .6, col: [.5, .36, .22], parts: [{ mesh: 'crateW' }] },
@@ -16,6 +16,7 @@ export const KINDS = {
   cabinet: { hx: .52, hz: .26, h: .98, push: 0, col: [.4, .4, .4], open: 'cabinet', parts: [{ mesh: 'cabinet' }, { mesh: 'cabinetL', at: [-.505, 0, .235], turn: -1.52 }, { mesh: 'cabinetR', at: [.505, 0, .235], turn: 1.52, delay: .2 }, { mesh: 'cabinetIn', inside: true }] },
   drawers: { hx: .31, hz: .27, h: 1.02, push: 0, col: [.4, .4, .4], open: 'drawers', parts: [{ mesh: 'chest' }, { mesh: 'drawer', at: [0, .06, 0], slide: .36 }, { mesh: 'drawer', at: [0, .37, 0], slide: .3, delay: .15 }, { mesh: 'drawer', at: [0, .68, 0], slide: .22, delay: .3 }] },
   robot: { hx: .24, hz: .24, h: .76, push: .4, bot: true, col: [.5, .3, .12], parts: [{ mesh: 'botBody' }, { mesh: 'botBrush', at: [0, .02, .27], spin: 'brush' }, { mesh: 'botHead', at: [0, .47, -.02], spin: 'head' }] },
+  mirror: { hx: .4, hz: .03, h: 1.2, push: 0, cells: false, col: [.3, .3, .3], pane: { w: .7, h: 1.1, y: .6, z: .012, mirror: true }, parts: [{ mesh: 'mirror' }] }, // origin at the middle of its lower edge, back to the wall
   block: { push: 0, cells: false, parts: [] }, // stands in for static furniture the player must not walk through
 };
 for (const K of Object.values(KINDS)) K.turned = { hx: K.hz, hz: K.hx, h: K.h };
@@ -65,6 +66,7 @@ export function propMeshes({ box, tube, poly, count, as }) {
   for (const [n, s] of [['cabinetL', 1], ['cabinetR', -1]]) make(n, () => { const b = (a, c, m, col, bev) => box([Math.min(a[0] * s, c[0] * s), a[1], a[2]], [Math.max(a[0] * s, c[0] * s), c[1], c[2]], m, col, bev); b([0, .055, 0], [.502, .93, .022], P, base, .006); b([.05, .12, .022], [.45, .86, .03], P, base.map(x => x * .9), .004); b([.455, .5, .022], [.48, .7, .05], P, dark, .006); });
   make('chest', () => { shell(.3, .24, 1.02, .02); for (const y of [.355, .665]) box([-.28, y, -.22], [.28, y + .012, .23], P, base, .002); });
   make('drawer', () => { box([-.275, .01, -.2], [.275, .02, .235], P, base, 0); for (const x of [-.275, .265]) box([x, .02, -.2], [x + .01, .2, .235], P, base, 0); box([-.265, .02, -.2], [.265, .2, -.19], P, base, 0); box([-.29, 0, .235], [.29, .304, .262], P, base.map(x => x * 1.1), .008); box([-.09, .17, .262], [.09, .195, .285], P, dark, .006); box([-.07, .075, .262], [.07, .13, .266], P, [.7, .66, .5], 0); things(-.25, .22, .02, .1, 5); });
+  make('mirror', () => { box([-.36, .04, -.03], [.36, 1.16, -.012], MAT.wood, [.3, .24, .18], 0); for (const x of [-.4, .35]) box([x, 0, -.03], [x + .05, 1.2, .03], P, [.46, .43, .38], .01); for (const y of [0, 1.15]) box([-.35, y, -.03], [.35, y + .05, .03], P, [.46, .43, .38], .01, { skip: 'x-x+' }); });
   // Tools in the hand. The grip is near the origin, the business end points to -z.
   make('pistol', () => { const steel = [.3, .31, .33], black = [.13, .13, .14];
     box([-.013, .018, -.2], [.013, .05, .012], P, steel, .005); box([-.011, .0, -.185], [.011, .02, .0], P, black, .003); tube([[0, .034, -.19], [0, .034, -.207]], .0085, 10, P, black); box([-.0135, .03, -.05], [.0135, .044, -.02], P, black, 0);

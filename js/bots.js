@@ -51,6 +51,16 @@ function purpose(o) {
   if (low) { const d = bayNear(o.i, o.j) && dockHere(o); if (d) return line(d); if (!bayNear(o.i, o.j)) { const bays = baysNear(); if (!bays.length) return false; const walls = o.k === 'robot' && throughWalls(o, inBay); if (walls) return line(walls); const w = route([o.i, o.j], bayNear, (i, j) => loaded(i, j, 1) && !rails(i, j)); if (w) { o.way = w.slice(1); want(o.id, [...w, ...bays]); } else want(o.id, bays); } return false; }
   if (o.k !== 'robot' || (o.trips = (o.trips || 0) + 1) % 3) return false; const p = throughWalls(o); return p ? line(p) : false;
 }
+// Two that meet: whoever has the less pressing business goes back to the middle of its cell and on by another door; the other one waits until
+// the way is clear, and drives round it where there is room. Returns true if o stands still for now.
+const rank = o => (o.errand ? 4 : 0) + (o.plan || o.way.length ? 2 : 0) - o.n * .1;
+function giveWay(o, vx, vz, dt) {
+  o.shy = Math.max(0, (o.shy || 0) - dt); for (const b of bots) if (b !== o && b.alive) {
+    const x = b.x - o.x, z = b.z - o.z, d = Math.hypot(x, z); if (d > 1.3 || (x * vx + z * vz) < d * .5 || o.shy) continue;
+    if (rank(o) > rank(b)) { if (b.shy && d < 1.15 && (o.held = (o.held || 0) + dt) < 5) return true; continue; }
+    o.shy = 6; o.plan = null; o.way = []; want(o.id); o.i = Math.floor(o.x / RS); o.j = Math.floor(o.z / RS); o.pi = Math.floor(b.x / RS); o.pj = Math.floor(b.z / RS); o.q = [[o.i * RS + 3, o.j * RS + 3]]; return true;
+  } o.held = 0; return false;
+}
 function move(o, dt) {
   o.brush = (o.brush + dt * 7) % (Math.PI * 2); o.awake = .5; if (o.k === 'gardener') water(o, dt);
   const px = cam.x - o.x, pz = cam.z - o.z, pd = Math.hypot(px, pz), seen = pd < 3.2;
@@ -68,6 +78,7 @@ function move(o, dt) {
   const [tx, tz] = o.q[0], ex = tx - o.x, ez = tz - o.z, d = Math.hypot(ex, ez);
   if (d < .12) { o.q.shift(); o.stuck = 0; o.fails = 0; if (!o.q.length && W.H(o.i, o.j, 63, o.turns) < (o.k === 'gardener' ? .2 + .7 * (roomAt(o.i, o.j)?.growth || 0) : .45)) o.wait = o.k === 'gardener' ? 7 : 3; return; }
   let vx = ex / d, vz = ez / d; if (pd < 1.3 && vx * px + vz * pz > 0) { const s = vx * pz - vz * px > 0 ? 1 : -1, k = (1.3 - pd) * 1.6; vx += vz * s * k; vz -= ex / d * s * k; const l = Math.hypot(vx, vz); vx /= l; vz /= l; } // step aside for the player
+  if (giveWay(o, vx, vz, dt)) return;
   const aim = Math.atan2(vx, vz); o.yaw = turnTo(o.yaw, aim, dt * 2.6); const go = Math.min(PACE * dt, d) * Math.max(0, Math.cos(wrap(aim - o.yaw))) ** 2, x = o.x, z = o.z;
   step(o, 0, vx * go); step(o, 2, vz * go);
   if (go > PACE * dt * .5 && Math.hypot(o.x - x, o.z - z) < go * .3) { // blocked: wait a moment, then go somewhere else

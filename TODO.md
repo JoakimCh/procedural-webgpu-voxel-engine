@@ -29,6 +29,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Ceiling lamps shine down only
 - [x] Benches, tables, racks and sinks are in the light grid, so it is darker under them
 - [ ] A painted soft shadow under furniture that still seems to float
+- [x] Robots that meet in a doorway: one backs off
 - [x] Rats, cats, roaches and robots go over fallen wall panels, not through them
 - [ ] Graphics settings: each effect its own switch (corner shadows, painted shadows, close-up detail, rays, fog, mirrors, resolution); low, medium and high are presets
 - [ ] Sharper close up on high, first find what blurs: the textures, their filtering or the render resolution (NEXT)

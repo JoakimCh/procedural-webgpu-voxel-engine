@@ -40,6 +40,11 @@ Second cost test (high, flashlight on, before the shader diet; baseline 28.6, re
 half the pixels 20.0, flat colour 1.8, no anisotropic filtering 22.7, no fog lookup 24.1, no rust and moss 21.2,
 no sun and flashlight 14.2, depth first 28.4. So geometry and overdraw are nearly free and the room shader is everything.
 
+Third cost test (build 5, after the shader diet, same phone and settings, 960x1688; baseline 8.95, repeats within 0.3):
+half the pixels 4.9, flat colour 1.4, no window view 8.7, no anisotropic filtering 8.7, no fog lookup 8.6,
+no rust and moss 8.4, no flashlight 7.1, no sun and flashlight 6.7, depth first 9.0, no optional features 4.4.
+From an inner room 9.2, and 8.9 there without the window view. No single feature dominates any more.
+
 ## Room shader rules
 - Code a room cannot need is compiled out, not branched around: `G.build` makes variants without flashlight and without sun.
 - Debug views live in their own variant, compiled on first use.

@@ -142,6 +142,9 @@ Cost in the rooms pass, standing in front of a tank / with it filling the view:
 | Tablet, low | 2.6 / 4.7 ms | 1.1 / 1.3 ms |
 | Tablet, medium | 5.1 / 10 ms | 2.4 / 3.8 ms |
 
+## Light at rest
+Once the light in view has settled, only a quarter of the probe updates run. Rooms whose light never settles (a flickering lamp, a robot's headlamp) get a small steady share of their own. Before Build 14 one flickering lamp kept every visible probe at full rate: 5.9 ms instead of 3.7 on the phone (high), 5.8 instead of 3.2 on the tablet (low).
+
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:
 - Drawn as instances with the room shader; their mesh sits after the last room in the shared buffers.

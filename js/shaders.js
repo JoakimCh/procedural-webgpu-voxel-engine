@@ -740,5 +740,6 @@ fn tone(x: H3) -> H3 { let c = min(x * 1.05, H3(30.)); return clamp((c * (2.51 *
   let lo = min(c, min(min(n, e), min(w, h))); let hi = max(c, max(max(n, e), max(w, h))); let sh = clamp(c + (c - (n + e + w + h) * .25) * H(pu.k.y), lo, hi);   // sharpen without halos
   if (pu.k.w == 2.) { return vec4f(vec3f(sh), 1.); }
   var x = dec(sh) + H3(textureSampleLevel(b, s, i.uv, 0.).rgb) * H(pu.k.z); let q = H2(i.uv - .5); x *= 1. - dot(q, q) * .55;
-  x = pow(tone(x), H3(1. / 2.2)); let g = fract(sin(dot(i.p.xy + pu.k.x, vec2f(12.9898, 78.233))) * 43758.547) - .5; return vec4f(vec3f(x) + g * .012, 1.);
+  x = tone(x); let s1 = sqrt(x); x = s1 * 1.0082 + sqrt(s1) * .0697 - x * .0798;   // x to the power 1 / 2.2, within half a step of 255
+  let g = fract(52.9829 * fract(dot(i.p.xy + floor(pu.k.x * 60.) * 5.588, vec2f(.06711, .00584)))) - .5; return vec4f(vec3f(x) + g * .012, 1.);
 }`;

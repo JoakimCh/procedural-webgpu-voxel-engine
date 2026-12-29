@@ -145,6 +145,14 @@ Cost in the rooms pass, standing in front of a tank / with it filling the view:
 ## Light at rest
 Once the light in view has settled, only a quarter of the probe updates run. Rooms whose light never settles (a flickering lamp, a robot's headlamp) get a small steady share of their own. Before Build 14 one flickering lamp kept every visible probe at full rate: 5.9 ms instead of 3.7 on the phone (high), 5.8 instead of 3.2 on the tablet (low).
 
+## The ship's plan
+`js/ship.js` plans a whole ship from one number; `map.html` shows it. The game does not use it yet.
+- Hull, corridors and shafts first, then districts (each near where its zone belongs), rooms, doors, lines, damp and condition.
+- Length, width and number of decks can be changed: 36 to 120 cells of 6 m, 8 to 18 cells, 2 to 9 decks.
+- Every line (air, water, power, coolant) is a way from its source to a room that needs it, along corridors, up and down only at shafts. So none stops in the middle of nowhere.
+- Damp comes from wet rooms and burst water pipes, passes doors easily and walls badly, and seeps down. Rust, mould, plants and rotten wood follow from damp, daylight and what a room is made of.
+- Checked on 225 ships of nine sizes: every room can be reached, no line has a loose end, one bridge and one reactor each.
+
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:
 - Drawn as instances with the room shader; their mesh sits after the last room in the shared buffers.

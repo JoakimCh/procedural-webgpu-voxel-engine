@@ -17,13 +17,14 @@ export const bots = [];
 let spawned = 0;
 export function resetBots() { for (const o of bots) if (o.alive) removeLive(o); bots.length = 0; spawned = 0; }
 
+const rails = (i, j) => /^(tram|station)$/.test(roomAt(i, j)?.type);             // robots keep off the tram's track
 const exits = (i, j) => [[1, 0, 0, i + 1, j], [-1, 0, 0, i, j], [0, 1, 2, i, j + 1], [0, -1, 2, i, j]].filter(([a, b, ax, ei, ej]) => { // open ways on, staying where the world is loaded
-  const t = ax ? W.edgeZ(ei, ej) : W.edgeX(ei, ej); return W.OPENS(t) && loaded(i + a, j + b, 1); });
+  const t = ax ? W.edgeZ(ei, ej) : W.edgeX(ei, ej); return W.OPENS(t) && loaded(i + a, j + b, 1) && !rails(i + a, j + b); });
 
 function spawn(o) { // the first one starts next door to the player, later ones out of sight
   const ci = Math.floor(cam.x / RS), cj = Math.floor(cam.z / RS), first = spawned === 0, places = [];
   if (first) for (const [a, b] of exits(ci, cj)) places.push([ci + a, cj + b]);
-  else for (let i = grid.i0 + 1; i < grid.i0 + NX - 1; i++) for (let j = grid.j0 + 1; j < grid.j0 + NZ - 1; j++) if (loaded(i, j) && (i !== ci || j !== cj) && !vis.some(v => v.s.i === i && v.s.j === j)) places.push([i, j]);
+  else for (let i = grid.i0 + 1; i < grid.i0 + NX - 1; i++) for (let j = grid.j0 + 1; j < grid.j0 + NZ - 1; j++) if (loaded(i, j) && !rails(i, j) && (i !== ci || j !== cj) && !vis.some(v => v.s.i === i && v.s.j === j)) places.push([i, j]);
   const free = places.filter(([i, j]) => here(slotOf(i, j), i, j) && !live.some(q => Math.abs(q.x - i * RS - 3) < .8 && Math.abs(q.z - j * RS - 3) < .8)); if (!free.length) return;
   const [i, j] = free[Math.floor(W.H(spawned, 7, 5) * free.length)]; spawned++;
   let home = [i * RS + 3, j * RS + 3], least = 9; for (let a = .5; a < 6; a++) for (let b = .5; b < 6; b++) { const d = W.decay(i * RS + a, j * RS + b), w = d[1] + d[2]; if (w < least) { least = w; home = [i * RS + a, j * RS + b]; } } // keep its paint readable

@@ -24,6 +24,9 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - Landscapes outside the windows (they show space)
 
 ## Built
+- [x] Decks above and below are really there: open slabs, a real view, climbing without a pause
+- [x] A jump lets go of a ladder, and you fall through the opening
+- [x] Cells are loaded by need: in sight first, then behind the next door, nothing further
 - [x] README as a front page, with design notes and measurements in `docs/`
 - [x] One menu with tabs (map, settings, ship, tests, controls), fullscreen, build number at the start and in the menu
 - [x] What you can do shows as a line of text; E or a fixed Use button does it

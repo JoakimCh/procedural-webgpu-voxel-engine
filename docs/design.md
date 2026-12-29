@@ -92,10 +92,24 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. Th
 | `js/body.js` | the player's body on foot: jumping, falling, crouching, what it stands on |
 | `js/shipmap.js` | the one painter of every map: the small one (`minimap.js`), the big one you open from it (`bigmap.js`) and the ship map page (`map.html`) |
 
-- One deck is loaded at a time, as a window of 7x5 cells that follows the player.
-- Ladders and stairs are paths the feet follow (`PATHS`), used for both the mesh and the climbing. Walk into one to climb; back turns round.
+- A window of 7x5 cells follows the player on their deck. Cells of the decks above and below join in near an opening. See [What is loaded](#what-is-loaded).
+- Ladders and stairs are paths the feet follow (`PATHS`), used for both the mesh and the climbing. Walk into one to climb; back turns round; a jump lets go of a ladder.
+- Openings are planned (`holesAt()` in `js/deck.js`) and really cut out of floor and ceiling, voxels and mesh. Both decks ask for the same hole, and `tools/holes.mjs` checks that they line up.
 - Some lifts are stuck and some stairs blocked. The planner takes rubble away again if a room could then not be reached without a lift.
 - `plan.lock` on a door is respected but never set yet.
+
+### What is loaded
+Loading follows need, not distance. `needs()` in `js/rooms.js` counts the shut doors between you and a cell:
+
+| Shut doors | Cells of the 35 | What happens |
+|---|---|---|
+| 0 | about 12 | can be seen and lights what you see: built first, nearest and ahead of you first. Arriving somewhere waits for these |
+| 1 | about 14 | built quietly, so the next door can open at any moment |
+| more | the rest | nothing, until you come closer. Solid and dark in the light grid |
+
+The worker gets three cells at a time, so it never builds what you have already left. On the decks above and below at most 8 cells each are loaded: those with an opening within about 15 m, and what lies open around the nearest one. They are drawn and lit, but nothing moves there.
+
+Heights count from the floor of the deck your eyes are on. When they pass a deck, `crossDeck()` renumbers: the cells change lists (`slots`, `sides`), nothing is built or lit again, and there is no pause. The light grid is three decks high and wraps, so each deck keeps its layer.
 
 ### Corridors
 Corridors are about 3 m wide inside a 6 m cell. `thickSide` in `js/ship.js` says which walls of a cell stand `INSET` into it, for the game (`thick()` in `js/deck.js`) and the map alike. Behind their panels is the room for pipes and cables, and doorways are as deep as the wall. An opening wider than the corridor behind it is closed off to the corridor's width. The far table carries the same four bits, so distant corridors are narrow too.

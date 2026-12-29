@@ -173,8 +173,8 @@ export function genRoom(i, j) {
     }
   }
   // the middle of a wall without an opening
-  for (const [k, x, z, q] of [['x0', .32, 3, 1], ['x1', 5.93, 3, 3], ['z0', 3.05, .32, 0], ['z1', 3.05, zEnd - .07, 2]]) if (types[k] === SOLID && rnd() < .85) { const n = pick(['pipes', 'pipes', 'rack', 'table']), [w, d, h, make] = pieces[n]; const F0 = [x + (q === 1 ? d / 2 : q === 3 ? -d / 2 : 0), z + (q === 0 ? d / 2 : q === 2 ? -d / 2 : 0)], a = q & 1 ? [d / 2, w / 2] : [w / 2, d / 2];
-    if (!busy.some(b => b[0][0] < F0[0] + a[0] && b[1][0] > F0[0] - a[0] && b[0][2] < F0[1] + a[1] && b[1][2] > F0[1] - a[1])) make(frame(x, z, q, w, d, h)); }
+  for (const [k, x, z, q] of [['x0', .32, 3, 1], ['x1', 5.93, 3, 3], ['z0', 3.05, .32, 0], ['z1', 3.05, zEnd - .07, 2]]) if (types[k] === SOLID && rnd() < .85) { const n = pick(['pipes', 'pipes', 'rack', 'table']), [w, d, h, make] = H(i, j, 70 + q) < .4 ? [1, .1, 2.4, () => { }] : pieces[n], glass = h === 2.4; const F0 = [x + (q === 1 ? d / 2 : q === 3 ? -d / 2 : 0), z + (q === 0 ? d / 2 : q === 2 ? -d / 2 : 0)], a = q & 1 ? [d / 2, w / 2] : [w / 2, d / 2];
+    if (!busy.some(b => b[0][0] < F0[0] + a[0] && b[1][0] > F0[0] - a[0] && b[0][2] < F0[1] + a[1] && b[1][2] > F0[1] - a[1])) { if (!glass) make(frame(x, z, q, w, d, h)); else { busy.push([[F0[0] - a[0], .25, F0[1] - a[1]], [F0[0] + a[0], 2.65, F0[1] + a[1]]]); const off = .1; obj('mirror', x + (q === 1 ? off : q === 3 ? -off : 0), z + (q === 0 ? off : q === 2 ? -off : 0), 1.02, [0, Math.PI / 2, Math.PI, -Math.PI / 2][q]); } } }
 
   // side: ax = axis the wall blocks, pl = its plane, s = direction into the room
   const wall = (ax, pl, s, type, lo, hi, owner) => {

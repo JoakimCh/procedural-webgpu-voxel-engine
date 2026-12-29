@@ -12,6 +12,7 @@ export const shapeOf = m => ({ v: new Int16Array(m.vb), b: new Uint8Array(m.vb),
 const parts = new WeakMap(); // shapes of the instanced meshes, made when first hit
 function partShape([first, n]) { let M = parts.get(G.meshes); if (!M) parts.set(G.meshes, M = new Map([['all', shapeOf(G.meshes)]])); let s = M.get(first); if (!s) M.set(first, s = { ...M.get('all'), first, n, box: bounds(G.meshes.vb, G.meshes.ib, first, n) }); return s; }
 
+export const extra = [];   // more things a ray can meet: f(origin, direction, best distance) returns a hit or null. See glass.js
 let tri = 0; // the triangle the last call to cast() ended on
 function cast(S, ox, oy, oz, dx, dy, dz, best) { // origin and direction in mesh units; returns the distance in metres, or best
   const { v, ix, box, first, n } = S, ax = 1 / (dx || 1e-9), ay = 1 / (dy || 1e-9), az = 1 / (dz || 1e-9);
@@ -43,6 +44,7 @@ export function raycast(o, d, far = 60) { // o, d: world space, d of length 1. R
   const near = (x, y, z, r) => { const a = x - o[0], b = y - o[1], c = z - o[2], t = a * d[0] + b * d[1] + c * d[2]; return t > -r && t < best + r && a * a + b * b + c * c - t * t < r * r; };
   for (const e of doors) if (e.has && slots[e.id].ready && near(e.i * RS + (e.ax ? 3 : 0), 1.5, e.j * RS + (e.ax ? 0 : 3), 2.2)) for (const h of [0, 1]) { const a = { door: e, h, i: e.i, j: e.j }; part(partShape(G.meshes.doors[(W.themeOf(e.i, e.j) * 2 + e.ax / 2) * 2 + h]), poseOf(a), a); }
   for (const e of live) { const K = KINDS[e.k]; if (!K.parts.length || !near(e.x, e.y + K.h / 2, e.z, Math.hypot(K.hx, K.hz, K.h / 2) + (partMoves(e) ? .7 : .1))) continue; K.parts.forEach((q, k) => { if (q.inside && !e.t) return; const a = { o: e, k }; part(partShape(G.meshes.props[q.mesh]), poseOf(a), a); }); }
+  for (const f of extra) { const h = f(o, d, best); if (h) return { ...h, i: Math.floor(h.p[0] / RS), j: Math.max(0, Math.min(W.NZ - 1, Math.floor(h.p[2] / RS))) }; }   // so far only panes, which are always nearest when they are hit at all
   if (!S) return null;
   const { v, b, ix } = S, i = ix[hit] * WORDS, j = ix[hit + 1] * WORDS, l = ix[hit + 2] * WORDS, e = [0, 1, 2].map(k => v[j + k] - v[i + k]), f = [0, 1, 2].map(k => v[l + k] - v[i + k]);
   let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; const len = Math.hypot(...n); n = n.map(x => x / len); const local = n; if (at) { const m = poseOf(at); n = [m[3] * n[0] + m[4] * n[2], n[1], m[3] * n[2] - m[4] * n[0]]; }

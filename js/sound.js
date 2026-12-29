@@ -12,6 +12,7 @@ const TAKES = 2; let ctx = null, out = null, room = null, voices = 0; const made
 export const soundInfo = { get state() { return ctx?.state ?? 'off'; }, get made() { return made.size; }, get voices() { return voices; } };
 
 const OWN = { // sounds that belong to a tool, not to a surface
+  shatter: { modes: [[2900, .25, .3], [4170, .35, .42], [5600, .35, .5], [7300, .3, .36], [9100, .2, .3]], noise: [1.2, .16, 2200, 15000] },
   shot: { modes: [[92, 1, .09], [168, .7, .06]], noise: [1.5, .07, 60, 5200] }, swing: { modes: [], noise: [.5, .09, 300, 1500] }, click: { modes: [[2100, .5, .02], [3300, .4, .015]], noise: [.4, .008, 1500, 9000] } }, PLAIN = { pitch: 1, notes: 1, ring: 1, noise: 1 };
 const keep = (key, takes) => made.set(key, takes.map(a => { const b = ctx.createBuffer(1, a.length, ctx.sampleRate); b.copyToChannel(a, 0); return b; }));
 function makeAll(list) { // [key, sound, strike]: in a worker of its own, which ends when it is done

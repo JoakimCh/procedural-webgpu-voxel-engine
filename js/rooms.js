@@ -35,8 +35,9 @@ export function stream(max) {
 
 // ============================================================ portal culling: only rooms seen through a chain of open doorways
 export const vis = [];
-export function cull(vp) {
-  vis.length = 0; const ci = Math.floor(cam.x / RS), cj = clamp(Math.floor(cam.z / RS), 0, NZ - 1), seen = new Set(), path = [];
+// Also used for mirrors: then the search starts in the mirror's room, inside the mirror's outline.
+export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
+  out.length = 0; const [ci, cj] = start ?? [Math.floor(cam.x / RS), clamp(Math.floor(cam.z / RS), 0, NZ - 1)], seen = new Set(), path = [];
   const rectOf = (ax, pl, a, b, y0, y1) => { // clip the doorway to the near plane, then take its screen rectangle
     let P = [[a, y0], [b, y0], [b, y1], [a, y1]].map(([s, y]) => { const x = ax ? s : pl, z = ax ? pl : s; return [vp[0] * x + vp[4] * y + vp[8] * z + vp[12], vp[1] * x + vp[5] * y + vp[9] * z + vp[13], vp[3] * x + vp[7] * y + vp[11] * z + vp[15]]; });
     const o = []; P.forEach((p, k) => { const q = P[(k + 1) % 4], pi = p[2] > .05, qi = q[2] > .05; if (pi) o.push(p); if (pi !== qi) { const t = (.05 - p[2]) / (q[2] - p[2]); o.push(p.map((v, e) => v + (q[e] - v) * t)); } });
@@ -44,10 +45,10 @@ export function cull(vp) {
   };
   const go = (i, j, r, depth) => {
     const k = i + j * 1e5; if (i < grid.i0 || i >= grid.i0 + NX || j < 0 || j >= NZ || path.includes(k)) return;
-    if (!seen.has(k)) { seen.add(k); if (slotOf(i, j).ready) vis.push({ id: mod(i, NX) + j * NX, s: slotOf(i, j) }); } if (depth > 7) return;
+    if (!seen.has(k)) { seen.add(k); if (slotOf(i, j).ready) out.push({ id: mod(i, NX) + j * NX, s: slotOf(i, j) }); } if (depth > 7) return;
     path.push(k);
     for (const [ax, di, type, pl] of [[0, -1, W.edgeX(i, j), i * RS], [0, 1, W.edgeX(i + 1, j), i * RS + RS], [1, -1, W.edgeZ(i, j), j * RS], [1, 1, W.edgeZ(i, j + 1), j * RS + RS]]) {
-      if (type !== W.DOOR && type !== W.ARCH) continue; let o = W.OPEN[type]; const base = (ax ? i : j) * RS, inside = Math.abs((ax ? cam.z : cam.x) - pl - .12) < .45 && depth === 0;
+      if (type !== W.DOOR && type !== W.ARCH) continue; let o = W.OPEN[type]; const base = (ax ? i : j) * RS, inside = Math.abs((ax ? cam.z : cam.x) - pl - .12) < .45 && depth === 0 && !start;
       // A shut door hides everything behind it. The margin allows for looking through a narrow gap at an angle.
       const gap = doorGap(ax ? 2 : 0, ax || di < 0 ? i : i + 1, ax && di > 0 ? j + 1 : j); if (gap === 0) continue; if (gap != null) { const w = Math.min(.75, gap + .15); o = [3 - w, 3 + w, o[2], o[3]]; }
       const q = inside ? r : rectOf(ax, pl, base + o[0], base + o[1], o[2], o[3]); if (!q) continue;
@@ -55,8 +56,8 @@ export function cull(vp) {
     }
     path.pop();
   };
-  go(ci, cj, [-1, -1, 1, 1], 0);
-  for (const v of vis) { const x = v.s.i * RS + 3, z = v.s.j * RS + 3; v.d = Math.hypot(Math.max(Math.abs(cam.x - x) - 3, 0), Math.max(Math.abs(cam.z - z) - 3, 0)); }
-  vis.sort((a, b) => a.d - b.d); // nearest first, so walls hide what is behind them before it is shaded
+  go(ci, cj, rect, 0);
+  for (const v of out) { const x = v.s.i * RS + 3, z = v.s.j * RS + 3; v.d = Math.hypot(Math.max(Math.abs(cam.x - x) - 3, 0), Math.max(Math.abs(cam.z - z) - 3, 0)); }
+  out.sort((a, b) => a.d - b.d); return out; // nearest first, so walls hide what is behind them before it is shaded
 }
 export const restartWorker = () => { grid.pending.clear(); grid.inbox = []; worker?.terminate(); startWorker(); };

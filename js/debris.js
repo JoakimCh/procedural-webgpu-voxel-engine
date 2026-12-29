@@ -10,7 +10,7 @@ let head = 0, live = 0; export const debrisInfo = { get live() { return live; } 
 const rnd = (a = 1, b = 0) => b + (a - b) * Math.random();
 
 // When does it land? Walked once along its path, in the voxels. Against a wall it loses its sideways speed and drops down along it.
-function landing(p, v, life) {
+export function landing(p, v, life) {
   for (let go = 0; go < 3; go++) { let free = false, t = 0; for (; t < life; t += .03) { const x = p[0] + v[0] * t, y = p[1] + v[1] * t - GRAV / 2 * t * t, z = p[2] + v[2] * t;
       if (y < .26) return t; const s = solid(x, y, z); if (!s) { free = true; continue; } if (!free) continue;
       if (v[1] - GRAV * t < 0 && !solid(x, Math.floor(y * 4) / 4 + .26, z)) return t;             // came down on top of something
@@ -30,7 +30,7 @@ export function addDebris(e) {
   const dn = e.d[0] * n[0] + e.d[1] * n[1] + e.d[2] * n[2], out = e.d.map((x, k) => (x - 2 * dn * n[k]) * .45 + n[k] * .75);      // halfway between straight out and bouncing off
   const fly = (s, w) => out.map((x, k) => (x + (Math.random() - .5) * w) * s);
   for (let k = many(a.chips); k--;) { const v = fly(rnd(1.2, 3.4) * (.5 + S.hard), 1.3), size = rnd(.004, .013) * (Math.random() < .2 ? 1.7 : 1), f = rnd(.6, 1.05), life = rnd(2.5, 5); v[1] += .6; piece(KIND.chip, p0, v, c.map(x => x * f), size, life, landing(p0, v, life)); }
-  for (let k = many(a.sparks); k--;) { const v = fly(rnd(2.5, 7), 1.5); piece(KIND.spark, p0, v, [1, .72, .36], rnd(.0025, .004), rnd(.12, .45)); }
+  for (let k = many(a.sparks); k--;) { const v = fly(rnd(2.5, 7), 1.5); piece(KIND.spark, p0, v, [1, .72, .36], rnd(.0012, .0022), rnd(.12, .45)); }
   for (let k = many(a.drops); k--;) { const v = [rnd(1.1, -1.1), rnd(1.4, 3.4), rnd(1.1, -1.1)], life = 1.2; piece(KIND.drop, p0, v, c, rnd(.004, .01), landing(p0, v, life)); }
   for (let k = a.dust ? Math.max(1, many(a.dust)) : 0; k--;) piece(KIND.dust, p0, n.map(x => x * rnd(.4, 1.1) + (Math.random() - .5) * .4), c.map(x => x * .9), rnd(.05, .11), rnd(.7, 1.5));
   flush();

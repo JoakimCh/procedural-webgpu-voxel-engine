@@ -39,7 +39,7 @@ export async function setup(progress) {
   const matS = maxAnisotropy => G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), sMat = matS(G.Qs.aniso), sMat1 = matS(1), sGrid = G.dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: cl, addressModeW: cl });
   G.sLin = G.dev.createSampler({ magFilter: L, minFilter: L }); const sLinW = G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat' }); const sCmp = G.dev.createSampler({ magFilter: L, minFilter: L, compare: 'less-equal' });
   const scene = (fog, ub = G.ub, mirror = G.mir0.createView(), mat = sMat) => G.dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, mat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView(), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano[0].createView(), G.pano[1].createView(), mirror, G.far.createView(), sLinW].map((resource, binding) => ({ binding, resource })) });
-  G.makeScene = (v, plain) => scene(G.fog, G.ub, v, plain ? sMat1 : sMat); G.bgMirror = scene(G.fog0, G.ubM); G.bgCompute = scene(G.fog0); G.bgDepth = G.dev.createBindGroup({ layout: depthL, entries: [{ binding: 0, resource: { buffer: G.ub } }] });
+  G.makeScene = (v, plain) => scene(G.fog, G.ub, v, plain ? sMat1 : sMat); G.bgMirror = scene(G.fog0, G.ubM); G.makeRefl = ub => scene(G.fog0, ub); G.bgCompute = scene(G.fog0); G.bgDepth = G.dev.createBindGroup({ layout: depthL, entries: [{ binding: 0, resource: { buffer: G.ub } }] });
 
   const [mScene, mDepth, mProbe, mFog, mPano, mMat, mMip, mPost] = await Promise.all([['scene', S.half(G.half) + S.SCENE], ['depth', S.DEPTH], ['probes', S.PROBES], ['fog', S.FOG], ['pano', S.PANO], ['materials', S.MATERIALS], ['mips', S.MIPS], ['post', S.half(G.half ? 1 : 0) + S.POST]].map(a => shader(...a)));
   progress(.15); let done = 0; const step = p => p.then(x => (progress(.15 + .45 * ++done / 13), x));
@@ -62,7 +62,7 @@ export async function setup(progress) {
     step(G.build(4, 0)), step(G.build(1, 0, 'mirror')),
     shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: G.Qs.rays }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat), comp(mMip),
     post('first', 'rgba16float'), post('down', 'rgba16float'), post('upp', 'rgba16float', { color: one, alpha: one }), post('outp', G.fmt)]); G.P = G.full; G.debug = null; G.pProbeBot = null;
-  G.pMark = G.pBits = G.pHeld = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
+  G.pMark = G.pBits = G.pHeld = G.pPane = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
   { const dev = G.dev; dev.createComputePipelineAsync({ layout: pl(sceneL, probeL), compute: { module: mProbe, entryPoint: 'main', constants: { RAYS: G.Qs.rays, BOTS: 1 } } }).then(p => { if (G.dev === dev) G.pProbeBot = p; }).catch(e => console.error(e.message)); } // start-up does not wait for it
   const bg = (p, i, ...r) => G.dev.createBindGroup({ layout: p.getBindGroupLayout ? p.getBindGroupLayout(i) : p, entries: r.map((resource, binding) => ({ binding, resource })) }); G.bg = bg;
   G.bgProbe = bg(probeL, 0, G.sA.createView(), G.sB.createView(), { buffer: G.units }); G.bgFog = bg(fogL, 0, G.fog.createView()); G.bgPano = G.pano.map(p => bg(G.pPano, 0, { buffer: G.panoU }, p.createView()));
@@ -73,12 +73,14 @@ export async function setup(progress) {
   for (const x of [G.mA, G.mN]) for (let l = 1; l < mips; l++) { const n = Math.ceil((G.Qs.mat >> l) / 8); p.setBindGroup(0, bg(G.pMip, 0, m1(x, l - 1), m1(x, l))); p.dispatchWorkgroups(n, n, x.depthOrArrayLayers); }
   p.end(); G.dev.queue.submit([enc.finish()]);
 
-  if (G.hasTime) { G.qs = G.dev.createQuerySet({ type: 'timestamp', count: 16 }); G.qr = buf(256, BU.QUERY_RESOLVE | BU.COPY_SRC); G.qm = [0, 1, 2].map(() => ({ b: buf(128, BU.COPY_DST | BU.MAP_READ), busy: false })); }
+  if (G.hasTime) { G.qs = G.dev.createQuerySet({ type: 'timestamp', count: 18 }); G.qr = buf(256, BU.QUERY_RESOLVE | BU.COPY_SRC); G.qm = [0, 1, 2].map(() => ({ b: buf(144, BU.COPY_DST | BU.MAP_READ), busy: false })); }
 }
 
 // Everything hits need. Start-up does not wait for it, and a scene without marks, pieces or a tool never touches it.
 async function hits(module, vtx, layout, sceneL) {
   const dev = G.dev, F = GPUShaderStage.FRAGMENT, N = 128, mips = 8, add = 'add', depth = { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' }, multisample = { count: 4 };
+  G.panes = buf(FX.panes * FX.paneVerts * 64, BU.VERTEX | BU.COPY_DST); const paneL = G.paneL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: {} }, { binding: 1, visibility: F, sampler: {} }] });
+  G.ubR = buf(2400, BU.UNIFORM | BU.COPY_DST); G.bgRefl = G.makeRefl(G.ubR); G.reflKey = ''; G.bgPane = dev.createBindGroup({ layout: paneL, entries: [{ binding: 0, resource: G.mir0.createView() }, { binding: 1, resource: G.sLin }] });
   G.markV = buf(FX.marks * FX.verts * 36, BU.VERTEX | BU.COPY_DST); G.bits = buf(FX.bits * 48, BU.VERTEX | BU.COPY_DST);
   const t = tex([N, N, MARKS.length], 'rgba8unorm', TU.TEXTURE_BINDING | TU.STORAGE_BINDING, { mipLevelCount: mips }), view = l => t.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 }), markL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: { viewDimension: '2d-array' } }, { binding: 1, visibility: F, sampler: {} }] });
   G.bgMark = dev.createBindGroup({ layout: markL, entries: [{ binding: 0, resource: t.createView({ dimension: '2d-array' }) }, { binding: 1, resource: G.sLinM = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) }] });
@@ -87,11 +89,19 @@ async function hits(module, vtx, layout, sceneL) {
   const art = await shader('marks', S.MARKART), pArt = await dev.createComputePipelineAsync({ layout: 'auto', compute: { module: art, entryPoint: 'main' } }); if (dev !== G.dev) return;
   const enc = dev.createCommandEncoder(), p = enc.beginComputePass(), group = (q, ...r) => dev.createBindGroup({ layout: q.getBindGroupLayout(0), entries: r.map((resource, binding) => ({ binding, resource })) });
   p.setPipeline(pArt); p.setBindGroup(0, group(pArt, view(0))); p.dispatchWorkgroups(N / 8, N / 8, MARKS.length); p.setPipeline(G.pMip); for (let l = 1; l < mips; l++) { p.setBindGroup(0, group(G.pMip, view(l - 1), view(l))); const n = Math.ceil((N >> l) / 8); p.dispatchWorkgroups(n, n, MARKS.length); } p.end(); dev.queue.submit([enc.finish()]);
-  const [a, b, c] = await Promise.all([
+  const [a, b, c, e] = await Promise.all([
     pipe('vsMark', 'fsMark', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, markL] }), f32('vertex', 36, 'float32x3', 'float32x3', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthBias: -2, depthBiasSlopeScale: -1 } }),
     pipe('vsBit', 'fsBit', layout, f32('instance', 48, 'float32x4', 'float32x4', 'unorm8x4', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }),
-    pipe('vsHeld', 'fs', layout, vtx, null, { cull: 'back', depth: { depthWriteEnabled: true } })]);
-  if (dev === G.dev) { G.pMark = a; G.pBits = b; G.pHeld = c; }
+    pipe('vsHeld', 'fs', layout, vtx, null, { cull: 'back', depth: { depthWriteEnabled: true } }),
+    pipe('vsPane', 'fsPane', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, paneL] }), f32('vertex', 64, 'float32x4', 'float32x4', 'float32x4', 'float32x4'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthWriteEnabled: true } })]);
+  if (dev === G.dev) { G.pMark = a; G.pBits = b; G.pHeld = c; G.pPane = e; }
+}
+
+// The picture a mirror shows. Made when a mirror first comes into view, let go when none has been for a while.
+export function reflTarget(on) {
+  const w = Math.ceil(G.w * G.Qs.glass), h = Math.ceil(G.h * G.Qs.glass), key = on ? w + 'x' + h : ''; if (on) G.reflUsed = st.frame; else if (!G.reflKey || st.frame - G.reflUsed < 600) return; if (key === G.reflKey) return; G.reflKey = key; for (const t of G.reflT || []) t.destroy(); G.reflT = null; let v = G.mir0.createView();
+  if (on) { G.reflT = [tex([w, h], 'rgb10a2unorm', TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), tex([w, h], 'depth24plus', TU.RENDER_ATTACHMENT | (TU.TRANSIENT_ATTACHMENT || 0))]; v = G.vRefl = G.reflT[0].createView(); G.vReflZ = G.reflT[1].createView(); }
+  G.bgPane = G.dev.createBindGroup({ layout: G.paneL, entries: [{ binding: 0, resource: v }, { binding: 1, resource: G.sLin }] });
 }
 
 // Screen-sized targets. MSAA colour and depth never leave tile memory where the browser supports it.

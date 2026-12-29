@@ -118,6 +118,14 @@ One event, one table, no special cases. A tool (or a robot, or a game) calls `im
 - Measured with 10 shots a second for 20 s: rooms pass +0.35 ms on the tablet (low), +0.05 ms on the phone (high). Nothing while nothing is hit.
 - Lesson: do not make textures visible to the vertex stage. Geometry then waits for the compute passes that write them, which cost the tablet 0.7 ms in every frame, used or not.
 
+## Glass and mirrors
+`js/glass.js`. Any object kind can carry a `pane` (see `mirror` in `js/props.js`).
+- A hit cuts the pane into pieces around that point: uneven rays and rings, clipped to the outline. Cracked glass is those pieces, still in place, each tilted a little. One blow of the crowbar or three bullets lets go of them.
+- A falling piece is written to the GPU once and lands where a walk through the voxels says it will. It stays on the floor, and some pieces stay in the frame. Broken mirrors stay broken when you come back.
+- One mirror at a time gets a true reflection: the nearest one on screen within 9 m. It is a second, small picture (`glass` in `QUALITY`) from the camera reflected in the mirror's plane, limited to the mirror's outline. Which rooms it needs comes from the same doorway search as the main view, started at the mirror.
+- Loose pieces, and mirrors without a picture, follow one short ray through the voxels.
+- Measured in front of a mirror: phone (high) +1.0 ms, tablet (low) +1.9 ms, 0 when none is in view. Before the doorway search the tablet needed 2.4 ms.
+
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:
 - Drawn as instances with the room shader; their mesh sits after the last room in the shared buffers.

@@ -3,10 +3,11 @@ import * as W from './world.js';
 import { add, basis, viewProj, mod, clamp } from './maths.js';
 import { cam, st, orbs, slots, slotOf, solid, info, G, grid, SLOTS } from './state.js';
 import { stream, cull, vis } from './rooms.js';
-import { resize } from './gpu.js';
+import { resize, reflTarget } from './gpu.js';
+import { movePanes, pickMirror, drawPanes } from './glass.js';
 import { SUN, pano, panoStep, panoFade, stir, probeUnits } from './light.js';
 import { doors, doorsSeen, placeDoors, drawDoor } from './doors.js';
-import { live, SUNNY, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
+import { live, objects, SUNNY, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
 import { headlamp } from './bots.js';
 import { runImpacts } from './impact.js';
 import { moveMarks, drawMarks } from './marks.js';
@@ -14,12 +15,12 @@ import { drawDebris } from './debris.js';
 import { hand, TOOLS, heldRow } from './tools.js';
 import { MAXPARTS } from './objects.js';
 
-const { RS, VR, VY, NX } = W;
+const { RS, VR, VY, NX } = W, reflList = [];
 
-const U = new Float32Array(600), UM = new Float32Array(600), rooms = new Float32Array(SLOTS * 5 * W.INST), HELD = SLOTS * 5 + MAXPARTS, heldF = new Float32Array(W.INST), tints = new Uint32Array(rooms.buffer)   /* rooms, then door halves */, unitsF = new Float32Array(256);
+const U = new Float32Array(600), UM = new Float32Array(600), UR = new Float32Array(600), rooms = new Float32Array(SLOTS * 5 * W.INST), HELD = SLOTS * 5 + MAXPARTS, heldF = new Float32Array(W.INST), tints = new Uint32Array(rooms.buffer)   /* rooms, then door halves */, unitsF = new Float32Array(256);
 new Uint32Array(heldF.buffer)[8] = 0x7f7f7f7f; for (let k = 8; k < tints.length; k += W.INST) tints[k] = 0x7f7f7f7f;
 export function frame(dt, boot = false) {
-  st.frame++; st.t += dt; st.lamps += (st.lampT - st.lamps) * Math.min(1, dt * 8); stream(boot ? 8 : 1); rebuildRooms(); placeObjects(); if (!boot) runImpacts(); moveMarks(); resize();
+  st.frame++; st.t += dt; st.lamps += (st.lampT - st.lamps) * Math.min(1, dt * 8); stream(boot ? 8 : 1); rebuildRooms(); placeObjects(); if (!boot) runImpacts(); moveMarks(); movePanes(objects.version); resize();
   const B = basis(cam.yaw, cam.pitch), e = [cam.x, cam.y + (cam.bob || 0), cam.z], asp = G.canvas.width / G.canvas.height, ty = Math.tan(asp < 1 ? .62 : .54) * (asp < 1 ? 1.12 : 1), tx = ty * asp; st.lens = [tx, ty]; const vp = viewProj(B, e, tx, ty, .05, 90); cull(vp); const near = doorsSeen(vis), things = objectsSeen(vis);
   const FB = basis(cam.yaw + (cam.sway || 0), cam.pitch - .02), fp = add(add(add(e, B.r, .24), B.u, -.2), B.f, .05), fvp = viewProj(FB, fp, .76, .76, .08, 26);
   let bp = [0, 0, 0], bc = [0, 0, 0];
@@ -34,6 +35,12 @@ export function frame(dt, boot = false) {
   const mirror = !(G.P.off & 4) && vis.some(({ s }) => s.wet || (G.Qs.Q > 0 && s.gloss));
   // The mirror pass uses the same camera, reflected in the floor plane y = 0.25.
   if (mirror) { UM.set(U); for (let r = 0; r < 4; r++) { UM[12 + r] = vp[12 + r] + vp[4 + r] * .5; UM[4 + r] = -vp[4 + r]; } UM[33] = .5 - e[1]; for (const k of [37, 41, 45]) UM[k] = -U[k]; UM[75] = 5; q.writeBuffer(G.ubM, 0, UM); }
+  // A mirror on a wall: the camera reflected in its plane. Only rooms on its own side are drawn, or the wall behind it would be in the way.
+  const glass = !boot && G.pPane ? pickMirror(vp, vis) : null; reflTarget(!!glass); let reflRooms = null, reflDoors, reflThings; if (glass) {
+    const { n, c } = glass.s.f, k = n[0] * c[0] + n[2] * c[2], flip = (a, o) => { const d = 2 * (a[o] * n[0] + a[o + 2] * n[2]); a[o] -= d * n[0]; a[o + 2] -= d * n[2]; };
+    UR.set(U); for (let r = 0; r < 4; r++) { const x = vp[r], z = vp[8 + r], d = 2 * (x * n[0] + z * n[2]); UR[r] = x - d * n[0]; UR[8 + r] = z - d * n[2]; UR[12 + r] = vp[12 + r] + d * k; } const e2 = 2 * (e[0] * n[0] + e[2] * n[2] - k); UR[32] = e[0] - e2 * n[0]; UR[34] = e[2] - e2 * n[2]; for (const o of [36, 40, 44]) flip(UR, o); UR[75] = 5; q.writeBuffer(G.ubR, 0, UR);
+    const mi = Math.floor(glass.s.o.x / RS), mj = clamp(Math.floor(glass.s.o.z / RS), 0, W.NZ - 1), side = (x, z) => x * n[0] + z * n[2] - k; reflRooms = cull(UR, reflList, [mi, mj], glass.rect).filter(v => side(v.s.i * RS + 3, v.s.j * RS + 3) > 0);
+    const seen = reflRooms; reflDoors = doorsSeen(seen).filter(d => side(d.i * RS + (d.ax ? 3 : 0), d.j * RS + (d.ax ? 0 : 3)) > .5); reflThings = objectsSeen(seen).filter(o => o !== glass.s.o); }
   placeDoors(rooms); q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 || G.Qs.Q === 0 ? .7 : .4, .3, st.view]));
 
   const held = !boot && G.pHeld && TOOLS[hand.tool]; if (held) { heldRow(heldF, 0); q.writeBuffer(G.rooms, HELD * W.INST * 4, heldF); }
@@ -63,21 +70,22 @@ export function frame(dt, boot = false) {
   panoStep(enc, boot ? G.Qs.tiles * 6 : Math.max(1, Math.round(G.Qs.tiles * pace)), tw(2, 'Far view')); 
   { const p = enc.beginComputePass({ timestampWrites: tw(3, 'Fog') }); p.setPipeline(G.pFog); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgFog); p.dispatchWorkgroups(Math.ceil(G.Qs.fog[0] / 8), Math.ceil(G.Qs.fog[1] / 8)); p.end(); }
   if (!boot) {
-    const scene = (P, group, color, z, w, lod) => {
-      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); const main = z === G.vZ && P.count === 4;
+    const scene = (P, group, color, z, w, lod, list = vis, ds = near, os = things, rect = null) => {
+      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (rect) { const a = Math.floor((rect[0] * .5 + .5) * rect[4]), b = Math.floor((.5 - rect[3] * .5) * rect[5]); p.setScissorRect(a, b, Math.max(1, Math.ceil((rect[2] * .5 + .5) * rect[4]) - a), Math.max(1, Math.ceil((.5 - rect[1] * .5) * rect[5]) - b)); } const main = z === G.vZ && P.count === 4;
       if (main && held) { p.setPipeline(G.pHeld); p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); const [a, n] = G.meshes.props[held.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + a, SLOTS * W.MAXV, HELD); }   // nearest, so first
-      if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, near, things, lod); } const t = drawRooms(p, vis, near, things, lod, P.main);
-      if (main) drawMarks(p, vis);
+      if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, near, things, lod); } const t = drawRooms(p, list, ds, os, lod, P.main);
+      if (main) { drawMarks(p, vis); drawPanes(p, vis, glass); }
       orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); p.setPipeline(P.sky); p.draw(3); if (main) drawDebris(p); p.end(); return t;
     };
     if (mirror) scene(G.pMirror, G.bgMirror, { view: G.vMir, storeOp: 'store' }, G.vMz, tw(6, 'Floor mirror'), 5);
+    if (glass) scene(G.pMirror, G.bgRefl, { view: G.vRefl, storeOp: 'store' }, G.vReflZ, tw(8, 'Mirror'), .5, reflRooms, reflDoors, reflThings, [...glass.rect, G.reflT[0].width, G.reflT[0].height]);
     info.tris = scene(st.view && G.debug || G.P, G.bgScene, G.sc > 1 ? { view: G.vMS, resolveTarget: G.vCol, storeOp: 'discard' } : { view: G.vCol, storeOp: 'store' }, G.vZ, tw(4, 'Rooms')); info.draws = vis.length + near.length * 2 + things.length + 1 + orbs.filter(o => o.on).length;
     const full = (pipe, group, view, o = {}) => { const p = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: o.load || 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }], timestampWrites: o.tw }); p.setPipeline(pipe); p.setBindGroup(0, group); p.draw(3); p.end(); };
     const pw = (b, i) => G.hasTime ? { querySet: G.qs, [b]: i } : undefined; if (G.hasTime) used.push([5, 'Bloom and output']);
     full(G.pFirst, G.bFirst, G.vBl[0], { tw: pw('beginningOfPassWriteIndex', 10) }); for (let i = 0; i < 3; i++) full(G.pDown, G.bDown[i], G.vBl[i + 1]); for (let i = 0; i < 3; i++) full(G.pUp, G.bUp[i], G.vBl[2 - i], { load: 'load' });
     full(G.pFinal, G.bFinal, G.ctx.getCurrentTexture().createView(), { tw: pw('endOfPassWriteIndex', 11) });
   }
-  const m = G.hasTime && G.qm.find(x => !x.busy); if (m) { enc.resolveQuerySet(G.qs, 0, 16, G.qr, 0); enc.copyBufferToBuffer(G.qr, 0, m.b, 0, 128); }
+  const m = G.hasTime && G.qm.find(x => !x.busy); if (m) { enc.resolveQuerySet(G.qs, 0, 18, G.qr, 0); enc.copyBufferToBuffer(G.qr, 0, m.b, 0, 144); }
   q.submit([enc.finish()]);
   if (m) { m.busy = true; m.b.mapAsync(GPUMapMode.READ).then(() => { const T = new BigUint64Array(m.b.getMappedRange()); for (const k in info.gpu) info.gpu[k] *= .92; let sum = 0, rm = 0; if (st.bench?.gpu && st.bench.t > 0) st.bench.n++; for (const [n, name] of used) { const v = Number(T[n * 2 + 1] - T[n * 2]) / 1e6; if (v >= 0 && v < 500) sum += v; if (st.cost && (name === 'Rooms' || name === 'Floor mirror')) rm += v; if (st.bench?.gpu && st.bench.t > 0 && v >= 0 && v < 500) st.bench.gpu[name] = (st.bench.gpu[name] || 0) + v; if (v >= 0 && v < 500) info.gpu[name] = (info.gpu[name] ?? v) + v * .08; } if (st.cost) st.cost.rooms.push(rm); m.b.unmap(); m.busy = false; }, () => { }); }
 }

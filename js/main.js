@@ -112,17 +112,18 @@ async function setup(progress) {
   const sceneL = dev.createBindGroupLayout({ entries: defs.map((d, binding) => ({ binding, visibility: binding ? fc : V | fc, ...d })) });
   const depthL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: V, buffer: {} }] });
   const L = 'linear', cl = 'clamp-to-edge';
-  const sMat = dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: Qs.aniso }), sGrid = dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: cl, addressModeW: cl });
+  const matS = maxAnisotropy => dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), sMat = matS(Qs.aniso), sMat1 = matS(1), sGrid = dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: cl, addressModeW: cl });
   G.sLin = dev.createSampler({ magFilter: L, minFilter: L }); const sLinW = dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat' }); const sCmp = dev.createSampler({ magFilter: L, minFilter: L, compare: 'less-equal' });
-  const scene = (fog, ub = G.ub, mirror = G.mir0.createView()) => dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, sMat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView(), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano[0].createView(), G.pano[1].createView(), mirror, G.far.createView(), sLinW].map((resource, binding) => ({ binding, resource })) });
-  G.makeScene = v => scene(G.fog, G.ub, v); G.bgMirror = scene(G.fog0, G.ubM); G.bgCompute = scene(G.fog0); G.bgDepth = dev.createBindGroup({ layout: depthL, entries: [{ binding: 0, resource: { buffer: G.ub } }] });
+  const scene = (fog, ub = G.ub, mirror = G.mir0.createView(), mat = sMat) => dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, mat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView(), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano[0].createView(), G.pano[1].createView(), mirror, G.far.createView(), sLinW].map((resource, binding) => ({ binding, resource })) });
+  G.makeScene = (v, plain) => scene(G.fog, G.ub, v, plain ? sMat1 : sMat); G.bgMirror = scene(G.fog0, G.ubM); G.bgCompute = scene(G.fog0); G.bgDepth = dev.createBindGroup({ layout: depthL, entries: [{ binding: 0, resource: { buffer: G.ub } }] });
 
   const [mScene, mDepth, mProbe, mFog, mPano, mMat, mMip, mPost] = await Promise.all([['scene', S.SCENE], ['depth', S.DEPTH], ['probes', S.PROBES], ['fog', S.FOG], ['pano', S.PANO], ['materials', S.MATERIALS], ['mips', S.MIPS], ['post', S.POST]].map(a => shader(...a)));
   progress(.15); let done = 0; const step = p => p.then(x => (progress(.15 + .45 * ++done / 13), x));
   const vtx = [{ arrayStride: W.STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'snorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x4' }, { shaderLocation: 2, offset: 12, format: 'unorm8x4' }, { shaderLocation: 3, offset: 16, format: 'snorm16x2' }] }, { arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x4' }] }];
   const pl = (...bindGroupLayouts) => dev.createPipelineLayout({ bindGroupLayouts }), HDR = 'rgb10a2unorm', sl = pl(sceneL), dl = pl(depthL);
   const draw = (vs, fs, buffers, depthWriteEnabled, depthCompare, cullMode, count, OFF = 0) => dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: vs, buffers }, fragment: { module: mScene, entryPoint: fs, targets: [{ format: HDR }], constants: fs === 'fs' ? { Q: Qs.Q, OFF } : {} }, primitive: { topology: fs === 'fsOrb' ? 'triangle-strip' : 'triangle-list', cullMode }, depthStencil: { format: 'depth24plus', depthWriteEnabled, depthCompare }, multisample: { count } });
-  G.build = async (count, off, mirror = false) => { const [main, sky, orb] = await Promise.all([draw('vs', mirror ? 'fsMirror' : 'fs', vtx, true, 'less', mirror ? 'front' : 'back', count, off), draw('vsSky', 'fsSky', [], false, 'less-equal', 'none', count), draw('vsOrb', 'fsOrb', [], true, 'less', 'none', count)]); return { main, sky, orb, count, off }; };
+  G.build = async (count, off, mirror = false) => { const [main, sky, orb] = await Promise.all([draw('vs', mirror ? 'fsMirror' : 'fs', vtx, true, 'less-equal', mirror ? 'front' : 'back', count, off), draw('vsSky', 'fsSky', [], false, 'less-equal', 'none', count), draw('vsOrb', 'fsOrb', [], true, 'less', 'none', count)]); return { main, sky, orb, count, off }; };
+  G.buildDepth = () => dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: 'vs', buffers: vtx }, fragment: { module: mScene, entryPoint: 'fsNone', targets: [{ format: HDR, writeMask: 0 }] }, primitive: { cullMode: 'back' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }, multisample: { count: 4 } });
   const shadow = (entryPoint, cullMode, depthBias) => step(dev.createRenderPipelineAsync({ layout: dl, vertex: { module: mDepth, entryPoint, buffers: vtx }, primitive: { cullMode }, depthStencil: { format: 'depth16unorm', depthWriteEnabled: true, depthCompare: 'less', depthBias, depthBiasSlopeScale: 2 } }));
   const comp = (module, layout = 'auto', constants = {}) => step(dev.createComputePipelineAsync({ layout, compute: { module, entryPoint: 'main', constants } }));
   const post = (entryPoint, format, blend) => step(dev.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mPost, entryPoint: 'vs' }, fragment: { module: mPost, entryPoint, targets: [{ format, blend }] } }));
@@ -148,10 +149,10 @@ async function setup(progress) {
 function resize() {
   const r = canvas.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2.5), cw = Math.max(16, Math.round(r.width * dpr)), ch = Math.max(16, Math.round(r.height * dpr));
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-  const k = Math.min(1, Math.sqrt(Qs.pixels / (cw * ch))) * st.scale, w = Math.max(16, Math.round(cw * k / 8) * 8), h = Math.max(16, Math.round(ch * k / 8) * 8); if (G.w === w && G.h === h && G.sc === G.P.count) return; G.sc = G.P.count;
+  const k = Math.min(1, Math.sqrt(Qs.pixels / (cw * ch))) * st.scale, w = Math.max(16, Math.round(cw * k / 8) * 8), h = Math.max(16, Math.round(ch * k / 8) * 8); if (G.w === w && G.h === h && G.sc === G.P.count && G.plain === !!G.P.plain) return; G.plain = !!G.P.plain; G.sc = G.P.count;
   for (const x of G.targets || []) x.destroy(); G.w = w; G.h = h; const T = TU.TRANSIENT_ATTACHMENT || 0, RA = TU.RENDER_ATTACHMENT, TB = TU.TEXTURE_BINDING;
   const n = G.sc, mw = Math.ceil(w * Qs.mirror), mh = Math.ceil(h * Qs.mirror), ms = tex([w, h], 'rgb10a2unorm', RA | T, { sampleCount: n }), z = tex([w, h], 'depth24plus', RA | T, { sampleCount: n }), mir = tex([mw, mh], 'rgb10a2unorm', RA | TB), mz = tex([mw, mh], 'depth24plus', RA | T), col = tex([w, h], 'rgb10a2unorm', RA | TB), bl = [4, 8, 16, 32].map(d => tex([Math.ceil(w / d), Math.ceil(h / d)], 'rgba16float', RA | TB));
-  G.targets = [ms, z, col, mir, mz, ...bl]; G.vMir = mir.createView(); G.vMz = mz.createView(); G.bgScene = G.makeScene(G.vMir); G.vMS = ms.createView(); G.vZ = z.createView(); G.vCol = col.createView(); G.vBl = bl.map(b => b.createView());
+  G.targets = [ms, z, col, mir, mz, ...bl]; G.vMir = mir.createView(); G.vMz = mz.createView(); G.bgScene = G.makeScene(G.vMir, G.plain); G.vMS = ms.createView(); G.vZ = z.createView(); G.vCol = col.createView(); G.vBl = bl.map(b => b.createView());
   const s = G.sLin, half = (p, v) => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: s }, { binding: 1, resource: v }] });
   G.bFirst = half(G.pFirst, G.vCol); G.bDown = [0, 1, 2].map(i => half(G.pDown, G.vBl[i])); G.bUp = [3, 2, 1].map(i => half(G.pUp, G.vBl[i])); G.bFinal = G.bg(G.pFinal, 0, s, G.vCol, G.vBl[0], { buffer: G.postU });
 }
@@ -159,16 +160,16 @@ function resize() {
 // ============================================================ lights and far view bookkeeping
 const SUN = norm([.42, .4, 1]);
 const pano = { a: [0, 0], cur: 0, next: -1, done: 0, k: 0, order: [], ready: false };
-function panoInit() { const [w, h] = Qs.pano; pano.order = []; for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 64) pano.order.push([x, y]); const c = h / 2 - 32; pano.order.sort((a, b) => Math.abs(a[1] - c) - Math.abs(b[1] - c)); Object.assign(pano, { cur: 0, next: 0, done: 0, k: 0, ready: false, a: [cam.x, cam.x] }); }
+function panoInit() { const [w, h] = Qs.pano; pano.order = []; for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 64) pano.order.push([x, y]); const c = h / 2 - 32; pano.order.sort((a, b) => Math.abs(a[1] - c) - Math.abs(b[1] - c)); Object.assign(pano, { end: pano.order.length, cur: 0, next: 0, done: 0, k: 0, ready: false, a: [cam.x, cam.x] }); }
 function panoStep(enc, n, tw) {
-  if (pano.next < 0) { if (Math.abs(cam.x - pano.a[pano.cur]) < 4 || !pano.ready) return; pano.next = 1 - pano.cur; pano.done = 0; pano.a[pano.next] = cam.x + clamp(cam.vx, -1.5, 1.5) * 2; }
-  if (pano.done < pano.order.length) {
-    const list = pano.order.slice(pano.done, pano.done + Math.min(n, 64)), d = new Float32Array(8 + list.length * 4); d.set([pano.a[pano.next], 0, 0, 0, ...SUN, 0]); list.forEach((q, i) => d.set(q, 8 + i * 4)); dev.queue.writeBuffer(G.panoU, 0, d);
+  if (pano.next < 0) { if (Math.abs(cam.x - pano.a[pano.cur]) < 4 || !pano.ready) return; pano.next = 1 - pano.cur; pano.done = 0; pano.end = Math.round(pano.order.length * .75); pano.a[pano.next] = cam.x + clamp(cam.vx, -1.5, 1.5) * 2; }
+  if (pano.done < pano.end) { // after the first fill, tiles looking almost straight up or down are left as they were
+    const list = pano.order.slice(pano.done, Math.min(pano.end, pano.done + Math.min(n, 64))), d = new Float32Array(8 + list.length * 4); d.set([pano.a[pano.next], 0, 0, 0, ...SUN, 0]); list.forEach((q, i) => d.set(q, 8 + i * 4)); dev.queue.writeBuffer(G.panoU, 0, d);
     const p = enc.beginComputePass({ timestampWrites: tw }); p.setPipeline(G.pPano); p.setBindGroup(0, G.bgPano[pano.next]); p.dispatchWorkgroups(8, 8, list.length); p.end(); pano.done += list.length; return;
   }
   if (!pano.ready) { pano.ready = true; pano.next = -1; } // first fill; afterwards cross-fade to the new one
 }
-function panoFade(dt) { if (pano.ready && pano.next >= 0 && pano.done >= pano.order.length) { pano.k += dt / .5; if (pano.k >= 1) { pano.cur = pano.next; pano.next = -1; pano.k = 0; } } return pano.cur === 0 ? pano.k : 1 - pano.k; }
+function panoFade(dt) { if (pano.ready && pano.next >= 0 && pano.done >= pano.end) { pano.k += dt / .5; if (pano.k >= 1) { pano.cur = pano.next; pano.next = -1; pano.k = 0; } } return pano.cur === 0 ? pano.k : 1 - pano.k; }
 
 const stir = n => { for (const s of slots) s.age = s.age.map(a => Math.min(a, n)); }; // light changed: trust history less
 let rrV = 0, rrA = 0;
@@ -206,16 +207,18 @@ function frame(dt, boot = false) {
   if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i); if (k !== lastFlash) { lastFlash = k; depthPass(G.flash, G.pFlash, vis, tw(0, 'Flashlight shadow')); } }
 
   if (orbs.some(o => o.on && Math.hypot(...o.v) > .15)) stir(3); // moving light: keep history short
-  const units = probeUnits(Qs.units); info.units = units.length; if (units.length) {
+  // Background work shares one budget: it eases off when a frame ran late, and light and far view take turns.
+  const pace = boot || st.cost ? 1 : G.pace, redraw = !boot && pano.next >= 0 && pano.done < pano.end;
+  const units = probeUnits(Math.max(4, Math.round(Qs.units * pace * (redraw ? .6 : 1)))); info.units = units.length; if (units.length) {
     units.forEach(([s, y], k) => unitsF.set([s.i * VR, y * 4, s.j * VR, Math.max(1 / (s.age[y]++ + 1), s.lamp.flicker ? .14 : .03)], k * 4)); q.writeBuffer(G.units, 0, unitsF, 0, units.length * 4);
     const p = enc.beginComputePass({ timestampWrites: tw(1, 'Light probes') }); p.setPipeline(G.pProbe); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgProbe); p.dispatchWorkgroups(VR / 4, units.length, VR / 4); p.end();
     units.forEach(([s, y], k) => { for (const [a, b] of [[G.sA, G.pA], [G.sB, G.pB]]) enc.copyTextureToTexture({ texture: a, origin: [0, k * 4, 0] }, { texture: b, origin: [mod(s.i, NX) * VR, y * 4, s.j * VR] }, [VR, 4, VR]); });
   }
-  panoStep(enc, boot ? Qs.tiles * 6 : Qs.tiles, tw(2, 'Far view')); 
+  panoStep(enc, boot ? Qs.tiles * 6 : Math.max(1, Math.round(Qs.tiles * pace)), tw(2, 'Far view')); 
   { const p = enc.beginComputePass({ timestampWrites: tw(3, 'Fog') }); p.setPipeline(G.pFog); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgFog); p.dispatchWorkgroups(Math.ceil(Qs.fog[0] / 8), Math.ceil(Qs.fog[1] / 8)); p.end(); }
   if (!boot) {
     const scene = (P, group, color, z, w, lod) => {
-      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); p.setPipeline(P.main); const t = drawRooms(p, vis, lod);
+      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, lod); } p.setPipeline(P.main); const t = drawRooms(p, vis, lod);
       orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); p.setPipeline(P.sky); p.draw(3); p.end(); return t;
     };
     if (mirror) scene(G.pMirror, G.bgMirror, { view: G.vMir, storeOp: 'store' }, G.vMz, tw(6, 'Floor mirror'), 5);
@@ -227,7 +230,7 @@ function frame(dt, boot = false) {
   }
   const m = hasTime && G.qm.find(x => !x.busy); if (m) { enc.resolveQuerySet(G.qs, 0, 14, G.qr, 0); enc.copyBufferToBuffer(G.qr, 0, m.b, 0, 112); }
   q.submit([enc.finish()]);
-  if (m) { m.busy = true; m.b.mapAsync(GPUMapMode.READ).then(() => { const T = new BigUint64Array(m.b.getMappedRange()); for (const k in info.gpu) info.gpu[k] *= .92; let sum = 0; for (const [n, name] of used) { const v = Number(T[n * 2 + 1] - T[n * 2]) / 1e6; if (v >= 0 && v < 500) sum += v; if (st.cost && name === 'Rooms') st.cost.rooms.push(v); if (v >= 0 && v < 500) info.gpu[name] = (info.gpu[name] ?? v) + v * .08; } if (st.cost) st.cost.total.push(sum); m.b.unmap(); m.busy = false; }, () => { }); }
+  if (m) { m.busy = true; m.b.mapAsync(GPUMapMode.READ).then(() => { const T = new BigUint64Array(m.b.getMappedRange()); for (const k in info.gpu) info.gpu[k] *= .92; let sum = 0, rm = 0; if (st.bench?.gpu && st.bench.t > 0) st.bench.n++; for (const [n, name] of used) { const v = Number(T[n * 2 + 1] - T[n * 2]) / 1e6; if (v >= 0 && v < 500) sum += v; if (st.cost && (name === 'Rooms' || name === 'Floor mirror')) rm += v; if (st.bench?.gpu && st.bench.t > 0 && v >= 0 && v < 500) st.bench.gpu[name] = (st.bench.gpu[name] || 0) + v; if (v >= 0 && v < 500) info.gpu[name] = (info.gpu[name] ?? v) + v * .08; } if (st.cost) st.cost.rooms.push(rm); m.b.unmap(); m.busy = false; }, () => { }); }
 }
 
 // ============================================================ simulation
@@ -264,6 +267,7 @@ function throwOrb() {
 // ============================================================ frame loop: adaptive resolution, stats, benchmark
 let last = 0, ema = 16.7, slow = 0, fast = 0, hudT = 0, ceilScale = 1, hist = [];
 function govern(ms) {
+  G.pace = clamp(ms > 18.5 ? G.pace * .85 : G.pace + .02, .35, 1);
   if (st.bench) return; const target = 1000 / 60; ema += (ms - ema) * .08; const g = Object.values(info.gpu).reduce((a, b) => a + b, 0) ; slow = ema > target * 1.15 ? slow + 1 : 0; fast = ema < target * 1.06 && (!hasTime || g < target * .7) ? fast + 1 : 0;
   if (slow > 20 && st.scale > Qs.minScale) { ceilScale = st.scale; st.scale = Math.max(Qs.minScale, st.scale - (ema > 28 ? .16 : .08)); slow = -30; fast = 0; } else if (fast > (st.scale + .08 >= ceilScale ? 900 : 150) && st.scale < 1) { st.scale = Math.min(1, st.scale + .08); fast = 0; }
 }
@@ -280,19 +284,21 @@ function hud() {
   $('gpu').replaceChildren(...(hasTime && g.length ? [...g.map(([k, v]) => row(k, v.toFixed(2) + ' ms', v / Math.max(tot, 1))), row('GPU total', tot.toFixed(2) + ' ms')] : [row('GPU timers', 'not offered by this browser')]));
 }
 function benchStart() {
-  $('panel').close(); home(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], w: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
+  $('panel').close(); home(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], gpu: {}, n: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
 }
-// Cost test: replay the same 80 frames with one feature removed at a time. What disappears is what it cost.
-const COSTS = [['Everything on', 0, 4], ['Without rust and moss layer', 1, 4], ['Without parallax and micro detail', 2, 4], ['Without floor mirror', 4, 4], ['Without probe lookup', 8, 4], ['Without sun and flashlight', 16, 4], ['Without all of these', 31, 4], ['Without antialiasing', 0, 1], ['Everything on, again', 0, 4]];
+// Cost test: replay the same frames with one thing changed at a time. The baseline repeats to show the noise.
+// off: bits from the scene shader; n: samples; k: resolution scale; plain: no anisotropic filtering; pre: depth first
+const COSTS = [{ name: 'Everything on' }, { name: 'Half the pixels', k: .707 }, { name: 'Flat colour, no shading', off: 64 }, { name: 'Flat colour, no antialiasing', off: 64, n: 1 }, { name: 'Everything on, 2nd run' }, { name: 'Without anisotropic filtering', plain: true }, { name: 'Without fog lookup', off: 32 }, { name: 'Without rust and moss layer', off: 1 }, { name: 'Without sun and flashlight', off: 16 }, { name: 'Depth drawn first', pre: true }, { name: 'Without all optional features', off: 63, plain: true }, { name: 'Everything on, 3rd run' }];
 async function costTest(frames = 80) {
   $('panel').close(); st.run = false; st.bench = {}; const keep = st.scale, out = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : NaN, d = dev; st.flash = true; st.lampT = 1; st.view = 0; st.scale = 1; orbs.forEach(o => o.on = 0); $('note').hidden = false;
   try {
-    for (const [name, off, n] of COSTS) {
-      $('note').textContent = `Cost test ${out.length + 1} of ${COSTS.length}: ${name.toLowerCase()}`; G.P = off || n !== 4 ? await G.build(n, off) : G.full; home(); tourStart(7); st.tour = true; st.t = 0; st.cost = { rooms: [], total: [] }; const c = st.cost;
-      for (let k = 0; k < frames; k++) { if (k === Math.min(12, frames >> 1)) { c.rooms.length = c.total.length = 0; } simulate(1 / 20); frame(1 / 20); await d.queue.onSubmittedWorkDone(); await new Promise(r => requestAnimationFrame(r)); if (d !== dev) return; }
-      out.push(`${name}: rooms ${med(c.rooms).toFixed(2)} ms, whole frame ${med(c.total).toFixed(2)} ms`);
+    // Two frames stay queued: an idle phone GPU lowers its clock and every result would look slow.
+    const base = []; for (const { name, off = 0, n = 4, k: res = 1, plain = false, pre = false } of COSTS) {
+      $('note').textContent = `Cost test ${out.length + 1} of ${COSTS.length}: ${name.toLowerCase()}`; G.P = { ...(off || n !== 4 ? await G.build(n, off) : G.full), plain, depth: pre ? await G.buildDepth() : null }; st.scale = res; let wait = []; home(); tourStart(7); st.tour = true; st.t = 0; st.cost = { rooms: [] }; const c = st.cost;
+      for (let k = 0; k < frames; k++) { if (k === Math.min(12, frames >> 1)) c.rooms.length = 0; simulate(1 / 20); frame(1 / 20); wait.push(d.queue.onSubmittedWorkDone()); if (wait.length > 2) await wait.shift(); await new Promise(r => requestAnimationFrame(r)); if (d !== dev) return; }
+      await Promise.all(wait); await new Promise(r => setTimeout(r, 60)); const v = med(c.rooms); if (!off && res === 1 && n === 4 && !plain && !pre) base.push(v); out.push([name, v]);
     }
-    showResult([`Cost test, quality ${qn}, ${G.w}x${G.h}, GPU ${gpuName()}`, ...out]);
+    showResult([`Cost test, quality ${qn}, ${G.w}x${G.h}, GPU ${gpuName()}`, 'Rooms plus floor mirror, median ms, and change from the average baseline', ...out.map(([a, v]) => { const b = base.reduce((x, y) => x + y, 0) / base.length; return `${a}: ${v.toFixed(2)} (${v < b ? '' : '+'}${(v - b).toFixed(2)})`; })]);
   } catch (e) { showResult(['Cost test failed', e.message]); }
   st.cost = null; st.bench = null; G.P = G.full; st.scale = keep; st.flash = false; $('note').hidden = true; sync(); G.queued = 0; st.run = true; last = performance.now(); requestAnimationFrame(loop);
 }
@@ -300,7 +306,7 @@ const gpuName = () => { const a = G.adapter || {}; return [a.vendor, a.architect
 function showResult(lines) { $('result').value = lines.join('\n'); $('resultBox').hidden = false; $('panel').showModal(); hud(); $('resultBox').scrollIntoView(); }
 function benchStep(ms) {
   const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
-  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${qn}, ${G.w}x${G.h}, canvas ${canvas.width}x${canvas.height}`, `GPU ${gpuName()}`, ...Object.entries(info.gpu).map(([k, v]) => `${k}: ${v.toFixed(2)} ms`), navigator.userAgent]);
+  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${qn}, ${G.w}x${G.h}, canvas ${canvas.width}x${canvas.height}`, `GPU ${gpuName()}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
 }
 
 // ============================================================ controls
@@ -330,7 +336,7 @@ async function start(q) {
   hasTime = ad.features.has('timestamp-query'); dev = await ad.requestDevice({ requiredFeatures: hasTime ? ['timestamp-query'] : [] }); G.adapter = ad.info; const d = dev;
   d.addEventListener('uncapturederror', e => { console.error(e.error.message); if (!G.err) { G.err = e.error.message; $('note').textContent = 'GPU error: ' + G.err.slice(0, 240); $('note').hidden = false; } }); d.lost.then(i => { if (i.reason !== 'destroyed' && dev === d) fail('The GPU connection was lost', 'Reload the page to continue. ' + i.message); });
   G.qd = () => d.queue.onSubmittedWorkDone(); fmt = navigator.gpu.getPreferredCanvasFormat(); ctx = canvas.getContext('webgpu'); ctx.configure({ device: dev, format: fmt, alphaMode: 'opaque' });
-  G.w = 0; G.targets = null; G.queued = 0; info.gpu = {}; lastFlash = ''; for (const s of slots) { s.i = 1e9; s.ready = false; } i0 = 1e9; st.scale = ceilScale = 1; ema = 16.7; await setup(progress); panoInit(); sync();
+  G.w = 0; G.targets = null; G.queued = 0; G.pace = 1; info.gpu = {}; lastFlash = ''; for (const s of slots) { s.i = 1e9; s.ready = false; } i0 = 1e9; st.scale = ceilScale = 1; ema = 16.7; await setup(progress); panoInit(); sync();
   await new Promise((ok, no) => { const tick = () => { try { frame(1 / 60, true); } catch (e) { return no(e); } const r = slots.filter(s => s.ready).length / SLOTS, p = pano.ready ? 1 : pano.done / pano.order.length; progress(.6 + .2 * r + .2 * p); d.queue.onSubmittedWorkDone().then(() => r < 1 || p < 1 || sunDirty ? requestAnimationFrame(tick) : ok()); }; tick(); });
   for (let k = 0; k < 160 / Qs.units; k++) frame(1 / 60, true); await d.queue.onSubmittedWorkDone(); // light settles before the first picture
   $('boot').hidden = true; st.run = true; last = performance.now(); requestAnimationFrame(loop);
@@ -340,4 +346,4 @@ export async function boot(keep = {}) {
   canvas = $('view'); home(); if (keep.x != null) { Object.assign(cam, { x: keep.x, z: clamp(keep.z, .6, 23.4), yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(); startWorker();
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await start(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { cam, st, orbs, info, G, frame, costTest, simulate, throwOrb, stir, vis, W, boot };
+globalThis.engine = { cam, st, orbs, info, G, pano, frame, costTest, simulate, throwOrb, stir, vis, W, boot };

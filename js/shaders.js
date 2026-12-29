@@ -133,9 +133,9 @@ export const DEPTH = COMMON + VERTEX + /* wgsl */`
 
 export const SCENE = COMMON + VERTEX + /* wgsl */`
 override Q: i32 = 0;                                    // 0 low, 1 medium, 2 high
-override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 sun+flashlight
+override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 sun+flashlight, 32 fog, 64 all shading
 fn on(b: i32) -> bool { return (OFF & b) == 0; }
-struct VO { @builtin(position) pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32 };
+struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32 };
 @vertex fn vs(v: VI) -> VO {
   let w = place(v); return VO(u.vp * vec4f(w, 1.), w, v.n.xyz, v.c, v.uv * 8., u32(round(v.n.w * 127.)), v.room.w);
 }
@@ -156,6 +156,7 @@ fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
   return c + irr(probe(e), -d) * .15;
 }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
+  if (!on(64)) { return vec4f(i.c.rgb * abs(i.n.y * .5 + .5), 1.); }
   let ray = i.w - u.cam.xyz; let dist = length(ray); let V = -ray / dist; let N0 = normalize(i.n); let px = i.pos.xy;
   let dith = fract(52.9829189 * fract(dot(px, vec2f(.06711056, .00583715)))) - .5;
   let leaf = i.m == 6u; let glow = i.m == 15u; let layer = select(min(i.m, 5u), 5u, leaf);
@@ -215,9 +216,11 @@ fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
   if (mode == 1) { c = dif * .5 + spec; } else if (mode == 2) { let q = N * .5 + .5; return vec4f(q * .9, 1.); } else if (mode == 3) { return encode(alb * 1.5); }
   else if (mode == 4) {                                 // the scene as the light sees it
     let q = i.w - N0 * .1; let a = vox(vec3i(floor(q * 4.))); let g = abs(fract(q * 4.) - .5); let e = 1. - .5 * step(.46, max(max(g.x * (1. - abs(N0.x)), g.y * (1. - abs(N0.y))), g.z * (1. - abs(N0.z)))); c = select(vec3f(.02), a.rgb, a.a > .1) * irr(P, N0) * e * 1.2; }
-  if (mode == 0) { c = fog(c, i.w, px); }
+  if (mode == 0 && on(32)) { c = fog(c, i.w, px); }
   var o = encode(max(c, vec3f(0.))); o = vec4f(o.rgb + dith / 380., 1.); return o;
 }
+
+@fragment fn fsNone() -> @location(0) vec4f { return vec4f(0.); }   // depth-first test
 
 // The same rooms for the floor mirror: one texture read, plain light. Drawn small.
 @fragment fn fsMirror(i: VO) -> @location(0) vec4f {

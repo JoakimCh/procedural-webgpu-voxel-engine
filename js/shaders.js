@@ -343,36 +343,42 @@ fn turn(p: vec3f, ax: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); 
 }
 
 // An aquarium. One quad behind the front glass; what is inside is worked out along the ray, in tank space: x right, y up from the gravel, z towards the glass.
+// Patterns come from TANKART, painted once at the start, and the fish from water.js, so a pixel costs a few texture reads.
+@group(1) @binding(0) var tTank: texture_2d_array<f32>;  // 0: caustics, fine noise, coarse noise. 1: weeds. 2, 3: fish
+@group(1) @binding(1) var sTank: sampler;
+@group(1) @binding(2) var<uniform> fish: array<vec4f, 48>;   // 8 per tank: x, y, half length (minus: faces left, smaller while turning), phase of the tail
 struct TO { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) w: vec3f, @location(2) @interpolate(flat, either) a: vec4f, @location(3) @interpolate(flat, either) t: vec4f, @location(4) @interpolate(flat, either) s: vec4f };
-@vertex fn vsTank(@builtin(vertex_index) id: u32, @location(0) a: vec4f, @location(1) t: vec4f, @location(2) s: vec4f) -> TO {
-  let q = vec2f(f32(id & 1u) - .5, f32(id >> 1u)); let p = vec3f(q.x * s.x, q.y * s.y, s.w); let w = a.xyz + spin(p, vec4f(t.xy, 0., 0.)); return TO(u.vp * vec4f(w, 1.), vec3f(p.xy, 0.), w, a, t, s);
+@vertex fn vsTank(@builtin(vertex_index) id: u32, @builtin(instance_index) k: u32, @location(0) a: vec4f, @location(1) t: vec4f, @location(2) s: vec4f) -> TO {
+  let q = vec2f(f32(id & 1u) - .5, f32(id >> 1u)); let p = vec3f(q.x * s.x, q.y * s.y, s.w); let w = a.xyz + spin(p, vec4f(t.xy, 0., 0.)); return TO(u.vp * vec4f(w, 1.), vec3f(p.xy, 0.), w, a, t, vec4f(s.xyz, f32(k)));
 }
-fn n1(x: f32) -> f32 { return fract(sin(x * 91.7) * 4375.5); }
-fn n2(p: vec2f) -> f32 { let i = floor(p); var f = fract(p); f = f * f * (3. - 2. * f); let a = i.x + i.y * 57.; return mix(mix(n1(a), n1(a + 1.), f.x), mix(n1(a + 57.), n1(a + 58.), f.x), f.y); }
-fn caustic(p: vec2f, t: f32) -> f32 { let q = p * 9.; let a = sin(q.x * 1.7 + t * 1.1 + 1.6 * sin(q.y * 1.3 + t * .7)); let b = sin(q.y * 1.9 - t * .9 + 1.7 * sin(q.x * 1.1 - t * .8)); let c = 1. - abs(a + b) * .5; return c * c * c * c * 2.2; }
+fn art(p: vec2f, k: i32, lod: f32) -> vec4f { return textureSampleLevel(tTank, sTank, p, k, lod); }
+fn caustic(p: vec2f, lod: f32) -> f32 { let t = u.cam.w * .03; return min(art(p * 1.9 + vec2f(t, t * .7), 0, lod).r, art(p * 2.3 + vec2f(.4 - t * .8, t * .5), 0, lod).r) * 5.; }
 @fragment fn fsTank(i: TO) -> @location(0) vec4f {
-  let size = i.s.xyz; let W = size.x * .5; let D = size.z; let time = u.cam.w; let seed = i.t.w; let lamp = u.res.w * .6 + .4;
+  let lod = log2(max(length(fwidth(i.p.xy)) * 400., 1.));                                            // 256 texels cover about half a metre
+  let size = i.s.xyz; let W = size.x * .5; let D = size.z; let time = u.cam.w; let seed = i.t.w; let lamp = u.res.w * .6 + .4; let me = i32(i.s.w) * 8;
   let ray = normalize(i.w - u.cam.xyz); var d = vec3f(i.t.x * ray.x - i.t.y * ray.z, ray.y, i.t.y * ray.x + i.t.x * ray.z); var o = vec3f(i.p.xy, 0.);   // z from 0 at the glass to -D at the back
   let level = i.a.w * size.y * .94; let sl = i.t.z; let wave = sl * .02 * sin(o.x * 9. - time * 7.) + (.0015 + sl * .006) * sin(o.x * 31. + time * 3.1);
   var inWater = o.y < level + wave; var tr = vec3f(1.); var c = vec3f(0.); if (inWater) { d = normalize(refract(d, vec3f(0., 0., 1.), .752)); }
   if (abs(o.y - level - wave) < .003 && i.a.w > .04) { c += vec3f(.35, .5, .5) * .5; tr *= .5; }                   // the bright line where water meets glass
-  let detail = Q > 0; let fishes = 3 + Q * 2; let weeds = 2 + Q;
+  let fishes = 3 + Q * 2; let weeds = 2 + Q; let planes = fishes + weeds; let step1 = D / (f32(planes) + .6); let shine = smoothstep(.04, .2, level); let tall = min(size.y, level * 1.05 + .03 + .06 * (1. - shine));
   for (var k = 0; k < 3; k++) {
     let tz = select((-D - o.z) / d.z, -o.z / d.z, d.z > 0.); let tx = select(-W - o.x, W - o.x, d.x > 0.) / d.x; let ty = select(-o.y, size.y - o.y, d.y > 0.) / d.y;
-    let ts = select(1e3, (level - o.y) / d.y, (level - o.y) * d.y > 1e-5); let tm = min(min(tx, ty), min(tz, ts)); let q = o + d * tm;
-    // Flat things on planes at fixed depths, nearest first when looking in.
-    for (var f = 0; f < fishes + weeds; f++) { let back = d.z < 0.; let g = select(fishes + weeds - 1 - f, f, back); let z = -D * (f32(g) + .7) / (f32(fishes + weeds) + .6); let t = (z - o.z) / d.z; if (t <= 0. || t >= tm) { continue; } let p = o + d * t; let h = n1(f32(g) + seed * 17.); let ab = select(vec3f(1.), exp(-t * vec3f(2.2, .7, .5)), inWater);
-      if (g % 2 == 1 && g / 2 < weeds) {               // weeds: a few swaying strands per plane
-        let x = p.x + sin(p.y * 7. + time * (.7 + h * .4) + h * 6.) * .03 * p.y / size.y * 3.; let cell = floor(x * 11. + h * 9.); let r = n1(cell + f32(g) * 13.); let top = min(size.y * (.25 + .6 * r), level + .02 + .05 * r); let wd = .02 * (1. - p.y / top) * (1. + .5 * sin(p.y * 60. + r * 9.));
-        if (r > .45 && p.y < top && abs(fract(x * 11. + h * 9.) - .5) / 11. < wd) { let y = p.y / size.y; return tankOut(c + tr * ab * mix(vec3f(.02, .07, .02), vec3f(.1, .32, .05), y) * (.5 + 1.6 * y) * lamp, i); }
-      } else {                                         // robot fish: a body, a tail and one light
-        let dir = select(-1., 1., h > .5); let sp = .05 + .09 * fract(h * 7.); let run = W + .15; let lie = smoothstep(.1, .05, level); let x0 = mix((fract(time * sp * dir + h * 5.) * 2. - 1.) * run, (fract(h * 23.) - .5) * W * 1.6, lie); let y0 = min(size.y * (.25 + .5 * fract(h * 11.)) + .02 * sin(time * 1.3 + h * 9.), level - .045);
-        let low = lie; var e = vec2f((p.x - x0) * dir, p.y - max(y0, .03)); let ln = .055 + .03 * fract(h * 3.); e.y += sin(e.x * 22. - time * (7. + 9. * low)) * .008 * smoothstep(.3, -1., e.x / ln);
-        let b = length(e * vec2f(1., 2.3 + low)) - ln; let tail = max(abs(e.y) - (-(e.x + ln * .8)) * .75, max(-(e.x + ln * 1.55), e.x + ln * .7));
-        if (min(b, tail) < 0.) { let up = e.y / ln * 2.3; var col = mix(vec3f(.75, .28, .05), vec3f(.12, .3, .45), step(.5, fract(h * 5.))) * (.35 + .75 * clamp(up + .4, 0., 1.)); col = mix(col, vec3f(.5, .5, .48), step(abs(fract(e.x / ln * 2.5) - .5), .06) * .8); let eye = length(e - vec2f(ln * .55, ln * .1)); if (eye < ln * .14) { col = vec3f(.3, 2.6, 2.2); } else if (tail < b) { col *= .6; } return tankOut(c + tr * ab * col * lamp * 1.3, i); }
-      } }
+    let ts = select(1e3, (level - o.y) / d.y, (level - o.y) * d.y > 1e-5); let tm = min(min(tx, ty), min(tz, ts)); let q = o + d * tm; let soak = select(vec3f(0.), vec3f(2.2, .7, .5), inWater);
+    // Flat things on planes at fixed depths, nearest first.
+    for (var f = 0; f < planes; f++) {
+      let g = select(planes - 1 - f, f, d.z < 0.); let t = (-step1 * (f32(g) + .7) - o.z) / d.z; if (t <= 0. || t >= tm) { continue; } let p = o + d * t; var x = vec4f(0.);
+      if ((g & 1) == 1 && g / 2 < weeds) {
+        if (p.y < tall) { let y = p.y / tall; let sway = sin(p.y * 7. + time * .9 + f32(g)) * .11 * p.y; x = art(vec2f((p.x + sway) * 1.4 + f32(g) * .37 + seed, 1. - y), 1, lod) * vec4f(vec3f(.5 + 1.6 * y), 1.); }
+      } else {
+        let n = g - min((g + 1) / 2, weeds); let F = fish[me + n]; let ln = abs(F.z); var e = (p.xy - F.xy) / vec2f(F.z, .07);
+        if (abs(e.x) < 1.6 && abs(e.y) < .8) { e.y += sin(e.x * 1.5 - F.w) * .12 * smoothstep(.4, -1.4, e.x); x = art(vec2f(e.x + 1.6, .8 - e.y) / vec2f(3.2, 1.6), 2 + (n & 1), lod - 1.) * vec4f(vec3f(2.6), 1.); }
+      }
+      if (x.a > .02) { c += tr * exp(-t * soak) * x.rgb * lamp; tr *= 1. - x.a; if (x.a > .97) { return tankOut(c, i); } }
+    }
     if (inWater) {
-      let ab = exp(-tm * vec3f(2.2, .7, .5)); c += tr * (1. - ab) * vec3f(.01, .085, .1) * (.6 + o.y / size.y) * lamp; if (Q > 0) { let r = max(caustic(vec2f(o.x + d.x * tm * .4, 1.) * .7, time * .6), 0.); c += tr * r * vec3f(.012, .03, .03) * smoothstep(0., size.y, o.y) * lamp; } tr *= ab;
+      let ab = exp(-tm * soak); c += tr * (1. - ab) * vec3f(.01, .085, .1) * (.6 + o.y / size.y) * lamp;
+      if (Q > 0) { c += tr * art(vec2f((o.x + d.x * tm * .4 + o.y * .25) * .8 + time * .02, time * .013), 0, 4.).r * vec3f(.05, .13, .13) * smoothstep(0., size.y, o.y) * shine * lamp; }   // shafts of light
+      tr *= ab;
     }
     if (ts <= min(tx, min(ty, tz))) {                    // the surface, from above or below
       let n = normalize(vec3f((.02 + sl * .22) * cos(q.x * 26. - time * 6.) + .02 * sin(q.z * 40. + time * 2.), 1., (.03 + sl * .15) * sin(q.z * 33. + time * 4. + q.x * 12.))); let nn = select(n, -n, d.y > 0.);
@@ -380,13 +386,13 @@ fn caustic(p: vec2f, t: f32) -> f32 { let q = p * 9.; let a = sin(q.x * 1.7 + t 
       if (d.y > 0. && dot(thru, thru) < .5) { d = reflect(d, nn); o = q - vec3f(0., .001, 0.); if (d.y > -.02) { d.y = -.02; } } else if (d.y > 0.) { c += tr * vec3f(.7, .95, .9) * lamp * (.6 + fr); break; } else { c += tr * fr * vec3f(.5, .7, .7) * lamp; tr *= 1. - fr; d = normalize(thru); o = q - vec3f(0., .001, 0.); inWater = true; }
       continue;
     }
-    var col = vec3f(0.); let ca = select(0., caustic(q.xz * 1.3 + vec2f(q.y, 0.), time) * smoothstep(.04, .2, level), inWater && (detail || d.y < 0.)); let fall = .35 + .65 * q.y / size.y;
-    if (ty <= min(tx, tz)) { if (d.y > 0.) { col = vec3f(.9, 1.2, 1.1) * smoothstep(D * .5, D * .2, abs(q.z + D * .5)) + .05; } else { let g = n2(q.xz * 90.); col = mix(vec3f(.16, .13, .1), vec3f(.5, .45, .36), g * g) * (.55 + .7 * ca) * (.6 + .6 * n2(q.xz * 14.)); } }
-    else if (tz < tx) { if (d.z > 0.) { col = vec3f(.03, .06, .065); } else { let g = n2(q.xy * vec2f(12., 20.)); col = mix(vec3f(.03, .1, .12), vec3f(.06, .2, .22), g) * fall * 1.5 + vec3f(.05, .09, .08) * ca * fall; } }
+    var col = vec3f(0.); let fall = .35 + .65 * q.y / size.y; let floor0 = ty <= min(tx, tz); var ca = 0.; if (inWater && (Q > 0 || (floor0 && d.y < 0.))) { ca = caustic(select(vec2f(q.x + q.z, q.y), q.xz, floor0), lod) * shine; }
+    if (floor0) { if (d.y > 0.) { col = vec3f(.9, 1.2, 1.1) * smoothstep(D * .5, D * .2, abs(q.z + D * .5)) + .05; } else { let g = art(q.xz * 2., 0, lod); col = mix(vec3f(.16, .13, .1), vec3f(.5, .45, .36), g.g * g.g) * (.55 + .7 * ca) * (.6 + .6 * g.b); } }
+    else if (tz < tx) { if (d.z > 0.) { col = vec3f(.03, .06, .065); } else { col = mix(vec3f(.03, .1, .12), vec3f(.06, .2, .22), art(q.xy * vec2f(1.1, .8), 0, lod).b) * fall * 1.5 + vec3f(.05, .09, .08) * ca * fall; } }
     else { col = vec3f(.05, .1, .11) * fall * (1. + ca); }
     c += tr * col * lamp; break;
   }
-  if (Q > 0 && inWater && i.a.w > .3) { for (var k = 0; k < 2; k++) { let h = n1(f32(k) + seed * 31.); let bx = (h - .5) * size.x * .8; let y = fract(time * .35 + h) * level; let b = vec2f(i.p.x - bx - sin(y * 40. + time * 3.) * .006, i.p.y - y); let cell = length(vec2f(b.x, (fract(b.y * 14.) - .5) / 14.)); if (cell < .005 + .003 * h && i.p.y < level) { c += vec3f(.25, .4, .4) * smoothstep(.002, .006, cell) * lamp; } } }
+  if (Q > 0 && inWater && i.a.w > .3) { for (var k = 0; k < 2; k++) { let h = fract(seed * 7.31 + f32(k) * .43); let bx = i.p.x - (h - .5) * size.x * .8; if (abs(bx) < .016) { let y = fract(time * .35 + h) * level; let cell = length(vec2f(bx - sin(y * 40. + time * 3.) * .006, (fract((i.p.y - y) * 14.) - .5) / 14.)); if (cell < .005 + .003 * h && i.p.y < level) { c += vec3f(.25, .4, .4) * smoothstep(.002, .006, cell) * lamp; } } } }
   return tankOut(c, i);
 }
 fn tankOut(c: vec3f, i: TO) -> vec4f { return vec4f(encode(fog(c * 1.25 + flash(i.w, false).rgb * vec3f(.03, .05, .05), i.w, i.pos.xy)).rgb, 1.); }
@@ -678,6 +684,27 @@ fn shape(x: f32, k: f32) { lay(select(vec3f(.5), vec3f(.02), x < 0.), min(abs(x)
     let q = p * vec2f(1., 1.5); let l = length(q); shape(-q.y / max(l, .01) * smoothstep(0., .4, l), smoothstep(.85, .4, l) * .55); let k = abs(p.y - p.x * .25 + (vn(vec2f(p.x * 4., 1.)) - .5) * .06); lay(vec3f(.42) * (.6 + .8 * vn(vec2f(p.x * 5., p.y * 40.))), smoothstep(.1, .06, k + max(abs(p.x) - .42, 0.) * .5));
   } else if (m == 7u) { let q = p * vec2f(1.1, 2.1); let f = vn(vec2f(p.x * 20., p.y * 3.)); let k = smoothstep(.82, .7, length(q) + (f - .5) * .5); lay(vec3f(.4, .28, .16) * (.6 + .8 * f), k); shape(clamp(-p.y * 2.4, -1., 1.), k * .7); lay(vec3f(.02), smoothstep(.3, .2, length(p * vec2f(1., 3.))) * .8); }
   textureStore(o, id.xy, id.z, clamp(c * smoothstep(1., .93, max(abs(p.x), abs(p.y))), vec4f(0.), vec4f(1.)));
+}`;
+// Patterns for the aquariums: see tTank.
+export const TANKART = /* wgsl */`
+@group(0) @binding(0) var o: texture_storage_2d_array<rgba8unorm, write>;
+fn h1(x: f32) -> f32 { return fract(sin(x * 127.1 + 11.7) * 43758.5453); }
+fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn vn(p: vec2f, n: f32) -> f32 { let i = floor(p); var f = fract(p); f = f * f * (3. - 2. * f); let a = i % n; let b = (i + 1.) % n; return mix(mix(h2(a), h2(vec2f(b.x, a.y)), f.x), mix(h2(vec2f(a.x, b.y)), h2(b), f.x), f.y); }   // repeats after n
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let p = (vec2f(id.xy) + .5) / vec2f(textureDimensions(o)); var c = vec4f(0.);
+  if (id.z == 0u) {
+    let q = p * 6.2831853 - 250.; var v = q; var a = 1.; for (var n = 0; n < 5; n++) { let t = 3.1 * (1. - 3.5 / f32(n + 1)); v = q + vec2f(cos(t - v.x) + sin(t + v.y), sin(t - v.y) + cos(t + v.x)); a += 1. / length(vec2f(q.x / (sin(v.x + t) / .005), q.y / (cos(v.y + t) / .005))); }
+    a = pow(abs(1.17 - pow(a / 5., 1.4)), 8.); c = vec4f(min(a * .8, 1.), vn(p * 48., 48.), vn(p * 8., 8.) * .6 + vn(p * 16., 16.) * .4, 1.);
+  } else if (id.z == 1u) {                               // eight strands side by side, repeating to the right
+    let y = 1. - p.y; for (var n = -1; n < 2; n++) { let s = (floor(p.x * 8.) + f32(n) + 8.) % 8.; let r = h1(s); if (r < .25) { continue; } let top = .3 + .65 * h1(s + 20.); let x = fract(p.x * 8.) - f32(n) - .5 - (h1(s + 40.) - .5) * .5 - sin(y * 5. + r * 9.) * .12;
+      let w = .2 * (1. - y / top) * (1. + .45 * sin(y * 34. + r * 9.)) + .02; let k = smoothstep(.03, -.03, abs(x) - w) * step(y, top); c = mix(c, vec4f(mix(vec3f(.02, .07, .02), vec3f(.1, .32, .05), y) * (.75 + .5 * smoothstep(-w, w, x)), 1.), k); }
+  } else {                                               // a robot fish: body, tail, plates and one light, facing right
+    let e = vec2f(p.x * 3.2 - 1.6, .8 - p.y * 1.6); let b = length(e * vec2f(1., 2.1)) - 1.; let tail = max(abs(e.y) + (e.x + .75) * .8, max(-(e.x + 1.5), e.x + .7)); let k = smoothstep(.03, -.02, min(b, tail));
+    var a = mix(vec3f(.75, .28, .05), vec3f(.12, .3, .45), f32(id.z - 2u)) * (.35 + .75 * clamp(e.y * 2.1 + .4, 0., 1.)); a = mix(a, vec3f(.5, .5, .48), smoothstep(.12, .06, abs(fract(e.x * 2.5) - .5)) * .8 * step(b, 0.)); if (b > tail) { a *= .6; }
+    let y = length(e - vec2f(.55, .1)); a = mix(a, vec3f(.02), smoothstep(.2, .17, y)); a = mix(a, vec3f(.3, 2.6, 2.2), smoothstep(.13, .1, y)); c = vec4f(a / 2.6 * k, k);
+  }
+  textureStore(o, id.xy, id.z, clamp(c, vec4f(0.), vec4f(1.)));
 }`;
 export const MIPS = /* wgsl */`
 @group(0) @binding(0) var a: texture_2d_array<f32>;

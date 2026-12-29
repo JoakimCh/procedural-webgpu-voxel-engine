@@ -49,6 +49,10 @@ half the pixels 4.9, flat colour 1.4, no window view 8.7, no anisotropic filteri
 no rust and moss 8.4, no flashlight 7.1, no sun and flashlight 6.7, depth first 9.0, no optional features 4.4.
 From an inner room 9.2, and 8.9 there without the window view. No single feature dominates any more.
 
+Build 6 (doors), high, 960x1688, 20 s benchmark: 75.8 fps, slowest 1% 16.8 ms, 99% of frames at 60 fps or better.
+Rooms 5.8, probes 2.5, bloom and output 2.0, far view 1.3, mirror 1.1, fog 0.4, GPU total 13.1 ms.
+Cost test baseline 8.8 (build 5: 9.0), flashlight 1.8, sun 0.5, every other single feature under 0.3.
+
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:
 - Drawn as instances with the room shader; their mesh sits after the last room in the shared buffers.

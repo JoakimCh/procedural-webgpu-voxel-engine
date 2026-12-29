@@ -2,7 +2,8 @@
 // beside the doors to high voltage. A stretch of wall has two places for them, one at each end, clear of doors, hatches, ladders and signs.
 // They are fixed places like those in fittings.js, so the ship is built from them, the map shows them, and tools/built.mjs tries to reach them.
 import { NEXT, corridorWalls } from './crawl.js';
-import { DOOR } from './ship.js';
+import { DOOR, deckLetter } from './ship.js';
+export const POSTER = { w: 1.72, y0: 1.4, y1: 2 };                        // a plan of the deck, drawn by poster.js
 export const ENDS = [.8, 5.2];                                                // metres along the wall
 const FACING = [1, 3, 0, 2], INTO = 1.5;                                      // quarter turns of a piece on wall k, and how far the wall stands into the cell
 
@@ -27,6 +28,11 @@ export function wallgear(P) {
   for (const n of P.power.nodes) { if (n.kind !== 'main') continue; const r = P.rooms[n.room], d = r.d, door = (x, z, k) => P.doors.some(q => q.d === d && q.ax === k >> 1 && q.x === x - (k === 0) && q.z === z - (k === 2)); let done = false;
     for (let x = r.x; x < r.x + r.w; x++) for (let z = r.z; z < r.z + r.h; z++) for (let k = 0; k < 4 && !done; k++) { if (P.own(x + NEXT[k][0], z + NEXT[k][1], d) === r.id || door(x, z, k)) continue; const v = k & 1 ? 5.63 : .37, [a, b] = k < 2 ? [v, 3] : [3, v]; done = true;
       P.fittings.items.push({ d, i: x, j: z, x: x * 6 + a, z: z * 6 + b, q: FACING[k], piece: 'mains', room: r.id, node: n.id, live: n.live, whole: !n.fault }); } }
-  for (const r of P.rooms) if (r.type === 'corridor' && (L - r.x) % 5 === 2) { const s = claim(r.x, r.z, r.d); if (!s) continue; put('emergency', r.x, r.z, r.d, s, { live: r.lamps !== 'off' }); label('emergency', r.x, r.z, r.d, s, 2.1, [{ t: 'EMERGENCY' }, { t: 'EXTINGUISHER, FIRST AID', s: .5 }], 'Emergency point: '); }
+  // a plan of the deck near every crossing, in the middle of a blank wall
+  const W4 = P.walls4, hatched = new Set(P.crawl.hatches.map(h => { const [u, v] = h.inner ? [0, 0] : NEXT[h.k]; return at(h.i + u, h.j + v, h.d) * 8 + (h.inner ? h.k : h.k ^ 1); })), ways = P.rooms.filter(r => r.type === 'corridor' && !r.lane), seen = []; P.postered = new Set();
+  for (const s of P.shafts) for (let d = s.from; d <= s.to; d++) { if (seen.some(q => q.d === d && Math.abs(q.x - s.x) + Math.abs(q.z - s.z) < 7)) continue; let best = null, bd = 6; for (const r of ways) { if (r.d !== d) continue; const l = Math.abs(r.x - s.x) + Math.abs(r.z - s.z); if (l < bd) for (let k = 0; k < 4; k++) if (W4.blank(r.x, r.z, d, k) && !hatched.has(at(r.x, r.z, d) * 8 + k)) { bd = l; best = { x: r.x, z: r.z, k }; break; } } if (!best) continue;
+    const { x, z, k } = best, v = k & 1 ? 6 - INTO : INTO, [a, b] = k < 2 ? [v, 3] : [3, v]; seen.push({ d, x, z }); P.postered.add(at(x, z, d) * 4 + k); P.fittings.items.push({ d, i: x, j: z, x: x * 6 + a, z: z * 6 + b, q: FACING[k], piece: 'poster', room: P.own(x, z, d) });
+    labels.push({ kind: 'poster', x, z, d, k, rows: [{ t: `DECK ${deckLetter(d, P.D)}` }, { t: 'YOU ARE HERE', s: .5, ink: 'red' }], what: 'Plan of the deck: ', more: { y: POSTER.y1 + .16, u: 3, big: .1, room3: 1.6 } }); }
+  for (const r of P.rooms) if (r.type === 'corridor' && !r.lane && (L - r.x) % 5 === 2) { const s = claim(r.x, r.z, r.d); if (!s) continue; put('emergency', r.x, r.z, r.d, s, { live: r.lamps !== 'off' }); label('emergency', r.x, r.z, r.d, s, 2.1, [{ t: 'EMERGENCY' }, { t: 'EXTINGUISHER, FIRST AID', s: .5 }], 'Emergency point: '); }
   return labels;
 }

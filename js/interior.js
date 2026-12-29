@@ -1,4 +1,7 @@
 // WHAT THE ROOMS LOOK LIKE: colours, and which furniture belongs where. All data; world.js decides where each piece fits.
+import { deck } from './deck.js';
+import { drawPoster } from './poster.js';
+import { POSTER } from './wallgear.js';
 import { MAT } from './mesh.js';
 import { SURF } from './surfaces.js';
 
@@ -45,7 +48,7 @@ export const LOOKS = {
 export const lookOf = r => LOOKS[r.type] || LOOKS[r.zone];
 
 // The pieces themselves: width along the wall, depth, height, and how to build one. F: the piece's own frame, x along the wall, z out into the room.
-export const makePieces = ({ flow, T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt, dead }) => { const S = Math.sin, P = MAT.paint, soft = c => c.map(x => x * (.75 + .3 * rnd())), cloth = () => soft(pick([[.45, .16, .1], [.16, .28, .36], [.4, .38, .3], [.3, .34, .2], [.5, .42, .28]])), white = [.68, .7, .68]; return {
+export const makePieces = ({ poly, cell, flow, T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt, dead }) => { const S = Math.sin, P = MAT.paint, soft = c => c.map(x => x * (.75 + .3 * rnd())), cloth = () => soft(pick([[.45, .16, .1], [.16, .28, .36], [.4, .38, .3], [.3, .34, .2], [.5, .42, .28]])), white = [.68, .7, .68]; return {
     rack: [1.1, .42, 1.85, F => {
       for (const x of [-.54, .5]) for (const z of [.01, .37]) F.box([x, .24, z], [x + .04, 2.1, z + .04], MAT.paint, metal, .006);
       for (const y of [.42, .9, 1.38, 1.86]) { F.box([-.52, y, .02], [.52, y + .03, .4], MAT.tread, metal, .006); clutter(F, -.48, .48, y + .03, .04, .38, .38); }
@@ -104,6 +107,7 @@ export const makePieces = ({ flow, T, rnd, pick, metal, darkM, paintC, clutter, 
       F.tube([[-.08, 2, .08], [-.08, f.roof, .08]], .02, 7, P, darkM); F.tube([[.07, 2, .08], [.07, f.roof, .08]], .014, 7, P, darkM); for (let k = 0; k < 3; k++) F.box([-.1 + k * .07, 1.88, .18], [-.07 + k * .07, 1.91, .19], on && k === 1 ? MAT.glow : P, on && k === 1 ? [.7, .3, .06] : darkM, 0); }],
     mains: [1.5, .5, 2.1, (F, f) => { const c = f.whole ? [.3, .35, .38] : [.2, .17, .15]; for (let k = 0; k < 3; k++) { const x = -.75 + k * .5; F.box([x, .24, 0], [x + .49, 2.35, .45], P, c, .014); F.box([x + .04, .32, .45], [x + .45, 1.5, .465], P, c.map(v => v * 1.2), .006); F.box([x + .1, 1.98, .45], [x + .39, 2.2, .462], P, [.72, .54, .05], 0);
         for (let q = 0; q < 3; q++) F.box([x + .1 + q * .11, 1.82, .45], [x + .16 + q * .11, 1.88, .47], f.live && q !== 1 ? MAT.glow : P, f.live && q !== 1 ? [.08, .5, .16] : darkM, 0); F.box([x + .2, 1.56, .45], [x + .28, 1.74, .5], P, [.6, .12, .06], .006); } for (const x of [-.5, 0, .5]) F.tube([[x, 2.35, .2], [x, 3.72, .2]], .05, 8, P, darkM); F.stamp([-.75, .25, 0], [.75, 2.25, .5], c); }],
+    poster: [POSTER.w, .1, 1.9, F => drawPoster(F, deck.S, deck.d, ...cell, poly)],
     board: [.78, .24, 2.2, (F, f) => { const c = f.whole ? [.34, .38, .4] : [.22, .19, .17]; F.box([-.38, .85, 0], [.38, 2.35, .2], P, c, .015); for (const s of [-1, 1]) { F.box([s < 0 ? -.36 : .01, .9, .2], [s < 0 ? -.01 : .36, 2.0, .212], P, c.map(x => x * 1.2), .008); F.box([s * .05 - .012, 1.35, .212], [s * .05 + .012, 1.55, .24], P, darkM, .005); } F.box([-.26, 1.62, .212], [-.12, 1.76, .215], P, [.72, .54, .05], 0);
       for (let k = 0; k < 6; k++) F.box([-.3 + k * .105, 2.12, .2], [-.25 + k * .105, 2.17, .212], f.live && k < 4 ? MAT.glow : P, f.live && k < 4 ? k === 3 ? [.7, .3, .06] : [.08, .5, .16] : darkM, 0); for (const x of [-.25, -.1, .05, .2]) F.tube([[x, 2.33, .09], [x, f.roof, .09]], x < 0 ? .028 : .018, 7, P, darkM); F.stamp([-.375, 1, 0], [.375, 2.25, .25], c); }],
     emergency: [.74, .24, 1.7, (F, f) => { const red = [.55, .05, .03], grey = [.42, .44, .43]; F.box([-.37, .62, 0], [.37, 1.9, .02], P, [.5, .52, .48], .006); // a backboard with an extinguisher in its clips, a first aid box and an intercom

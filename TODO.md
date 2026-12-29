@@ -14,9 +14,11 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
   - [x] The same rail and arm in some surgeries, as a surgical robot with lamps and fine instruments over the operating table (build the rail once, for both)
 
 ## Later
+- [x] Side corridors, so that no family walks through another's cabin
+- [x] Signs on both sides of the boards over crossings, and plans of the deck on the walls
 - [x] Power you can repair in the ship: fuses, junction boxes, switchboards
+- [ ] More materials (first: kiosks, traces of people and the rest build on them)
 - [ ] Kiosks and shops in the great halls
-- [ ] More materials
 - [ ] Traces of the people who lived here
 - [ ] Sounds of the ship: air, hum, dripping
 - [ ] Cheaper lighting on the tablet

@@ -117,12 +117,24 @@ export function planShip(options = {}) {
     // Small ships have rows one cell deep: the first of a kind is then built long and narrow
     if (!done && !n && t.size[1] > 1) for (const len of [5, 4, 3, 2]) { if (len > area(t)) continue; for (const q of home(t)) { if (q.zone !== t.zone) break; if (done = settle({ ...t, size: [len, 1] }, q, { high: 1 })) break; } if (done) break; }
   }
+  // Side corridors: straight branches off a corridor, into blocks so deep that the rooms at the back would only be reached through others.
+  // Each one goes where it gives the most rooms a door of their own for the space it takes; when none is worth it any more, that is enough.
+  const LANE = .7, WORTH = 1.4; for (let d = 0; d < D; d++) {
+    const way = (x, z) => isWay(get(x, z, d)), open = (x, z) => get(x, z, d) === FREE, lone = (x, z) => open(x, z) && !dirs.some(([a, b]) => way(x + a, z + b)); for (let n = 0; n < 200; n++) { let best = null;
+      for (let z = 0; z < W; z++) for (let x = 0; x < L; x++) if (way(x, z)) for (const [u, v] of dirs) { const won = new Set(); for (let k = 1; k <= 7; k++) { const a = x + u * k, b = z + v * k; if (!open(a, b) || way(a + v, b + u) || way(a - v, b - u)) break;   // never two side by side
+        for (const [p, q] of [[a + v, b + u], [a - v, b - u], [a + u, b + v]]) if (lone(p, q)) won.add(at(p, q, d)); won.delete(at(a, b, d)); const s = won.size - LANE * k - (u ? .4 : 0) + rnd() * .1; if (s > WORTH && (!best || s > best.s)) best = { s, x, z, u, v, k }; if (way(a + u, b + v)) break; } }
+      if (!best) break; for (let k = 1; k <= best.k; k++) add('corridor', d, best.x + best.u * k, best.z + best.v * k, 1, 1, { lane: true }); }
+  }
   // Escape pods for everyone aboard: 30 people a room, along the hull of every deck
   let need = Math.ceil(people * 1.5 / 30); for (const how of [{ must: true, hull: true, apart: 2.5 }, { must: true, hull: true }, { must: true }]) for (let on = districts; need > 0 && on.length;) on = on.filter(q => need > 0 && place(ROOMS.pods, q, how) && need--);   // one per district in turn, until all have a seat
   for (const q of districts) {
     for (const t of USED) if (t.every) for (let n = Math.max(1, Math.round(q.cells / t.every)); n > 0; n--) place(t, q, { must: true, apart: 3 }) || n === 1 && place(t, q, { apart: 3 });
     const own = Object.values(ROOMS).filter(t => t.zone === q.zone);
-    const fill = own.filter(t => t.fill), bag = fill.flatMap(t => Array(t.fill).fill(t)); for (let k = 0; k < 400; k++) { const t = pick(bag); if (!place(t, q, { must: k < 60 })) { if (k < 60) continue; if (!place(fill.find(t => t.size[0] * t.size[1] === 1), q)) break; } }
+    const fill = own.filter(t => t.fill), bag = fill.flatMap(t => Array(t.fill).fill(t));
+    // what no corridor touches is first covered by rooms that reach from there to one, so that few have to lie behind another
+    const deep = bag.filter(t => area(t) > 1), touches = (x, z, w, h) => { let yes = false; around(x, z, w, h, q.d, (a, b) => { if (isWay(get(a, b, q.d))) yes = true; }); return yes; };
+    if (deep.length) for (let x = q.x0; x <= q.x1; x++) for (let z = 0; z < W; z++) { if (get(x, z, q.d) !== FREE || touches(x, z, 1, 1)) continue; const can = []; for (const t of deep) for (const [w, h] of [t.size, [t.size[1], t.size[0]]]) for (let a = x - w + 1; a <= x; a++) for (let b = z - h + 1; b <= z; b++) if (free(a, b, w, h, q) && touches(a, b, w, h)) can.push([t, a, b, w, h]); if (can.length) { const [t, a, b, w, h] = pick(can); add(t.id, q.d, a, b, w, h, { district: q }); } }
+    for (let k = 0; k < 400; k++) { const t = pick(bag); if (!place(t, q, { must: k < 60 })) { if (k < 60) continue; if (!place(fill.find(t => t.size[0] * t.size[1] === 1), q)) break; } }
   }
   // A few on every deck: a small room at the hull becomes an airlock, the small room beside it a suit room, the only way to it
   for (let d = 0; d < D; d++) { const small = r => r.w * r.h === 1 && ROOMS[r.type].fill, c = rooms.filter(r => r.d === d && small(r) && (get(r.x, r.z - 1, d) === OUT || get(r.x, r.z + 1, d) === OUT)); for (let k = 0; k < 2 && c.length;) { const r = c.splice(Math.floor(rnd() * c.length), 1)[0], m = []; if (!small(r)) continue; around(r.x, r.z, 1, 1, d, (a, b) => { const q = rooms[get(a, b, d)]; if (q && small(q)) m.push(q); }); const cutOff = [r.x - 1, r.x + 1].map(a => [a, r.z]).concat([[r.x, r.z - 1], [r.x, r.z + 1]]).some(([a, b]) => { const n = rooms[get(a, b, d)]; if (!n || n.type === 'corridor') return false; let ok = false; around(n.x, n.z, n.w, n.h, d, (u, v) => { const c = rooms[get(u, v, d)]; if (c && c.type === 'corridor') ok = true; }); return !ok && !ROOMS[n.type].inside; }); if (cutOff || !m.length) continue; const q = pick(m); r.type = 'airlock'; q.type = 'suits'; r.zone = q.zone = 'transit'; r.parent = q.id; k++; } }
@@ -150,6 +162,9 @@ export function planShip(options = {}) {
   for (let d = 0; d < D; d++) for (let k = 0; k < 20; k++) { const near = new Map(), link = (a, b) => (near.get(a) || near.set(a, []).get(a)).push(b), on = c => c >= 0 ? c : -1; for (const q of doors) if (q.d === d) { const [a, b] = [[q.x, q.z], [q.x + 1 - q.ax, q.z + q.ax]].map(([x, z]) => { const c = get(x, z, d); return c === VOID ? above[at(x, z, d)] : on(c); }); link(a, b); link(b, a); }
     const main = new Set(rooms.filter(r => r.d === d && r.type === 'corridor').slice(0, 1).map(r => r.id)); for (const a of main) for (const b of near.get(a) || []) main.add(b); const out = [], shut = c => ['lift', 'stairs', 'tram', 'station', 'airlock', 'pods'].includes(rooms[c].type) || ROOMS[rooms[c].type].inside;
     for (const r of rooms) if (r.d === d && !main.has(r.id) && !shut(r.id)) for (const [c, w] of r.sides) if (main.has(c) && !shut(c) && !has(r.id, c)) out.push([ROOMS[rooms[c].type].beds || ROOMS[r.type].beds ? 1 : 0, r.id, c, w]); if (!out.length) break; const least = Math.min(...out.map(o => o[0])), [, a, c, w] = pick(out.filter(o => o[0] === least)); join(a, c, d, ...pick(w), DOOR); }
+  // A bedroom that still lies behind another one is part of the same home.
+  { const by = new Map(); for (const q of doors) { const a = get(q.x, q.z, q.d), b = get(q.x + 1 - q.ax, q.z + q.ax, q.d); if (a >= 0 && b >= 0) for (const [p, o] of [[a, b], [b, a]]) (by.get(p) || by.set(p, new Set()).get(p)).add(o); }
+    const homes = ['cabin', 'cabins', 'officer']; for (const r of rooms) { const n = by.get(r.id); if (!['cabin', 'cabins'].includes(r.type) || n?.size !== 1) continue; const p = rooms[[...n][0]]; if (homes.includes(p.type) && !p.kind) { r.kind = r.w * r.h === 1 ? 'children\'s room' : 'second bedroom'; r.parent = p.id; } } }
   relink();
 
   // Service doors along the tram tunnel, on alternate sides and never more than some 25 m apart, so nobody is ever caught in there. They

@@ -142,7 +142,7 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. Th
 |---|---|
 | `js/ship.js` | the planner: rooms, corridors, lifts, stairs, ladders, tram, wear, damp. Same options, same ship |
 | `js/lines.js` | pipes, ducts and cable trays, drawn as planned |
-| `js/power.js`, `js/crawl.js`, `js/signs.js`, `js/fittings.js`, `js/wallgear.js` | electrical systems, bot ways and big ducts, room codes and signs, what has a fixed place |
+| `js/power.js`, `js/crawl.js`, `js/signs.js`, `js/poster.js`, `js/fittings.js`, `js/wallgear.js` | electrical systems, bot ways and big ducts, room codes and signs, what has a fixed place |
 | `js/deck.js` | the plan as the game reads it: what is on each side of a cell, routes, ways up and down |
 | `js/interior.js` | looks per room type, and the pieces of furniture |
 | `js/travel.js`, `js/climb.js` | lifts, tram and the ship panel; climbing by hand |
@@ -266,6 +266,11 @@ Crates, drums, stools, lockers, cabinets and drawers (`js/props.js` is the catal
 `js/bots.js`: two maintenance robots roam the loaded rooms, open doors, push light things and step aside for the player. A robot is an ordinary object of kind `robot`, so drawing, voxels, shadows and collisions come for free. It is never saved: one that is left behind disappears, and a new one starts in a room out of sight. The nearest robot's headlamp is traced by the light probes, so it costs nothing per pixel. The rooms it lights get a small fixed share of the probe updates (`s.bot`).
 
 The gardener is the second one: it looks for the greener rooms and waters what grows there.
+
+### Side corridors
+Rooms are placed in this order: the big shared ones, then side corridors, then cabins and small rooms. A side corridor is a straight branch off a corridor into a block so deep that the rooms at the back could only be reached through others. The planner puts each one where it gives the most rooms a door of their own for the space it takes, and stops when none is worth it. They are ordinary corridor cells with `lane: true`, so pipes, crawlways, map and walls follow. Rooms that reach from a corridor to the back come next, and a bedroom that still lies behind another becomes part of that home. Rooms that belong together (`with` in `ROOMS`) stay nested.
+
+A board over the mouth says what is in there, and on its other side where to go when you come out. Every board over a crossing has two sides: `direction` for whoever arrives, `reverse` for whoever leaves that way. `js/poster.js` draws a plan of the deck on a wall near every lift and stairway, from the same plan as the map.
 
 ### On the corridor walls
 `js/wallgear.js` gives the junction boxes and district boards of the power grid, the emergency points and the warnings beside high-voltage doors a fixed place each, at the end of a stretch of corridor wall. They are `fittings`, so they are built, mapped and tested like the docks in a bot bay. Nothing electrical in a corridor is decoration: a box you see is a box in the grid, and its lamp shows whether it has power. `power.js` only puts boxes where there is room to hang them. Tram stops have a sign on both sides with the next stop each way.

@@ -2,8 +2,8 @@
 //   node tools/device.mjs pc look high --pictures      then see shots/. Compare two versions with --dir=OLD
 import { E, cam, st, rooms, calm, visit, put, settle } from './kit.js';
 const { live } = E, hide = document.createElement('style'); hide.textContent = 'body>*:not(#view){visibility:hidden}';
-const lamp = r => E.slots.find(s => s.i === r.x && s.j === r.z)?.lamp, bright = l => l ? l.r + l.g + l.b : 0;
-async function room(t, n) { calm(); st.flash = false; document.head.append(hide); const l = rooms(t).filter(r => r.lamps === 'on' && r.w * r.h < 3), r = l[n % l.length]; await visit(r.d, r.x, r.z); for (const s of E.slots) if (s.lamp) s.lamp.flicker = 0; return { r, x: r.x * 6, z: r.z * 6, l: bright(lamp(r)) }; }
+const lamp = r => E.slots.find(s => s.i === r.x + (r.w >> 1) && s.j === r.z + (r.h >> 1))?.lamp, bright = l => l ? l.r + l.g + l.b : 0;
+async function room(t, n) { calm(); st.flash = false; document.head.append(hide); const l = rooms(t).filter(r => r.lamps === 'on' && (r.w * r.h < 3 || t === 'garden')), r = l[n % l.length]; await visit(r.d, r.x + (r.w >> 1), r.z + (r.h >> 1)); for (const s of E.slots) if (s.lamp) s.lamp.flicker = 0; return { r, x: r.x * 6, z: r.z * 6, l: bright(lamp(r)) }; }
 const aim = (p, x, z, y = 1.65) => { put(x, z, Math.atan2(p[0] - x, z - p[2]), Math.atan2(p[1] - y, Math.hypot(p[0] - x, p[2] - z))); };
 const done = async o => { await settle(60); return { ok: true, ...o }; };
 // Try many rooms, look where find() says, and keep the best lit place: find returns [score, target, camera x, z] or nothing.
@@ -15,7 +15,7 @@ export const checks = {
   corner: () => best('cabin', 5, q => [[1, [q.x + .3, 3.4, q.z + .3], q.x + 2.6, q.z + 2.6]]),
   locker: () => best('cabin', 7, q => live.filter(o => o.k === 'locker' && o.x > q.x && o.x < q.x + 6 && o.z > q.z && o.z < q.z + 6).flatMap(o => [1, -1].map(e => { const f = [Math.sin(o.yaw), Math.cos(o.yaw)], s = [f[1] * e, -f[0] * e]; return [1, [o.x + s[0] * .35, .9, o.z + s[1] * .35], o.x + f[0] * 1.3 + s[0] * 1.2, o.z + f[1] * 1.3 + s[1] * 1.2]; }))),
   // Under a bench, found as a block of its height; and where a crawlway crosses a corridor, a doorway, and runs on behind the wall.
-  bench: () => best('garden', 1, q => live.filter(o => o.k === 'block' && Math.abs(o.h - .46) < .02 && o.x > q.x && o.x < q.x + 6 && o.z > q.z && o.z < q.z + 6).flatMap(o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [1, [o.x, .4, o.z], o.x + a * 1.9 + b * .5, o.z + b * 1.9 + a * .5]))),
+  bench: () => best('garden', 1, q => live.filter(o => o.k === 'block' && Math.abs(o.h - .46) < .02 && Math.abs(o.x - q.x - q.r.w * 3) < q.r.w * 3 && Math.abs(o.z - q.z - q.r.h * 3) < q.r.h * 3).flatMap(o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [1, [o.x, .4, o.z], o.x + a * 1.9 + b * .5, o.z + b * 1.9 + a * .5]))),
   crossing: () => best('corridor', 11, q => { const D = E.deck.S, b = D.crawl.cells[q.r.x + D.L * (q.r.z + D.W * q.r.d)] || 0, out = []; for (let k = 0; k < 4; k++) if (b >> k & 1 && E.edgeOpen(q.r.x, q.r.z, k)) { const m = k & 1 ? 5.25 : .75; for (const e of [1, 5]) out.push([1, k < 2 ? [q.x + m, .6, q.z + e] : [q.x + e, .6, q.z + m], ...(k < 2 ? [q.x + 3, q.z + 6 - e * .4 - 1.4] : [q.x + 6 - e * .4 - 1.4, q.z + 3])]); } return out; }),
   rust: () => patch(2), moss: () => patch(1),
 };

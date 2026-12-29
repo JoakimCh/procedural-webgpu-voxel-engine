@@ -31,6 +31,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] A painted soft shadow under furniture that still seems to float
 - [x] Rats, cats, roaches and robots go over fallen wall panels, not through them
 - [ ] Graphics settings: each effect its own switch (corner shadows, painted shadows, close-up detail, rays, fog, mirrors, resolution); low, medium and high are presets
+- [ ] Sharper close up on high, first find what blurs: the textures, their filtering or the render resolution (NEXT)
 - [ ] Finer detail up close, with the new materials: scratches, brushed metal, wood grain, threads in cloth; fading in near you so that distance costs nothing
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
 - [ ] Toilets and showers: stalls, urinals and shower cabins in the washrooms (they only have sinks and washing machines), small toilets near work: engineering, medical, offices, the bridge

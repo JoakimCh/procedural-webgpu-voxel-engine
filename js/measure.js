@@ -5,6 +5,7 @@ import { BUILD } from './config.js';
 import { cam, st, orbs, info, G, $, SLOTS } from './state.js';
 import { vis } from './rooms.js';
 import { frame } from './frame.js';
+import { objects } from './objects.js';
 import { simulate, tourStart, home } from './game.js';
 import { sync } from './controls.js';
 
@@ -15,12 +16,18 @@ export function govern(ms) {
   if (slow > 20 && st.scale > G.Qs.minScale) { ceilScale = st.scale; st.scale = Math.max(G.Qs.minScale, st.scale - (ema > 28 ? .16 : .08)); slow = -30; fast = 0; } else if (fast > (st.scale + .08 >= ceilScale ? 900 : 150) && st.scale < 1) { st.scale = Math.min(1, st.scale + .08); fast = 0; }
 }
 export function loop(now) { // never more than 3 frames queued: low input lag, honest frame times
-  if (!st.run) return; requestAnimationFrame(loop); if (now === last || G.queued > 2) return; const ms = now - last; last = now; const dt = Math.min(.05, ms / 1000);
+  if (!st.run) return; requestAnimationFrame(loop); const step = now - tick; tick = now; if (step > 3 && step < 60) { steps.push(step); if (steps.length > 90) steps.shift(); }
+  // Cap: show every 2nd refresh on a 120 Hz screen, and so on. Even waits look smoother than uneven faster ones.
+  if (now === last || G.queued > 2) return; const every = refresh(); if (st.cap && !st.bench && every.skip > 1 && now - last < (every.skip - .5) * every.ms) return; const ms = now - last; last = now; const dt = Math.min(.05, ms / 1000);
   simulate(dt); frame(dt); const d = G.dev; G.queued++; d.queue.onSubmittedWorkDone().then(() => { if (d === G.dev) G.queued--; }, () => { });
   if (ms < 1500) { govern(ms); if (st.bench) benchStep(ms); }
-  if (now - hudT > 400) { hudT = now; hud(); }
+  if (now - hudT > 250) { hudT = now; hud(); }
 }
+let tick = 0; const steps = [];
+// The screen's refresh time: a low percentile, because a busy GPU only ever makes steps longer.
+const refresh = () => { if (steps.length < 30) return { ms: 1000 / 60, skip: 1 }; const ms = [...steps].sort((a, b) => a - b)[steps.length >> 3]; return { ms, skip: Math.max(1, Math.floor(1000 / ms / 60 + .1)) }; };
 export function hud() {
+  const n = objects.near, label = n ? (n.open ? 'Close ' : 'Open ') + ({ locker: 'locker', cabinet: 'cabinet', drawers: 'drawers' })[n.k] : ''; $('bUse').hidden = !n; if (n && $('bUse').textContent !== label) $('bUse').textContent = label;
   $('fps').textContent = Math.round(1000 / ema); $('ms').textContent = ema.toFixed(1) + ' ms'; if (!$('panel').open) return;
   const g = Object.entries(info.gpu), tot = g.reduce((a, b) => a + b[1], 0), row = (a, b, w) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); if (w != null) { const i = document.createElement('i'); i.style.width = clamp(w * 100, 1, 100) + '%'; r.append(i); } return r; };
   $('stats').replaceChildren(row('Resolution', `${G.w} × ${G.h}`), row('Rooms drawn', `${vis.length} of ${SLOTS}`), row('Triangles', Math.round(info.tris / 100) / 10 + 'k'), row('Scene draw calls', String(info.draws)), row('Probes updated per frame', (info.units * 2304).toLocaleString('en')));
@@ -49,6 +56,6 @@ export const gpuName = () => { const a = G.adapter || {}; return [a.vendor, a.ar
 export function showResult(lines) { $('result').value = [`Build ${BUILD}`, ...lines].join('\n'); $('resultBox').hidden = false; $('panel').showModal(); hud(); $('resultBox').scrollIntoView(); }
 export function benchStep(ms) {
   const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
-  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
+  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
 }
 export const resetClock = () => { ema = 16.7; ceilScale = 1; }, wake = () => { last = performance.now(); };

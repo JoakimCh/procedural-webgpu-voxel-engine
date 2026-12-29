@@ -15,6 +15,7 @@ button{font:600 15px/1 Barlow,system-ui,sans-serif;color:var(--ink);background:v
 button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:active{transform:translateY(1px)}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 #open{position:fixed;top:12px;left:12px;display:flex;align-items:baseline;gap:8px;padding:12px 14px}#fps{font:600 24px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#ms{color:var(--dim);font-variant-numeric:tabular-nums}
 #acts{position:fixed;right:12px;bottom:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#bUse{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--hot);color:#1a0d05;padding:0 22px}#bUse:active{transform:translateX(-50%) translateY(1px)}
 #note{position:fixed;left:12px;right:12px;bottom:74px;margin:auto;width:fit-content;max-width:520px;padding:10px 14px;border-radius:6px;background:var(--glass);text-align:center;pointer-events:none}
 #stick{position:fixed;left:-56px;top:-56px;width:112px;height:112px;border-radius:50%;border:2px solid rgba(243,237,226,.35);pointer-events:none}#knob{position:absolute;inset:32px;border-radius:50%;background:rgba(243,237,226,.55)}
 #boot{position:fixed;inset:0;background:var(--bg);display:grid;align-content:end;padding:clamp(20px,6vw,64px)}#boot h1{font:600 clamp(40px,9vw,84px)/.95 "Barlow Condensed",sans-serif;margin:0 0 12px;max-width:11em;text-wrap:balance}#boot p{margin:0 0 24px;max-width:56ch;color:var(--dim)}#track{height:5px;background:#3a322a}#bar{height:100%;width:0;background:var(--hot)}.bad #track{display:none}
@@ -31,18 +32,20 @@ textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(
 <canvas id="view" aria-label="3D view of the deck. Drag to look, use the left side of a touch screen or WASD to walk."></canvas>
 <button id="open" aria-label="Performance, quality and debug views"><span id="fps">0</span> fps <span id="ms"></span></button>
 <div id="stick" hidden><div id="knob"></div></div>
-<p id="note">Touring by itself. Drag the left side to walk, the right side to look.</p>
+<p id="note">Touring by itself. Drag the left side to walk, the right side to look. Tap lockers and drawers to open them.</p>
+<button id="bUse" hidden>Open</button>
 <div id="acts"><button id="bTour" aria-pressed="true">Tour</button><button id="bLamps" aria-pressed="true">Lamps</button><button id="bFlash" aria-pressed="false">Flashlight</button><button id="bOrb">Throw orb</button></div>
 <dialog id="panel"><div>
   <header><h2>Engine</h2><button id="close">Close</button></header>
   <div class="rows" id="stats"></div>
   <h3>GPU time per pass</h3><div class="rows" id="gpu"></div>
   <h3>Quality</h3><div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+  <h3>Frame rate</h3><button id="bCap" class="wide" aria-pressed="true">Hold a steady 60 fps (cooler, saves battery)</button>
   <h3>View</h3><div class="seg"><button data-v="0">Final</button><button data-v="1">Light</button><button data-v="2">Normals</button><button data-v="3">Colour</button><button data-v="4">Voxels</button></div>
   <button id="bench" class="go">Run 20 second benchmark</button>
   <button id="cost" class="wide">Find what costs most (about a minute)</button>
   <div id="resultBox" hidden><textarea id="result" readonly aria-label="Benchmark result"></textarea><button id="copy">Copy result</button></div>
-  <p class="keys">Keyboard: WASD walk, Shift run, F flashlight, E orb, L lamps, T tour, V view.</p>
+  <p class="keys">Keyboard: WASD walk, Shift run, F flashlight, E orb, R open or close, L lamps, T tour, V view.</p>
 </div></dialog>
 <div id="boot"><h1 id="bootT">Building the ship from maths</h1><p id="bootS">No models or images to download. Your GPU is making the materials, the light and the view outside right now.</p><div id="track"><div id="bar"></div></div></div>
 <script type="module">

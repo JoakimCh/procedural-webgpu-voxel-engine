@@ -3,7 +3,7 @@ import * as W from './world.js';
 import * as S from './shaders.js';
 import { QUALITY } from './config.js';
 import { G, SLOTS, st } from './state.js';
-import { uploadDoorMesh } from './doors.js';
+import { MAXPARTS } from './objects.js';
 
 const { VR, VY, NX, NZ, FR } = W;
 
@@ -16,7 +16,8 @@ const shader = async (label, code) => { const m = G.dev.createShaderModule({ lab
 export async function setup(progress) {
   G.Qs = QUALITY[G.qn]; const TB = TU.TEXTURE_BINDING, SB = TU.STORAGE_BINDING, CD = TU.COPY_DST, RA = TU.RENDER_ATTACHMENT, D3 = { dimension: '3d' };
   G.ub = buf(2400, BU.UNIFORM | BU.COPY_DST); G.ubM = buf(2400, BU.UNIFORM | BU.COPY_DST); G.units = buf(1024, BU.UNIFORM | BU.COPY_DST); G.panoU = buf(1056, BU.UNIFORM | BU.COPY_DST); G.postU = buf(16, BU.UNIFORM | BU.COPY_DST);
-  G.vb = buf((SLOTS + 1) * W.MAXV * W.STRIDE, BU.VERTEX | BU.COPY_DST); G.ib = buf((SLOTS + 1) * W.MAXI * 2, BU.INDEX | BU.COPY_DST); G.rooms = buf(SLOTS * 5 * 16, BU.VERTEX | BU.COPY_DST); uploadDoorMesh();
+  G.vb = buf((SLOTS + 1) * W.MAXV * W.STRIDE, BU.VERTEX | BU.COPY_DST); G.ib = buf((SLOTS + 1) * W.MAXI * 2, BU.INDEX | BU.COPY_DST); G.rooms = buf((SLOTS * 5 + MAXPARTS) * W.INST * 4, BU.VERTEX | BU.COPY_DST); 
+  G.meshes = W.instancedMeshes(); G.dev.queue.writeBuffer(G.vb, SLOTS * W.MAXV * W.STRIDE, G.meshes.vb); G.dev.queue.writeBuffer(G.ib, SLOTS * W.MAXI * 2, G.meshes.ib);
   const g3 = [NX * VR, VY, NZ * VR];
   G.vox = tex(g3, 'rgba8unorm', TB | CD, D3); G.pA = tex(g3, 'rgba16float', TB | CD, D3); G.pB = tex(g3, 'rgba16float', TB | CD, D3);
   G.sA = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3); G.sB = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3);
@@ -39,7 +40,7 @@ export async function setup(progress) {
 
   const [mScene, mDepth, mProbe, mFog, mPano, mMat, mMip, mPost] = await Promise.all([['scene', S.SCENE], ['depth', S.DEPTH], ['probes', S.PROBES], ['fog', S.FOG], ['pano', S.PANO], ['materials', S.MATERIALS], ['mips', S.MIPS], ['post', S.POST]].map(a => shader(...a)));
   progress(.15); let done = 0; const step = p => p.then(x => (progress(.15 + .45 * ++done / 13), x));
-  const vtx = [{ arrayStride: W.STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'snorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x4' }, { shaderLocation: 2, offset: 12, format: 'unorm8x4' }, { shaderLocation: 3, offset: 16, format: 'snorm16x2' }] }, { arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x4' }] }];
+  const vtx = [{ arrayStride: W.STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'snorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x4' }, { shaderLocation: 2, offset: 12, format: 'unorm8x4' }, { shaderLocation: 3, offset: 16, format: 'snorm16x2' }] }, { arrayStride: W.INST * 4, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x4' }, { shaderLocation: 5, offset: 16, format: 'float32x4' }, { shaderLocation: 6, offset: 32, format: 'unorm8x4' }] }];
   const pl = (...bindGroupLayouts) => G.dev.createPipelineLayout({ bindGroupLayouts }), HDR = 'rgb10a2unorm', sl = pl(sceneL), dl = pl(depthL);
   const draw = (vs, fs, buffers, depthWriteEnabled, depthCompare, cullMode, count, OFF = 0) => G.dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: vs, buffers }, fragment: { module: mScene, entryPoint: fs, targets: [{ format: HDR }], constants: fs === 'fs' ? { Q: G.Qs.Q, OFF } : fs === 'fsSky' ? { OFF } : {} }, primitive: { topology: fs === 'fsOrb' ? 'triangle-strip' : 'triangle-list', cullMode }, depthStencil: { format: 'depth24plus', depthWriteEnabled, depthCompare }, multisample: { count } });
   // One room shader per need: index 1 = no flashlight, 2 = no sun, 3 = neither. Identical variants are shared.

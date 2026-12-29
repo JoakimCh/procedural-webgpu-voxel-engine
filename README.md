@@ -4,6 +4,7 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 
     python3 -m http.server   # in this folder, then open http://localhost:8000
 
+- `js/mesh.js`: mesh builder. `js/props.js`, `js/objects.js`: things that can be pushed or opened.
 - `js/world.js`: room generator (mesh, voxels, decay map, lamp). Pure maths, runs in a worker.
 - `js/shaders.js`: all WGSL. Order: shared, rooms, probes, fog, far view, materials, post.
 - `js/config.js`: quality levels and other tuning. `js/main.js`: start-up.
@@ -57,13 +58,24 @@ Cost test baseline 8.8 (build 5: 9.0), flashlight 1.8, sun 0.5, every other sing
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:
 - Drawn as instances with the room shader; their mesh sits after the last room in the shared buffers.
 - Written into the voxels when they cross a voxel boundary, both on the GPU (light) and in the CPU copy (collision).
-- The distance field stored in empty voxels must never overstate the distance to something solid. Doors stay at a fixed
-  place, so rooms are generated with every door shut. Free-moving objects need another answer, such as lowering the
-  distances around them.
+- The distance field stored in empty voxels must never overstate the distance to something solid. Whenever something
+  crosses a voxel boundary, the room is rebuilt from its still copy (`base`), everything in it is stamped again and the
+  distances are recomputed: about 0.4 ms of CPU on a desktop, once per drawn frame at most. Doors count as shut.
 - Nearby rooms shorten their light history (`age`), so the light follows within a few frames.
 - A shut door ends the portal search, so the rooms behind it are not drawn. The far corridor table knows shut doors too.
 
-`node tools/shot.js` takes `"sim":1` to run the simulation while rendering, so doors near the camera open.
+Crates, drums, stools, lockers, cabinets and drawers (`js/props.js` is the catalogue, `js/objects.js` the behaviour):
+- Each part is one instance: place, turn, tint, and where on the decay map its wear comes from, so rust travels along.
+- Pushing moves boxes along one axis at a time, passes the push on to neighbours and carries what stands on top.
+- Open furniture leaves the voxels, so light gets in. What is inside is only drawn once open.
+- An object belongs to the room it stands in. Touched ones are remembered (in memory only) and return with that room.
+- To add a kind: an entry in `KINDS`, a mesh in `propMeshes`, and a place for it in `genRoom` in `world.js`.
+
+## Frame rate cap
+On by default, off while benchmarking. It shows every 2nd refresh on a 120 Hz screen. A 90 Hz screen runs at 90 and a
+144 Hz screen at 72, because skipping refreshes there would mean uneven waits or 45 fps.
+
+`node tools/shot.js` takes `"sim":1` to run the simulation while rendering, so doors near the camera open, and `"open":1` to open all furniture.
 
 ## Room shader rules
 - Code a room cannot need is compiled out, not branched around: `G.build` makes variants without flashlight and without sun.

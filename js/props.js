@@ -1,0 +1,63 @@
+// Objects that can move or open: their sizes, meshes and voxels. Pure maths, shared by the worker and the engine.
+// Local space: origin at the middle of the base, y up, the front faces +z.
+import { MAT } from './mesh.js';
+
+// hx, hz: half size; h: height; push: how easily it slides (0 = fixed); parts: what is drawn, and how each part opens.
+// A part turns about a hinge ({ at, turn }) or slides out ({ slide }). `delay` staggers parts. `inside`: drawn only once open, untinted. col: its colour in the voxels.
+export const KINDS = {
+  crateW: { hx: .35, hz: .35, h: .7, push: .6, col: [.5, .36, .22], parts: [{ mesh: 'crateW' }] },
+  crateM: { hx: .35, hz: .35, h: .66, push: .5, col: [.36, .4, .38], parts: [{ mesh: 'crateM' }] },
+  crateS: { hx: .23, hz: .23, h: .4, push: .85, col: [.42, .38, .3], parts: [{ mesh: 'crateS' }] },
+  drum: { hx: .3, hz: .3, h: .88, push: .7, col: [.5, .5, .5], parts: [{ mesh: 'drum' }] },
+  stool: { hx: .19, hz: .19, h: .5, push: .95, col: [.3, .3, .3], cells: false, parts: [{ mesh: 'stool' }] },
+  locker: { hx: .32, hz: .28, h: 2.1, push: 0, col: [.4, .4, .4], open: 'locker', parts: [{ mesh: 'locker' }, { mesh: 'lockerDoor', at: [-.315, 0, .255], turn: -1.9 }, { mesh: 'lockerIn', inside: true }] },
+  cabinet: { hx: .52, hz: .26, h: .98, push: 0, col: [.4, .4, .4], open: 'cabinet', parts: [{ mesh: 'cabinet' }, { mesh: 'cabinetL', at: [-.505, 0, .235], turn: -1.8 }, { mesh: 'cabinetR', at: [.505, 0, .235], turn: 1.8, delay: .2 }, { mesh: 'cabinetIn', inside: true }] },
+  drawers: { hx: .31, hz: .27, h: 1.02, push: 0, col: [.4, .4, .4], open: 'drawers', parts: [{ mesh: 'chest' }, { mesh: 'drawer', at: [0, .06, 0], slide: .36 }, { mesh: 'drawer', at: [0, .37, 0], slide: .3, delay: .15 }, { mesh: 'drawer', at: [0, .68, 0], slide: .22, delay: .3 }] },
+  block: { push: 0, cells: false, parts: [] }, // stands in for static furniture the player must not walk through
+};
+export const sizeOf = o => { const K = KINDS[o.k]; if (o.k === 'block') return o; const q = Math.abs(Math.sin(o.yaw)) > .9 && K.hx !== K.hz; return { hx: q ? K.hz : K.hx, hz: q ? K.hx : K.hz, h: K.h }; };
+
+// The voxels an object fills in room (i, j), as [x0, x1, y0, y1, z0, z1) in room voxels, or null.
+export function cellsOf(o, i, j) {
+  const K = KINDS[o.k]; if (K.cells === false || (K.open && o.t > .25)) return null; // open furniture lets the light in
+  const s = sizeOf(o), f = (v, n) => Math.min(n, Math.max(0, Math.ceil(v * 4 - .5))), x = o.x - i * 6, z = o.z - j * 6;
+  const c = [f(x - s.hx, 24), f(x + s.hx, 24), f(o.y, 16), f(o.y + s.h, 16), f(z - s.hz, 24), f(z + s.hz, 24)]; return c[0] < c[1] && c[2] < c[3] && c[4] < c[5] ? c : null;
+}
+export function stampProp(vox, o, i, j) {
+  const c = cellsOf(o, i, j); if (!c) return; const col = KINDS[o.k].col.map((v, e) => Math.min(255, v * o.tint[e] * 255));
+  for (let z = c[4]; z < c[5]; z++) for (let y = c[2]; y < c[3]; y++) for (let x = c[0]; x < c[1]; x++) { const p = (x + 24 * (y + 16 * z)) * 4; vox[p] = col[0]; vox[p + 1] = col[1]; vox[p + 2] = col[2]; vox[p + 3] = 128; }
+}
+
+export function propMeshes({ box, tube, poly, count }) {
+  const out = {}, make = (name, f) => { const a = count(); f(); out[name] = [a, count() - a]; }, P = MAT.paint, dark = [.12, .12, .12], grey = [.42, .42, .42], base = [.5, .5, .5];
+  const ring = (r, y, t, m, c, seg = 16) => { const q = []; for (let k = 0; k <= seg; k++) q.push([Math.cos(k / seg * 2 * Math.PI) * r, y, Math.sin(k / seg * 2 * Math.PI) * r]); tube(q, t, 5, m, c); };
+  const disc = (r, y, m, c, n = 1, seg = 16) => { const q = []; for (let k = 0; k < seg; k++) q.push([Math.cos(k / seg * 2 * Math.PI) * r, y, Math.sin(k / seg * 2 * Math.PI) * r]); poly(q, [0, n, 0], m, c); };
+  const crate = (s, h, m, c, beam, bm, bc) => { // inset faces inside a frame of twelve beams
+    box([-s + .02, .02, -s + .02], [s - .02, h - .02, s - .02], m, c, 0);
+    for (const y of [0, h - beam]) { for (const z of [-s, s - beam]) box([-s + beam, y, z], [s - beam, y + beam, z + beam], bm, bc, .008, { skip: 'x-x+' }); for (const x of [-s, s - beam]) box([x, y, -s + beam], [x + beam, y + beam, s - beam], bm, bc, .008, { skip: 'z-z+' }); }
+    for (const x of [-s, s - beam]) for (const z of [-s, s - beam]) box([x, 0, z], [x + beam, h, z + beam], bm, bc, .012);
+  };
+  make('crateW', () => { crate(.35, .7, MAT.wood, [.6, .46, .3], .075, MAT.wood, [.7, .54, .36]);
+    for (const s of [-1, 1]) { box(s < 0 ? [-.345, .31, -.27] : [.31, .31, -.27], s < 0 ? [-.31, .39, .27] : [.345, .39, .27], MAT.wood, [.66, .5, .33], .006); box(s < 0 ? [-.27, .31, -.345] : [-.27, .31, .31], s < 0 ? [.27, .39, -.31] : [.27, .39, .345], MAT.wood, [.66, .5, .33], .006);
+      for (const x of [-.31, .31]) for (const y of [.04, .66]) box([x - .012, y - .012, s < 0 ? -.355 : .35], [x + .012, y + .012, s < 0 ? -.35 : .355], P, dark, 0); }
+    box([-.27, .665, -.04], [.27, .695, .04], MAT.wood, [.66, .5, .33], .006); });
+  make('crateM', () => { crate(.35, .66, MAT.tread, [.48, .54, .5], .05, P, [.36, .4, .38]);
+    for (const s of [-1, 1]) { const z = s < 0 ? [-.345, -.32] : [.32, .345]; box([-.13, .42, z[0]], [.13, .46, z[1]], P, dark, .006); for (const x of [-.2, .16]) box([x, .56, z[0] - .004], [x + .04, .65, z[1] + .004], P, dark, .005); box([-.2, .12, z[0] + (s < 0 ? .012 : 0)], [.06, .27, z[1] - (s < 0 ? 0 : .012)], P, [.7, .62, .4], 0); }
+    for (const x of [-.36, .31]) for (const y of [-.0, .61]) for (const z of [-.36, .31]) box([x, y, z], [x + .05, y + .05, z + .05], P, dark, .006); });
+  make('crateS', () => { crate(.23, .4, P, [.48, .44, .36], .04, P, [.38, .34, .28]); box([-.09, .24, .215], [.09, .275, .236], P, dark, .005); box([-.09, .24, -.236], [.09, .275, -.215], P, dark, .005); box([-.03, .385, -.23], [.03, .405, .23], P, [.62, .56, .44], .004); });
+  make('drum', () => { const c = [.62, .62, .62], r = .285; tube([[0, 0, 0], [0, .28, 0], [0, .3, 0], [0, .57, 0], [0, .59, 0], [0, .86, 0]], r, 20, P, c); disc(r - .005, .845, MAT.rust, [.8, .8, .8]); for (const y of [.015, .29, .58, .862]) ring(r + .002, y, .015, P, c, 20); disc(.045, .862, P, dark, 1, 10); ring(.045, .855, .008, P, grey, 10); tube([[.16, .845, .05], [.16, .87, .05]], .025, 8, P, grey); disc(.025, .87, P, dark, 1, 8); });
+  make('stool', () => { tube([[0, .455, 0], [0, .495, 0]], .185, 16, P, [.5, .2, .1]); disc(.185, .495, P, [.5, .2, .1]); disc(.185, .455, P, dark, -1); tube([[0, .03, 0], [0, .455, 0]], .025, 8, P, grey); ring(.15, .02, .018, P, dark, 14); for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) tube([[0, .06, 0], [x * .15, .02, z * .15]], .012, 5, P, dark); ring(.11, .2, .009, P, grey, 12); for (const x of [-1, 1]) tube([[0, .2, 0], [x * .11, .2, 0]], .008, 4, P, grey); });
+
+  // Furniture shells are hollow, so there is something to find inside.
+  const shell = (w, d, h, t) => { box([-w, .04, -d], [w, h, -d + t], P, base, .004); for (const s of [-1, 1]) box([s < 0 ? -w : w - t, .04, -d + t], [s < 0 ? -w + t : w, h, d], P, base, .006); box([-w + t, h - t, -d + t], [w - t, h, d], P, base, .006); box([-w + t, .04, -d + t], [w - t, .04 + t, d], P, base, .006); box([-w + .02, 0, -d + .02], [w - .02, .05, d - .04], P, dark, 0); };
+  const things = (x0, x1, y, z, seed) => { let x = x0; for (let k = 0; x < x1 - .1; k++) { const a = (seed * 37 + k * 61) % 100 / 100, w = .07 + .08 * a, c = [[.85, .32, .15], [.3, .52, .7], [.88, .74, .24], [.75, .74, .68], [.4, .62, .42]][(seed + k * 2) % 5]; if (k % 3 === 1) { tube([[x + .04, y, z], [x + .04, y + .15, z], [x + .04, y + .16, z], [x + .04, y + .2, z]], .032, 8, P, c); x += .1; } else { box([x, y, z - .08], [x + w, y + .09 + .12 * a, z + .06], k % 2 ? P : MAT.wood, c, .006); x += w + .03; } } };
+  make('locker', () => { shell(.32, .25, 2.1, .02); for (const y of [.5, 1.0, 1.5]) box([-.3, y, -.23], [.3, y + .015, .2], P, base, .003); });
+  make('lockerIn', () => { for (const [y, k] of [[.515, 1], [1.015, 2], [1.515, 4]]) things(-.27, .24, y, 0, k); box([-.27, .06, -.1], [.0, .24, .14], P, [.9, .5, .2], .012); for (const y of [.44, .94, 1.44, 2.02]) box([-.28, y, -.229], [.28, y + .02, -.222], MAT.glow, [.8, .62, .38], 0); });
+  make('lockerDoor', () => { box([0, .055, 0], [.63, 2.085, .025], P, base, .006); box([.05, .2, .025], [.58, 1.35, .033], P, base.map(x => x * .92), .004); for (let k = 0; k < 6; k++) { box([.12, 1.62 + k * .055, .025], [.51, 1.65 + k * .055, .042], P, base.map(x => x * .75), .004); } box([.53, .98, .025], [.565, 1.2, .06], P, dark, .006); box([.16, 1.42, .025], [.38, 1.52, .032], P, [.7, .66, .5], 0); box([.45, 1.45, .025], [.48, 1.48, .035], MAT.glow, [.1, .5, .42], 0); for (const y of [.25, 1.85]) tube([[0, y, .02], [0, y + .1, .02]], .012, 6, P, dark); });
+  make('cabinet', () => { shell(.51, .235, .94, .02); box([-.52, .94, -.26], [.52, .98, .26], MAT.tread, [.52, .5, .46], .01); box([-.49, .5, -.21], [.49, .515, .18], P, base, .003); things(-.42, -.05, .98, -.06, 9); });
+  make('cabinetIn', () => { things(-.46, .44, .06, 0, 3); things(-.46, .4, .515, 0, 7); for (const y of [.44, .87]) box([-.47, y, -.214], [.47, y + .02, -.207], MAT.glow, [.8, .62, .38], 0); });
+  for (const [n, s] of [['cabinetL', 1], ['cabinetR', -1]]) make(n, () => { const b = (a, c, m, col, bev) => box([Math.min(a[0] * s, c[0] * s), a[1], a[2]], [Math.max(a[0] * s, c[0] * s), c[1], c[2]], m, col, bev); b([0, .055, 0], [.502, .93, .022], P, base, .006); b([.05, .12, .022], [.45, .86, .03], P, base.map(x => x * .9), .004); b([.455, .5, .022], [.48, .7, .05], P, dark, .006); });
+  make('chest', () => { shell(.3, .24, 1.02, .02); for (const y of [.355, .665]) box([-.28, y, -.22], [.28, y + .012, .23], P, base, .002); });
+  make('drawer', () => { box([-.275, .01, -.2], [.275, .02, .235], P, base, 0); for (const x of [-.275, .265]) box([x, .02, -.2], [x + .01, .2, .235], P, base, 0); box([-.265, .02, -.2], [.265, .2, -.19], P, base, 0); box([-.29, 0, .235], [.29, .304, .262], P, base.map(x => x * 1.1), .008); box([-.09, .17, .262], [.09, .195, .285], P, dark, .006); box([-.07, .075, .262], [.07, .13, .266], P, [.7, .66, .5], 0); things(-.25, .22, .02, .1, 5); });
+  return out;
+}

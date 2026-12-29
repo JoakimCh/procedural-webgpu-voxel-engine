@@ -10,7 +10,7 @@ export const grid = { i0: 1e9, sunDirty: true, inbox: [], pending: new Set() }; 
 export const info = { gpu: {}, tris: 0, draws: 0 };
 
 export const cam = { x: 0, y: EYE, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0 }, input = { mx: 0, mz: 0 }, keys = {};
-export const st = { flash: false, lamps: 1, lampT: 1, view: 0, tour: true, scale: 1, t: 0, frame: 0, bench: null, run: false };
+export const st = { flash: false, lamps: 1, lampT: 1, view: 0, tour: true, scale: 1, t: 0, frame: 0, bench: null, run: false, cap: true, lens: [1, 1] };
 export const orbs = [0, 1, 2, 3].map(() => ({ on: 0, p: [0, 0, 0], v: [0, 0, 0], c: [0, 0, 0] }));
 export const slots = Array.from({ length: SLOTS }, () => ({ i: 1e9, j: 0, ready: false, ni: 0, vox: null, lamp: null, age: [0, 0, 0, 0] }));
 

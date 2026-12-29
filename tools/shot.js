@@ -19,7 +19,7 @@ await p.waitForFunction(()=>window.engine&&(engine.st.run||document.getElementBy
 console.log('boot',Date.now()-t,await p.evaluate(()=>document.getElementById('boot').className&&document.getElementById('bootS').textContent.slice(0,900)));
 for(const s of shots){t=Date.now();const r=await p.evaluate(async s=>{const E=engine;await E.setView(s.view||0);E.st.flash=!!s.flash;E.st.lampT=E.st.lamps=s.lamps??1;E.st.tour=false;E.st.scale=1;
  if(s.i!=null){E.cam.x=s.i*6+(s.x??3.1);E.cam.z=s.j*6+(s.z??3.1);E.cam.vx=E.cam.vz=0}E.cam.yaw=s.yaw??E.cam.yaw;E.cam.pitch=s.pitch??-.06;
- if(s.orbs)for(let k=0;k<s.orbs;k++){E.cam.yaw+=.5;E.throwOrb();}if(s.orbs)E.cam.yaw-=.5*s.orbs;
+ if(s.open!=null)for(const o of E.live)o.open=s.open;if(s.orbs)for(let k=0;k<s.orbs;k++){E.cam.yaw+=.5;E.throwOrb();}if(s.orbs)E.cam.yaw-=.5*s.orbs;
  for(let k=0;k<(s.n||20);k++){if(s.orbs||s.sim)E.simulate(1/20);E.frame(1/60,true);await E.G.qd()}
  E.frame(1/60);await E.G.qd();E.frame(1/60);const png=await __read();
  const g={};for(const k in E.info.gpu)g[k]=+E.info.gpu[k].toFixed(1);return {png,vis:E.vis.length,tris:Math.round(E.info.tris),gpu:g,res:E.G.w+'x'+E.G.h}},s);

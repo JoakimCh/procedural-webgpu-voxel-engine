@@ -130,9 +130,10 @@ fn encode(c: vec3f) -> vec4f { return vec4f(sqrt(c / (1. + max(c.r, max(c.g, c.b
 
 // ---------------------------------------------------------------- near: geometry
 const VERTEX = /* wgsl */`
-struct VI { @location(0) p: vec4f, @location(1) n: vec4f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) room: vec4f };
+struct VI { @location(0) p: vec4f, @location(1) n: vec4f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) room: vec4f, @location(5) turn: vec4f, @location(6) tint: vec4f };   // per instance: place, turn (cos, sin) and decay offset, tint
+fn spin(p: vec3f, t: vec4f) -> vec3f { return vec3f(t.x * p.x + t.y * p.z, p.y, t.x * p.z - t.y * p.x); }
 fn place(v: VI) -> vec3f {
-  var w = v.p.xyz * 8. + v.room.xyz;
+  var w = spin(v.p.xyz * 8., v.turn) + v.room.xyz;
   let s = v.p.w * .035; w.x += s * sin(u.cam.w * 1.3 + w.z * 3. + w.y * 2.); w.z += s * cos(u.cam.w * 1.1 + w.x * 3.);
   return w;
 }`;
@@ -148,9 +149,9 @@ override Q: i32 = 0;                                    // 0 low, 1 medium, 2 hi
 override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 flashlight, 32 fog, 64 all shading, 128 window view, 256 sun, 512 debug views.
 // Rooms are drawn with the variant that lacks what they cannot need: unused code still costs registers on a phone GPU.
 fn on(b: i32) -> bool { return (OFF & b) == 0; }
-struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32 };
+struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32, @location(6) @interpolate(flat, either) home: vec2f };   // home: moved objects keep the rust they started with
 @vertex fn vs(v: VI) -> VO {
-  let w = place(v); return VO(u.vp * vec4f(w, 1.), w, v.n.xyz, v.c, v.uv * 8., u32(round(v.n.w * 127.)), v.room.w);
+  let w = place(v); return VO(u.vp * vec4f(w, 1.), w, spin(v.n.xyz, v.turn), vec4f(v.c.rgb * v.tint.rgb * 2.008, v.c.a), v.uv * 8., u32(round(v.n.w * 127.)), v.room.w, v.turn.zw);
 }
 fn p5(x: f32) -> f32 { let y = x * x; return y * y * x; }
 fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: f32) -> f32 {
@@ -169,7 +170,7 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   let T = select(normalize(cross(vec3f(0., 1., 0.), N0) + vec3f(1e-5, 0., 0.)), vec3f(1., 0., 0.), abs(N0.y) > .9); let B = cross(N0, T);
   var uv = i.uv; let near = clamp(1.6 - dist * .3, 0., 1.);
 
-  let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = textureSample(tField, sGrid, i.w.xz / GRID.xz);
+  let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = textureSample(tField, sGrid, (i.w.xz + i.home) / GRID.xz);
   let lod = max(.5 * log2(max(dot(gx, gx), dot(gy, gy))) + f32(textureNumLevels(tMA) - 1u), 0.);
   // Parallax: slide the texture along the view by its own height. Off on low.
   if (Q > 0 && on(2) && near > 0. && !leaf) {
@@ -235,7 +236,7 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
 @fragment fn fsMirror(i: VO) -> @location(0) vec4f {
   let m = textureSample(tMA, sLinW, i.uv, min(i.m, 5u)).rgb; let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, i.w.y < 3.)); }
   var alb = i.c.rgb * i.c.rgb * 1.6; if (i.m != 6u) { alb *= m * m; }
-  let F = textureSampleLevel(tField, sGrid, i.w.xz / GRID.xz, 0.); if (i.m < 3u) { alb = mix(alb, vec3f(.13, .07, .04), smoothstep(.25, .75, F.b)); }
+  let F = textureSampleLevel(tField, sGrid, (i.w.xz + i.home) / GRID.xz, 0.); if (i.m < 3u) { alb = mix(alb, vec3f(.13, .07, .04), smoothstep(.25, .75, F.b)); }
   var E = irr(probe(i.w + N * .135), N) * i.c.a; let ns = dot(N, u.sunD.xyz); if (i.w.z > ZW - SUNR && ns > 0.) { E += u.sunC.rgb * sunVis(i.w + N * .02) * ns; }
   let l = u.flashP.xyz - i.w; E += flash(i.w + N * .02, false).rgb * max(dot(N, normalize(l)), 0.); return encode(alb * E);
 }

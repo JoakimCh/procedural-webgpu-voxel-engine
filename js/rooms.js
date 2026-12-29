@@ -3,6 +3,7 @@ import * as W from './world.js';
 import { mod, clamp } from './maths.js';
 import { cam, G, grid, slots, slotOf } from './state.js';
 import { resetDoors, doorGap } from './doors.js';
+import { loadRoom, dropRoom, markDirty } from './objects.js';
 
 const { RS, VR, VY, NX, NZ, FR } = W;
 
@@ -12,7 +13,7 @@ export function startWorker() {
   try {
     worker = new Worker(new URL('./world.js', import.meta.url), { type: 'module' });
     worker.onmessage = e => grid.inbox.push(e.data);
-    worker.onerror = () => { worker = null; const p = [...pending]; grid.pending.clear(); p.forEach(k => request(...k.split(',').map(Number))); };
+    worker.onerror = () => { worker = null; const p = [...grid.pending]; grid.pending.clear(); p.forEach(k => request(...k.split(',').map(Number))); };
   } catch { worker = null; }
 }
 export function request(i, j) {
@@ -21,13 +22,13 @@ export function request(i, j) {
 }
 export function stream(max) {
   const n = Math.floor(cam.x / RS) - 3;
-  if (n !== grid.i0) { grid.i0 = n; grid.sunDirty = true; G.dev.queue.writeTexture({ texture: G.far }, W.farTable(n), { bytesPerRow: W.FARN * 4 }, [W.FARN, NZ * 5]); for (let i = n; i < n + NX; i++) for (let j = 0; j < NZ; j++) { const s = slotOf(i, j); if (s.i !== i) { s.i = i; s.j = j; s.ready = false; request(i, j); } } }
+  if (n !== grid.i0) { grid.i0 = n; grid.sunDirty = true; G.dev.queue.writeTexture({ texture: G.far }, W.farTable(n), { bytesPerRow: W.FARN * 4 }, [W.FARN, NZ * 5]); for (let i = n; i < n + NX; i++) for (let j = 0; j < NZ; j++) { const s = slotOf(i, j); if (s.i !== i) { if (s.ready) dropRoom(s.i, s.j); s.i = i; s.j = j; s.ready = false; request(i, j); } } }
   while (max-- > 0 && grid.inbox.length) {
     const r = grid.inbox.shift(), id = mod(r.i, NX) + r.j * NX, s = slots[id], q = G.dev.queue; grid.pending.delete(r.i + ',' + r.j); if (s.i !== r.i) continue;
     q.writeBuffer(G.vb, id * W.MAXV * W.STRIDE, r.vb); q.writeBuffer(G.ib, id * W.MAXI * 2, r.ib);
     q.writeTexture({ texture: G.vox, origin: [mod(r.i, NX) * VR, 0, r.j * VR] }, r.vox, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     q.writeTexture({ texture: G.field, origin: [mod(r.i, NX) * FR, r.j * FR] }, r.field, { bytesPerRow: FR * 4 }, [FR, FR]);
-    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.vox = new Uint8Array(r.vox); s.lamp = r.lamp; s.age = [0, 0, 0, 0]; resetDoors(id, r.i, r.j); if (r.j > 1) grid.sunDirty = true;
+    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.age = [0, 0, 0, 0]; resetDoors(id, r.i, r.j); if (loadRoom(s, r.objs)) markDirty(s); if (r.j > 1) grid.sunDirty = true;
   }
 }
 

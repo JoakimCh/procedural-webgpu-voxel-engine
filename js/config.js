@@ -1,6 +1,6 @@
 // Everything worth tuning is here.
 
-export const BUILD = 6; // raise with every published version, so pasted results say what they measured
+export const BUILD = 7; // raise with every published version, so pasted results say what they measured
 export const QUALITY = {
   //      pixels = render cap; mirror = floor reflection scale; units = probe blocks/frame (2304 probes each); rays = bounce rays/probe; tiles = far-view tiles/frame
   low:    { Q: 0, pixels: .75e6, minScale: .5, mat: 512,  aniso: 2, units: 6,  rays: 4, fog: [40, 24, 24], refl: 16, mirror: .34, flash: 512,  pano: [2048, 1024], tiles: 3 },

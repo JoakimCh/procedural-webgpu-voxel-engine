@@ -171,8 +171,9 @@ fn p5H(x: H) -> H { let y = x * x; return y * y * x; }
 fn ggxH(n: L3, v: L3, l: L3, rough: H, f0: H) -> H {
   if (!LEAN) { return H(min(ggx(vec3f(n), vec3f(v), vec3f(l), f32(rough), f32(f0)), 2000.)); }   // the peak would overflow
   // 1 - dot(n, h)^2 loses everything in 16 bits near a highlight; the cross product keeps it. Roughness has a floor for the same reason.
-  let h = normalize(v + l); let a = H(max(rough * rough, .01)); let nh = H(max(dot(n, h), 0.)); let lh = H(max(dot(l, h), .1)); let x = H3(cross(n, h));
-  let k = a / (nh * nh * a * a + dot(x, x)); return min(k * k / (4. * max(lh * lh, .1) * (rough + .5)) * (f0 + (1. - f0) * p5H(1. - lh)), 2000.);
+  // Nothing here may divide by a length that rounds to zero: light from right behind what you look at has no half-way vector.
+  let s = v + l; let h = s / max(length(s), .01); let a = H(max(rough * rough, .01)); let nh = H(max(dot(n, h), 0.)); let lh = H(max(dot(l, h), .1)); let x = H3(cross(n, h));
+  let k = a / max(nh * nh * a * a + dot(x, x), a * a); return min(k * k / (4. * max(lh * lh, .1) * (rough + .5)) * (f0 + (1. - f0) * p5H(1. - lh)), 2000.);
 }
 fn fogH(c: H3, w: vec3f, px: vec2f) -> H3 {
   let k = sqrt(min(distance(w, u.cam.xyz) / FOGR, 1.)); let n = f32(textureDimensions(tFog).z);

@@ -109,7 +109,7 @@ Loading follows need, not distance. `needs()` in `js/rooms.js` counts the shut d
 | 1 | about 14 | built quietly, so the next door can open at any moment |
 | more | the rest | nothing, until you come closer. Solid and dark in the light grid |
 
-The worker gets three cells at a time, so it never builds what you have already left. On the decks above and below at most 8 cells each are loaded: those with an opening within about 15 m, and what lies open around the nearest one. They are drawn and lit, but nothing moves there.
+The worker gets three cells at a time, so it never builds what you have already left. On the other decks at most 36 cells are loaded: those with a stair, ladder or lift within about 15 m, what lies open around the nearest one, and the tall rooms in sight. They are drawn and lit, but nothing moves there.
 
 Heights count from the floor of the deck your eyes are on. When they pass a deck, `crossDeck()` renumbers: the cells change lists (`slots`, `sides`), nothing is built or lit again, and there is no pause. The light grid is three decks high and wraps, so each deck keeps its layer.
 

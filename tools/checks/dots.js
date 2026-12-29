@@ -18,5 +18,6 @@ const pick = (a, n) => a.filter((_, k) => k % Math.ceil(a.length / n) === 0);
 export const checks = {
   async shafts() { const a = S().shafts.flatMap(s => [[s.x, s.z]]); return around(1, pick(a, 8)); },
   async rooms() { return around(1, pick(S().rooms.filter(r => r.d === 1 && !WAYS.has(r.type)), 10).map(r => [r.x, r.z])); },
+  async halls() { const a = S().rooms.filter(r => r.tall > 1 && r.d + 1 === 2); return around(2, pick(a, 10).map(r => [r.x, r.z])); },
   async corridors() { return around(2, pick(S().rooms.filter(r => r.d === 2 && r.type === 'corridor'), 10).map(r => [r.x, r.z])); },
 };

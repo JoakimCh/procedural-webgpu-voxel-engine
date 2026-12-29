@@ -126,6 +126,12 @@ Pipes, ducts and cable trays under the ceiling come from the plan (`lines` in `j
 
 `js/trails.js` plans the painted strips: from every lift and stairway within 18 cells of a surgery, sickbay, lab or morgue, along `routes()`, the same ways the signs point. Each has its own lane, so strips lie side by side and stay in place from cell to cell. `tools/built.mjs` follows every piece; `tools/checks/trails.js` walks them.
 
+### Comfort by rank
+`comfort` in `ROOMS` says how well people live: 0 bunkroom, 1 crew cabin, 2 family cabin, 3 officers, 4 the captain. The planner gives officers cabins near the bridge, with a window if there is one, and the most senior two cells; bunkrooms lie far away without a view. The captain has a suite with a private bathroom. Bedrooms never open into a neighbour's.
+- `LOOKS` in `js/interior.js` gives each its materials, light and furniture. `must` lists what has to stand in each cell, before anything is left to chance; `tools/built.mjs` reports what found no space.
+- Rugs lie from family cabins up, larger and finer with rank, one colour per room.
+- Bedding, sofas and rugs are `MAT.cloth`, a woven texture that neither flakes nor rusts.
+
 ### Tall rooms
 Great halls, gardens, the hangar, engine rooms, cryo halls and the reactor go through two or three decks and are open from their floor to the ceiling of the highest. `hallAt()` in deck.js says which part of a cell is open; it is one more hole of `holesAt()`, so floors, ceilings, beams, light and sight treat it like the hole of a ladder.
 - Every deck above the lowest has a walkway, `WALK` wide, along all walls, with a railing. It joins the corridors that pass there (`GALLERY` doors), and ladders lead from walkway to walkway and to the floor. Great halls open at both ends.

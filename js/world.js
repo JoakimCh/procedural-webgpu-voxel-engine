@@ -130,7 +130,7 @@ export function genRoom(i, j) {
     const m = p => q === 0 ? [x + p[0], p[1], z + p[2]] : q === 1 ? [x + p[2], p[1], z - p[0]] : q === 2 ? [x - p[0], p[1], z - p[2]] : [x - p[2], p[1], z + p[0]];
     const bb = (a, b) => { const p = m(a), r = m(b); return [p.map((v, e) => Math.min(v, r[e])), p.map((v, e) => Math.max(v, r[e]))]; };
     busy.push(bb([-w / 2, .25, 0], [w / 2, .25 + h, d]));
-    return { m, box: (a, b, mt, c, bev = .012, o = {}) => box(...bb(a, b), mt, c, bev, o), tube: (p, ...a) => tube(p.map(m).map(risen), ...a), stamp: (a, b, c) => stamp(...bb(a, b), c), solid: (u = -w / 2, v = w / 2) => { const [a, b] = bb([u, .25, 0], [v, .25 + h, d]); objs.push({ d: D0, id: `${D0}:${i},${j},${objs.length}`, k: 'block', x: i * RS + (a[0] + b[0]) / 2, y: .25, z: j * RS + (a[2] + b[2]) / 2, yaw: 0, hx: (b[0] - a[0]) / 2, hz: (b[2] - a[2]) / 2, h, tint: [1, 1, 1] }); } };
+    return { m, box: (a, b, mt, c, bev = .012, o = {}) => box(...bb(a, b), mt, c, bev, o), tube: (p, ...a) => tube(p.map(m).map(risen), ...a), stamp: (a, b, c, glow) => stamp(...bb(a, b), c, glow), solid: (u = -w / 2, v = w / 2) => { const [a, b] = bb([u, .25, 0], [v, .25 + h, d]); objs.push({ d: D0, id: `${D0}:${i},${j},${objs.length}`, k: 'block', x: i * RS + (a[0] + b[0]) / 2, y: .25, z: j * RS + (a[2] + b[2]) / 2, yaw: 0, hx: (b[0] - a[0]) / 2, hz: (b[2] - a[2]) / 2, h, tint: [1, 1, 1] }); } };
   };
   // Behind the walls: hatches in this cell's walls, and crawlways that cross a corridor in a box under its ceiling. X0 to Z1: the ceiling that leaves free.
   const bits = crawlAt(i, j), hatches = hatchesAt(i, j), holeAt = (k, inner) => hatches.some(q => q.k === k && q.inner === inner) ? HOLE : null, boxed = [0, 1, 2, 3].map(k => narrow && !deep[k] && has(bits, RUN, k));
@@ -148,8 +148,10 @@ export function genRoom(i, j) {
   };
   const metal = T.trim.map(x => x * .45 + .2), darkM = [.13, .13, .13];
   const lineSet = linesAt(i, j), has2 = ['water', 'coolant'].filter(s => lineSet?.[s]);   // pipes down a wall only where there is one to come from
-  const pieces = makePieces({ flow: has2.map(s => COLOURS[s]), T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt: fern, dead: shaftAt(i, j)?.stuck || !q0.live });
+  const pieces = makePieces({ flow: has2.map(s => COLOURS[s]), T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt: fern, dead: shaftAt(i, j)?.stuck || !q0.live || !!look.must && q0.lamps === 'off' });
+  const must = [...look.must?.[((i - q0.x) + (j - q0.z) * q0.w) % look.must.length] || []];   // still to be placed in this cell
   const tints = { locker: T.trim.map(x => x * .7 + .55), cabinet: T.trim.map(x => x * .7 + .6), drawers: T.trim.map(x => x * .6 + .65) }, full = look.full ?? .85, noWall = [types.x0 === GAP, types.x1 === GAP, types.z0 === GAP, types.z1 === GAP];
+  const got = k => { const n = must.indexOf(k); if (n >= 0) must.splice(n, 1); };
   const YAW = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
   for (let n = 0; n < 4 && !hall?.down; n++) {   // nothing stands on a walkway
     const cx = n & 1, cz = n >> 1, freeX = noWall[cx], freeZ = noWall[2 + cz], X = freeX ? (cx ? 5.4 : .6) : cx ? nx1 - .12 : nx0 + .12, Z = freeZ ? (cz ? 5.4 : .6) : cz ? nz1 - .12 : nz0 + .12, sx = cx ? -1 : 1, sz = cz ? -1 : 1;
@@ -167,14 +169,14 @@ export function genRoom(i, j) {
       if (k === 'drums') { const n = 1 + Math.floor(rnd() * 3); [[.32, .32], [.95, .34], [.34, .95]].slice(0, n).forEach(([a, b], e) => { if (e === 1 && roomOn(cz ? types.z1 : types.z0, false, lessX) < 1.3 || e === 2 && roomOn(cx ? types.x1 : types.x0, false, lessZ) < 1.3) return; obj('drum', X + sx * a, Z + sz * b, .25, rnd() * 6, pick([[1.15, .5, .25], [.4, .7, .95], [1.15, .95, .35], [.8, .8, .75]])); }); return true; }
       return false;
     };
-    const cast = freeX && freeZ ? look.isle || [] : look.corner; if (!cast.length || rnd() > full) continue; const k = pick(cast), order = [k, ...cast.filter(x => x !== k)];
+    const cast = freeX && freeZ ? look.isle || [] : look.corner; if (!must.length && (!cast.length || rnd() > full)) continue; const k = pick(cast), order = [...must, k, ...cast.filter(x => x !== k)];
     for (const k of order) {
       if (k === 'planter') { const w = .62 + .4 * rnd(); if (w > roomOn(cz ? types.z1 : types.z0, false, lessX) || .62 > roomOn(cx ? types.x1 : types.x0, false, lessZ)) continue;
         const at = (x0, x1, y0, y1, z0, z1, m, c, bev = .025) => { const p = [X + sx * x0, y0, Z + sz * z0], q = [X + sx * x1, y1, Z + sz * z1]; box(p.map((v, e) => Math.min(v, q[e])), p.map((v, e) => Math.max(v, q[e])), m, c, bev, { solid: true, skip: 'y-' }); };
         at(0, w, .25, .72, 0, .62, MAT.conc, [.55, .52, .47], .035); busy.push([[X + (cx ? -w : 0), .25, Z + (cz ? -.62 : 0)], [X + (cx ? 0 : w), 1.5, Z + (cz ? 0 : .62)]]);
         as(SURF.soil, () => poly([[X + sx * .06, .725, Z + sz * .06], [X + sx * (w - .06), .725, Z + sz * .06], [X + sx * (w - .06), .725, Z + sz * .56], [X + sx * .06, .725, Z + sz * .56]], [0, 1, 0], MAT.conc, [.12, .08, .05]));
-        for (let q = 0; q < 5; q++) fern([X + sx * (.15 + rnd() * (w - .3)), .72, Z + sz * (.15 + rnd() * .32)], .4 + .45 * rnd()); break; }
-      if (put(k)) break;
+        for (let q = 0; q < 5; q++) fern([X + sx * (.15 + rnd() * (w - .3)), .72, Z + sz * (.15 + rnd() * .32)], .4 + .45 * rnd()); got(k); break; }
+      if (put(k)) { got(k); break; }
     }
   }
   // the middle of a wall without an opening
@@ -201,6 +203,10 @@ export function genRoom(i, j) {
       for (const [h, r] of [[1.04, .028], [.72, .014], [.42, .014]]) { const [p, q] = at(a), [s, t] = at(b); tube([[p, y + h, q], [s, y + h, t]], r, h > 1 ? 8 : 5, P, h > 1 ? metal : bar); } { const [p, q] = at(a), [s, t] = at(b); box([p - (l ? 0 : .012), y, q - (l ? .012 : 0)], [s + (l ? 0 : .012), y + .12, t + (l ? .012 : 0)], P, bar.map(v => v * .6), 0, { skip: 'y-' }); }
       objs.push({ d: D0, id: `${D0}:${i},${j},${objs.length}`, k: 'block', x: i * RS + (x + X) / 2, y, z: j * RS + (z + Z) / 2, yaw: 0, hx: Math.max(.03, (X - x) / 2), hz: Math.max(.03, (Z - z) / 2), h: 1.06, tint: [1, 1, 1] }); };
     const { x0: a, x1: b, z0: c, z1: d } = hall, m = .05, A = a && a - m, B = b < 6 ? b + m : 6, C = c && c - m, E = d < 6 ? d + m : 6; if (a) rail(A, A, C, E); if (b < 6) rail(B, B, C, E); if (c) rail(A, B, C, C); if (d < 6) rail(A, B, E, E); }
+
+  // A rug, from family cabins up; the better the quarters, the larger and finer. It lies under whatever stands there.
+  if (q0.comfort > 1 && !((i - q0.x + j - q0.z) & 1) && T.floor === MAT.wood && !hall) { const c = [[.36, .1, .07], [.1, .17, .3], [.13, .25, .17], [.4, .28, .12]][Math.floor(H(q0.id, 71) * 4)], g = q0.comfort > 2 ? [.62, .5, .28] : [.5, .47, .4], u = .75 + .2 * q0.comfort, v = .55 + .14 * q0.comfort, turn = H(q0.id, 72) < .5, flat = (a, b, y, col) => { const [p, q] = turn ? [b, a] : [a, b]; box([3 - p, .24, 3 - q], [3 + p, y, 3 + q], MAT.cloth, col, 0, { skip: 'y-' }); };
+    as(SURF.soft, () => { flat(u, v, .262, c); if (q0.comfort > 2) { flat(u - .08, v - .08, .2628, g); flat(u - .11, v - .11, .2636, c.map(x => x * .8)); } for (let k = 0; k < (q0.comfort > 2 ? 3 : 1); k++) flat((u - .3) * (1 - k * .3), (v - .25) * (1 - k * .3), .2644 + k * .0008, k & 1 ? c : g.map(x => x * (.8 + .1 * k))); }); }
 
   // side: ax = axis the wall blocks, pl = its plane, s = direction into the room
   const spots = [], fungi = [];                                       // open panels: where there is something to mend
@@ -388,7 +394,7 @@ export function genRoom(i, j) {
   const field = new Uint8Array(FR * FR * 4);
   for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) decay(i * RS + (x + .5) * RS / FR, j * RS + (z + .5) * RS / FR).forEach((v, e) => field[(x + z * FR) * 4 + e] = v * 255);
   let wet = 0; for (let k = 0; k < field.length; k += 4) wet = Math.max(wet, field[k] / 255);
-  return { i, j, d: D0, high, wet: wet > .27, gloss: T.floor === MAT.tile, ...pack(`room ${i},${j}`), vox: vox.buffer, base: base.buffer, objs, spots, fungi, field: field.buffer, lamp: L, behind, drawn, ...words };
+  return { i, j, d: D0, high, wet: wet > .27, gloss: T.floor === MAT.tile, ...pack(`room ${i},${j}`), vox: vox.buffer, base: base.buffer, objs, spots, fungi, field: field.buffer, lamp: L, behind, drawn, lacks: must, ...words };
 }
 
 const doorColour = T => T.trim.map(x => x * .5 + .16);

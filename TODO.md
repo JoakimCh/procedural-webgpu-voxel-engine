@@ -5,7 +5,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 ## Next
 - [ ] Danger labels on electrical parts, names at tram stops, emergency points
 - [x] Tall rooms open from deck to deck, with the galleries looking into them
-- [ ] Comfort by rank: from bunkroom to captain's cabin, seen in space, materials, light, furniture and private bathrooms
+- [x] Comfort by rank: from bunkroom to captain's cabin, seen in space, materials, light, furniture and private bathrooms
 - [ ] Air ducts you can enter: grilles, fire dampers, fans with a button to turn them aside
 - [ ] Robots that use their hatches and bot bays
 

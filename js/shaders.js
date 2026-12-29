@@ -184,11 +184,12 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   let k = sqrt(min(distance(w, u.cam.xyz) / FOGR, 1.)); let n = f32(textureDimensions(tFog).z);
   let f = textureSampleLevel(tFog, sLin, vec3f(px / u.res.xy, k - .5 / n), 0.); return c * f.a + f.rgb * f.rgb * 4.;
 }
+fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // layer 6 is the packed rust and moss, leaves and lights have none
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   if (!on(64)) { return vec4f(i.c.rgb * abs(i.n.y * .5 + .5), 1.); }
   let ray = i.w - u.cam.xyz; let dist = length(ray); let V = L3(-ray / dist); let N0 = L3(normalize(i.n)); let px = i.pos.xy;
   let dith = fract(52.9829189 * fract(dot(px, vec2f(.06711056, .00583715)))) - .5;
-  let leaf = i.m == 6u; let glow = i.m == 15u; let layer = select(min(i.m, 5u), 5u, leaf);
+  let leaf = i.m == 6u; let glow = i.m == 15u; let layer = matLayer(i.m);
   let T = select(normalize(cross(L3(0., 1., 0.), N0) + L3(1e-5, 0., 0.)), L3(1., 0., 0.), abs(N0.y) > .9); let B = cross(N0, T);
   var uv = i.uv; let near = clamp(1.6 - dist * .3, 0., 1.);
 
@@ -419,7 +420,7 @@ fn tankOut(c: vec3f, i: TO) -> vec4f { return vec4f(encode(fog(c * 1.25 + flash(
 
 // The same rooms for the floor mirror: one texture read, plain light. Drawn small.
 @fragment fn fsMirror(i: VO) -> @location(0) vec4f {
-  let m = H3(textureSample(tMA, sLinW, i.uv, min(i.m, 5u)).rgb); let vc = H4(i.c); let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }
+  let m = H3(textureSample(tMA, sLinW, i.uv, matLayer(i.m)).rgb); let vc = H4(i.c); let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }
   var alb = vc.rgb * vc.rgb * 1.6; if (i.m != 6u) { alb *= m * m; }
   let F = textureSampleLevel(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y), 0.); if (i.m < 3u) { alb = mix(alb, H3(.13, .07, .04), H(smoothstep(.25, .75, F.b))); }
   var E = irrH(probeH(i.w + N * .135), H3(N)) * vc.a; let ns = dot(N, u.sunD.xyz); if (i.w.z > u.hull.y - SUNR && ns > 0.) { E += H3(u.sunC.rgb * sunVis(i.w + N * .02) * ns); }
@@ -620,13 +621,14 @@ fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres,
     case 2u: { let q = p * 32.; let c = floor(q); let f = fract(q) - .5; let s = select(-1., 1., (i32(c.x + c.y) & 1) == 0); let r = vec2f(f.x + s * f.y, f.y - s * f.x) * .7071; let d = length(r * vec2f(1., 3.6)); let e = abs(fract(p) - .5); return .3 + .42 * smoothstep(.5, .3, d) + .08 * fb(p, 40, 2u) - .3 * smoothstep(.494, .498, max(e.x, e.y)); }
     case 3u: { let q = p * 8.; let f = abs(fract(q) - .5); let e = .5 - max(f.x, f.y); let id = vec2i(floor(q)); let k = h2(id, 7u); let cr = smoothstep(.02, .0, abs(fb(p, 6, 12u) - .5)) * step(.7, k); return smoothstep(.015, .06, e) * (.72 + .12 * k) - .12 * cr + .02 * fb(p, 30, 1u) + .08 * fb(p, 64, 4u) * step(e, .03); }
     case 4u: { let q = vec2f(p.x * 10., p.y); let id = i32(floor(q.x)); let f = abs(fract(q.x) - .5); let o = h2(vec2i(id, 3), 5u); let cut = abs(fract(p.y + o) - .5); let e = min((.5 - f) * .2, .5 - cut); let gr = vn(vec2f(p.x * 160., p.y * 6. + o * 6.), 480, 4u) * .5 + vn(vec2f(p.x * 80., p.y * 3.), 240, 14u) * .5; return smoothstep(.0, .008, e) * (.68 + .1 * o) + .16 * gr; }
+    case 6u: { let q = p * 128.; let c = vec2i(floor(q)); let f = fract(q) - .5; let over = ((c.x + c.y) & 1) == 0; let a = select(f.yx, f.xy, over); return .3 + .45 * (1. - 4. * a.y * a.y) * (1. - 1.6 * a.x * a.x) + .1 * h2(select(vec2i(c.x, 1), vec2i(2, c.y), over), 9u) + .3 * fb(p, 5, 21u); }   // cloth: threads over and under, and soft creases
     default: { let e = abs(fract(p) - .5); let holes = smoothstep(.7, .8, vn(p * 64., 64, 3u)) * smoothstep(.45, .6, fb(p, 6, 8u)); return .55 + .22 * fb(p, 8, 6u) + .12 * fb(p, 64, 7u) - .3 * holes - .35 * smoothstep(.493, .498, max(e.x, e.y)); }
   }
 }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = f32(textureDimensions(oA).x); let p = (vec2f(id.xy) + .5) / n; let m = id.z; let e = 1. / n; let h = height(m, p);
+  let n = f32(textureDimensions(oA).x); let p = (vec2f(id.xy) + .5) / n; let m = id.z; let layer = select(m, 7u, m == 6u); let e = 1. / n; let h = height(m, p);
   let g = vec2f(height(m, p + vec2f(e, 0.)) - height(m, p - vec2f(e, 0.)), height(m, p + vec2f(0., e)) - height(m, p - vec2f(0., e))) * n * .5;
-  let amp = array<f32, 6>(.012, .012, .013, .008, .008, .010)[m]; let nn = normalize(vec3f(-g * amp, 1.));
+  let amp = array<f32, 7>(.012, .012, .013, .008, .008, .010, .005)[m]; let nn = normalize(vec3f(-g * amp, 1.));
   var c = vec3f(.7); var r = .6; let f1 = fb(p, 8, 31u); let f2 = fb(p, 40, 33u);
   switch m {
     case 0u: { let k = flake(p); c = mix(vec3f(.72) * (.85 + .25 * f1), mix(vec3f(.2, .11, .06), vec3f(.32, .3, .28), f2), k); r = mix(.42 + .2 * f1, .75, k); }
@@ -634,11 +636,12 @@ fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres,
     case 2u: { let w = smoothstep(.45, .7, h); c = mix(vec3f(.3) * (.7 + .6 * f1), vec3f(.72), w); r = mix(.62, .33, w); }
     case 3u: { let w = smoothstep(.2, .6, h); let k = h2(vec2i(floor(p * 8.)), 7u); c = mix(vec3f(.16, .15, .13), vec3f(.78) * (.8 + .25 * k), w); r = mix(.9, .22 + .15 * f1, w); }
     case 4u: { let o = h2(vec2i(i32(floor(p.x * 10.)), 3), 5u); c = vec3f(.72, .66, .6) * (.55 + .4 * o) * (.55 + .7 * smoothstep(.3, .9, h)); r = .5 + .2 * f1; }
+    case 6u: { c = vec3f(.74) * (.55 + .55 * smoothstep(.2, .95, h)) * (.78 + .3 * f1); r = .93; }
     default: { c = vec3f(.68) * (.65 + .5 * f1) * (.8 + .3 * f2); r = .85; }
   }
   let cav = clamp(.5 + (h - (height(m, p + vec2f(6. * e, 0.)) + height(m, p - vec2f(6. * e, 0.)) + height(m, p + vec2f(0., 6. * e)) + height(m, p - vec2f(0., 6. * e))) * .25) * 3. + .4, 0., 1.);
   if (m == 1u) { textureStore(oA, id.xy, 6, vec4f(nn.xy * .5 + .5, clamp(h, 0., 1.), smoothstep(.3, .75, f2) * (1. - .5 * smoothstep(.42, .62, f1)))); }   // packed: normal, height, colour ramp
-  textureStore(oA, id.xy, id.z, vec4f(sqrt(c), r)); textureStore(oN, id.xy, id.z, vec4f(nn.xy * .5 + .5, clamp(h, 0., 1.), cav));
+  textureStore(oA, id.xy, layer, vec4f(sqrt(c), r)); textureStore(oN, id.xy, layer, vec4f(nn.xy * .5 + .5, clamp(h, 0., 1.), cav));
 }`;
 // ---------------------------------------------------------------- marks left by hits, one layer each, in the order of MARKS in surfaces.js
 // Colour times cover, and cover. Painted as if lit from above (+y is up): dark under the upper edge, pale on the lower one.

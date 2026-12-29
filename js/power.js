@@ -15,13 +15,16 @@ export function wire(P, spread) { // spread: see ship.js. Returns the nodes and 
   hang(boards, boxes, 2); for (const b of boxes) b.name = `JB${boards.find(p => p.id === b.parent)?.name.slice(2)}-${b.no}`;
   const { dist } = P.boxes = spread(boxes.map(b => b.a)), fuses = []; for (const r of rooms) { let a = -1; for (let x = r.x; x < r.x + r.w; x++) for (let z = r.z; z < r.z + r.h; z++) { const b = at(x, z, r.d); if (a < 0 || dist[b] < dist[a]) a = b; } const f = node('fuse', a, '', r.id); f.light = r.type === 'corridor'; fuses.push(f); r.fuse = f.id; }
   hang(boxes, fuses.filter(f => !f.light), 3); const boxAt = new Map(boxes.map(b => [b.a, b])), up = P.boxes.up; for (const f of fuses.filter(f => f.light)) { let b = f.a; while (up[b] >= 0) b = up[b]; const p = boxAt.get(b); f.parent = p.id; f.no = ++p.kids; } for (const f of fuses) f.name = 'F' + f.no; delete P.boxes;
-  const rank = Object.keys(KINDS); return { nodes, edges, order: [...nodes].sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind)) };   // order: always the feeder before what it feeds
+  const batteries = boards.map((b, k) => ({ id: k, a: b.a, name: 'EB' + (k + 1), board: b.id })), rank = Object.keys(KINDS); return { nodes, edges, batteries, order: [...nodes].sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind)) };   // order: always the feeder before what it feeds
 }
 
 export function wear(P, rnd) { // what years of damp, fire and age did to it, and which rooms still have power
   const { nodes } = P.power, mains = nodes.filter(n => n.kind === 'main'), age = { box: .05, board: .03, fuse: .06 }; for (const n of nodes) { const r = P.rooms[n.room], old = rnd(); n.fault = n.kind === 'reactor' ? null : r?.state === 'burnt' ? 'burnt' : P.damp[n.a] > .72 ? 'flooded' : old < (n.light ? .02 : age[n.kind] || 0) ? n.kind === 'fuse' ? 'blown' : 'worn out' : null; }
+  for (const b of P.power.batteries) b.fault = P.damp[b.a] > .72 ? 'flooded' : rnd() < .3 ? 'flat' : null;
   if (mains.length && mains.every(n => n.fault)) mains[0].fault = null; settle(P);
 }
 export function settle(P) { // call again after anything was broken or repaired
-  for (const n of P.power.order) { const p = P.power.nodes[n.parent]; const q = P.power.nodes[n.spare]; n.onSpare = !!(p && !p.live && q?.live); n.live = !n.fault && (!p || p.live || n.onSpare); n.cause = n.fault ? n.id : n.live ? -1 : p.cause; } for (const r of P.rooms) r.live = P.power.nodes[r.fuse].live;
+  for (const n of P.power.order) { const p = P.power.nodes[n.parent]; const q = P.power.nodes[n.spare]; n.onSpare = !!(p && !p.live && q?.live); n.live = !n.fault && (!p || p.live || n.onSpare); n.cause = n.fault ? n.id : n.live ? -1 : p.cause; } const N = P.power.nodes, spare = new Map(P.power.batteries.map(b => [b.board, b]));
+  // lamps: on, emergency (dim red, from the district's battery, only where people had to find their way out), or off
+  for (const r of P.rooms) { r.live = N[r.fuse].live; let n = N[r.fuse]; while (n && n.kind !== 'board') n = N[n.parent]; const b = spare.get(n?.id); r.battery = b?.id; r.lamps = r.live ? 'on' : b && !b.fault && !['burnt', 'flooded'].includes(r.state) && (['corridor', 'station', 'tram', 'lift', 'stairs', 'pods'].includes(r.type) || r.w * r.h * r.tall >= 4) ? 'emergency' : 'off'; }
 }

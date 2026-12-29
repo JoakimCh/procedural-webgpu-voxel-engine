@@ -157,6 +157,10 @@ Once the light in view has settled, only a quarter of the probe updates run. Roo
 - Ships of 360 m and more with a deck below the atrium have a tram, with a stop at every crossing.
 - `js/power.js`: reactor, main switchboards, a board per district, junction boxes, a fuse per room. Each board has a second feed. Change a part's `fault`, call `settle(P)`, and exactly what hangs below it goes dark or comes back (`room.live`).
 - `js/signs.js`: location codes and signs. `D 14 P2` is deck D, 14 frames (6 m) from the bow, port side, second lane from the middle; `S` is starboard, `C` spans the middle. Direction signs come from real walking routes.
+- `from` keeps leisure rooms and shops off ships with too few people; small ships only get kiosks (`P.kiosks`), and long narrow versions of what they do need. Officers' cabins lie near the bridge, windowless bunkrooms far from it.
+- Every district has its own janitor's closet, waste, ventilation and heating rooms (`every`). Waste rooms stack where they can, for a trash chute.
+- `js/crawl.js`: crawlways inside the walls, under the floor below doorways, and between decks beside the shafts. Small hatches for maintenance bots, larger ones for crew, all connected to a bot bay.
+- `room.lamps` is `on`, `emergency` (dim red, from the district's battery: ways out and large rooms) or `off`.
 - Checked on 200 ships of nine sizes: every room can be reached, one bridge and one reactor each. On samples of five sizes: every part of the power chain, every direction sign's route and distance, pod seats for everyone.
 
 ## Moving objects

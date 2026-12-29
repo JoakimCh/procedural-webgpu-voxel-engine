@@ -162,7 +162,7 @@ fn probeH(p: vec3f) -> Ph {
   let k = 1. / max(a.a, .02); return Ph(a.rgb * k, L3(b.xyz) * L(k), a.a);
 }
 fn irrH(s: Ph, n: H3) -> H3 {
-  let d = H3(s.d); let l = length(d); let r = clamp(l, 0., .95); let q = max(.5 + .5 * dot(n, d) / max(l, 1e-4), 0.);
+  let d = H3(s.d); let l = length(d); let r = clamp(l, 0., .95); let q = max(.5 + .5 * dot(n, d) / max(l, .01), 0.);
   let a = (1. - r) / (1. + r); return s.c * (a + (1. - a) * (2. + 2. * r) * pow(q, 1. + 2. * r));
 }
 fn decodeH(c: H3) -> H3 { let q = c * c; return q / max(1. - max(q.r, max(q.g, q.b)), .004); }
@@ -228,7 +228,8 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
     // Colour only, no direction: a second full probe lookup would cost every pixel registers.
     if (P.v < .2) { let g = H4(textureSampleLevel(tPA, sGrid, wrapY(i.w + n0 * .1 + vec3f(V) * .4), 0.)); let k = smoothstep(.02, .2, P.v); P.c = mix(g.rgb * (.5 / max(g.a, .1)), P.c, k); P.d *= L(k); } } var E = irrH(P, Nh); if (leaf) { E = max(E, irrH(P, -Nh) * .7); }
   let nv = H(max(dot(N, V), 0.)); let R = H3(reflect(-V, N)); let f0 = mix(.05, H(select(.05, .3, i.m == 2u)) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5H(1. - nv) * (1. - rough * .75);
-  let dl = length(P.d); let Ld = P.d / max(dl, 1e-4);
+  // In 16 bits the squares of anything below .008 are zero, so a faint direction has no length. Dividing by less than that made it 70 long, and the highlight not a number: white dots in gaps.
+  let dl = length(P.d); let Ld = P.d / max(dl, .01);
   var dif = E * ao; var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) * H(max(dot(N, Ld), 0.));
   // Every floor is the same plane, so one small mirrored picture serves every puddle and glossy tile.
   let rl = H(select(.33, .5, Q > 1)); let shine = select(0., smoothstep(rl, rl * .6, rough), Q > 0);

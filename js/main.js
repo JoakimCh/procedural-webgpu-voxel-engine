@@ -1,6 +1,6 @@
 // Start-up. The other modules, in the order a frame uses them:
 //   config (tuning), state, world (generator), rooms (streaming, culling), game (movement),
-//   light (what to refresh), frame (GPU passes), gpu (set-up), shaders (WGSL), measure (loop, tests), controls.
+//   doors, light (what to refresh), frame (GPU passes), gpu (set-up), shaders (WGSL), measure (loop, tests), controls.
 import * as W from './world.js';
 import { clamp } from './maths.js';
 import { QUALITY } from './config.js';
@@ -8,6 +8,7 @@ import { cam, st, orbs, slots, info, G, grid, $, store, SLOTS } from './state.js
 import { startWorker, restartWorker, vis } from './rooms.js';
 import { pano, panoInit, stir } from './light.js';
 import { setup } from './gpu.js';
+import { doors } from './doors.js';
 import { frame } from './frame.js';
 import { simulate, throwOrb, tourStart, home } from './game.js';
 import { loop, costTest, resetClock, wake } from './measure.js';
@@ -31,4 +32,4 @@ export async function boot(keep = {}) {
   G.canvas = $('view'); home(); if (keep.x != null) { Object.assign(cam, { x: keep.x, z: clamp(keep.z, .6, 23.4), yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(restart); startWorker();
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await start(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, W, boot };
+globalThis.engine = { cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, W, boot };

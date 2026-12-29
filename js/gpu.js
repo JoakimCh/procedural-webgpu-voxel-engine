@@ -3,6 +3,7 @@ import * as W from './world.js';
 import * as S from './shaders.js';
 import { QUALITY } from './config.js';
 import { G, SLOTS, st } from './state.js';
+import { uploadDoorMesh } from './doors.js';
 
 const { VR, VY, NX, NZ, FR } = W;
 
@@ -15,7 +16,7 @@ const shader = async (label, code) => { const m = G.dev.createShaderModule({ lab
 export async function setup(progress) {
   G.Qs = QUALITY[G.qn]; const TB = TU.TEXTURE_BINDING, SB = TU.STORAGE_BINDING, CD = TU.COPY_DST, RA = TU.RENDER_ATTACHMENT, D3 = { dimension: '3d' };
   G.ub = buf(2400, BU.UNIFORM | BU.COPY_DST); G.ubM = buf(2400, BU.UNIFORM | BU.COPY_DST); G.units = buf(1024, BU.UNIFORM | BU.COPY_DST); G.panoU = buf(1056, BU.UNIFORM | BU.COPY_DST); G.postU = buf(16, BU.UNIFORM | BU.COPY_DST);
-  G.vb = buf(SLOTS * W.MAXV * W.STRIDE, BU.VERTEX | BU.COPY_DST); G.ib = buf(SLOTS * W.MAXI * 2, BU.INDEX | BU.COPY_DST); G.rooms = buf(SLOTS * 16, BU.VERTEX | BU.COPY_DST);
+  G.vb = buf((SLOTS + 1) * W.MAXV * W.STRIDE, BU.VERTEX | BU.COPY_DST); G.ib = buf((SLOTS + 1) * W.MAXI * 2, BU.INDEX | BU.COPY_DST); G.rooms = buf(SLOTS * 5 * 16, BU.VERTEX | BU.COPY_DST); uploadDoorMesh();
   const g3 = [NX * VR, VY, NZ * VR];
   G.vox = tex(g3, 'rgba8unorm', TB | CD, D3); G.pA = tex(g3, 'rgba16float', TB | CD, D3); G.pB = tex(g3, 'rgba16float', TB | CD, D3);
   G.sA = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3); G.sB = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3);
@@ -66,7 +67,7 @@ export async function setup(progress) {
   for (const x of [G.mA, G.mN]) for (let l = 1; l < mips; l++) { const n = Math.ceil((G.Qs.mat >> l) / 8); p.setBindGroup(0, bg(G.pMip, 0, m1(x, l - 1), m1(x, l))); p.dispatchWorkgroups(n, n, x.depthOrArrayLayers); }
   p.end(); G.dev.queue.submit([enc.finish()]);
 
-  if (G.hasTime) { G.qs = G.dev.createQuerySet({ type: 'timestamp', count: 14 }); G.qr = buf(256, BU.QUERY_RESOLVE | BU.COPY_SRC); G.qm = [0, 1, 2].map(() => ({ b: buf(112, BU.COPY_DST | BU.MAP_READ), busy: false })); }
+  if (G.hasTime) { G.qs = G.dev.createQuerySet({ type: 'timestamp', count: 16 }); G.qr = buf(256, BU.QUERY_RESOLVE | BU.COPY_SRC); G.qm = [0, 1, 2].map(() => ({ b: buf(128, BU.COPY_DST | BU.MAP_READ), busy: false })); }
 }
 
 // Screen-sized targets. MSAA colour and depth never leave tile memory where the browser supports it.

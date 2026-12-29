@@ -1,6 +1,6 @@
 // ALL WGSL. Nothing here is loaded from disk or network at run time except this file.
 
-import { RS, VR, VY, NX, NZ, OPEN, DOOR, ARCH, WIN } from './world.js';
+import { RS, VR, VY, NX, NZ, OPEN, DOOR, ARCH, WIN, SHUT } from './world.js';
 
 // The world's layout, written into the shaders from world.js so it is defined once.
 const f = x => x.toFixed(4), shape = t => `vec4f(${OPEN[t].map(f).join(', ')})`;
@@ -249,7 +249,7 @@ fn hole(ty: i32, q: vec2f) -> f32 {                     // signed distance to th
 }
 fn mullion(x: f32) -> bool { return min(abs(x - 2.25), abs(x - 3.75)) < .05; }
 fn corridor(o: vec3f, d: vec3f, t0: f32) -> vec3f {
-  let s = vec2i(select(-1, 1, d.x > 0.), select(-1, 1, d.z > 0.)); let i0 = i32(round(u.grid.x / RS)); var i = select(i0 - 1, i0 + NX, d.x > 0.); var j = clamp(i32(floor((o.z + d.z * t0) / RS)), 0, NZ - 1);
+  let s = vec2i(select(-1, 1, d.x > 0.), select(-1, 1, d.z > 0.)); let i0 = i32(round(u.grid.x / RS)); var i = select(i0 - 1, i0 + NX - 1, d.x > 0.); var j = clamp(i32(floor((o.z + d.z * t0) / RS)), 0, NZ - 1);
   let inv = 1. / select(min(d, vec3f(-1e-5)), max(d, vec3f(1e-5)), d >= vec3f(0.)); var last = max(t0, FOGR); var acc = vec3f(0.); var tr = 1.;
   for (var k = 0; k < 16; k++) {
     let b = vec2f(f32(i), f32(j)) * RS; let e = vec3f(b.x + select(.12, RS + .12, d.x > 0.), select(.25, 3.75, d.y > 0.), b.y + select(.12, RS + .12, d.z > 0.)); let tm = (e - o) * inv; let t = min(tm.x, min(tm.y, tm.z)); let p = o + d * t;
@@ -263,9 +263,9 @@ fn corridor(o: vec3f, d: vec3f, t0: f32) -> vec3f {
       let ax = tm.x <= t; var ty = 0; var q = vec2f(l2.x, p.y);
       if (ax) { q.x = l2.y; ty = select(info.x, i32(room(i + 1, j, 0).x * 255. + .5), d.x > 0.); n.x = -f32(s.x); }
       else { n.z = -f32(s.y); if (d.z < 0.) { ty = info.y; } else if (j == NZ - 1) { ty = 3; } else { ty = i32(room(i, j + 1, 0).y * 255. + .5); } }
-      open = hole(ty, q);
-      if (open > 0. && !(ty == 3 && mullion(q.x))) { if (ax) { i += s.x; } else if (ty == 3) { return acc + tr * sky(o, d, 2); } else { j += s.y; } continue; }
-      let w = room(i, j, select(2, 4, open > -.16)).rgb; alb = w * w * select(1., .4, p.y < 1.4 && open < -.16) * select(1., .25, abs(p.y - 1.4) < .03 && open < -.16);
+      let shut = ty == ${SHUT}; if (shut) { ty = ${DOOR}; } open = hole(ty, q);
+      if (open > 0. && !shut && !(ty == 3 && mullion(q.x))) { if (ax) { i += s.x; } else if (ty == 3) { return acc + tr * sky(o, d, 2); } else { j += s.y; } continue; }
+      let w = room(i, j, select(2, 4, open > -.16)).rgb; alb = w * w * select(1., .3, shut && open > 0.) * select(1., .4, p.y < 1.4 && open < -.16) * select(1., .25, abs(p.y - 1.4) < .03 && open < -.16);
     }
     let v = vec3f(b.x + 3.1, 3.5, b.y + 3.1) - p; let r2 = dot(v, v); let l = v / sqrt(r2);
     var E = amb + I * (max(l.y, 0.) + .06) * max(dot(n, l), 0.) * .318 / (r2 + .4);

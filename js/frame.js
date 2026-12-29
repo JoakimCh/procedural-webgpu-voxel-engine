@@ -5,13 +5,14 @@ import { cam, st, orbs, slots, slotOf, solid, info, G, grid, SLOTS } from './sta
 import { stream, cull, vis } from './rooms.js';
 import { resize } from './gpu.js';
 import { SUN, pano, panoStep, panoFade, stir, probeUnits } from './light.js';
+import { doors, doorsSeen, placeDoors, drawDoor } from './doors.js';
 
 const { RS, VR, VY, NX } = W;
 
-const U = new Float32Array(600), UM = new Float32Array(600), rooms = new Float32Array(SLOTS * 4), unitsF = new Float32Array(256);
+const U = new Float32Array(600), UM = new Float32Array(600), rooms = new Float32Array(SLOTS * 5 * 4)   /* rooms, then door halves */, unitsF = new Float32Array(256);
 export function frame(dt, boot = false) {
   st.frame++; st.t += dt; st.lamps += (st.lampT - st.lamps) * Math.min(1, dt * 8); stream(boot ? 8 : 1); resize();
-  const B = basis(cam.yaw, cam.pitch), e = [cam.x, cam.y + (cam.bob || 0), cam.z], asp = G.canvas.width / G.canvas.height, ty = Math.tan(asp < 1 ? .62 : .54) * (asp < 1 ? 1.12 : 1), tx = ty * asp, vp = viewProj(B, e, tx, ty, .05, 90); cull(vp);
+  const B = basis(cam.yaw, cam.pitch), e = [cam.x, cam.y + (cam.bob || 0), cam.z], asp = G.canvas.width / G.canvas.height, ty = Math.tan(asp < 1 ? .62 : .54) * (asp < 1 ? 1.12 : 1), tx = ty * asp, vp = viewProj(B, e, tx, ty, .05, 90); cull(vp); const near = doorsSeen(vis);
   const FB = basis(cam.yaw + (cam.sway || 0), cam.pitch - .02), fp = add(add(add(e, B.r, .24), B.u, -.2), B.f, .05), fvp = viewProj(FB, fp, .76, .76, .08, 26);
   let bp = [0, 0, 0], bc = [0, 0, 0];
   if (st.flash) { let t = .1; for (; t < 14 && !solid(...add(fp, FB.f, t)); t += .12); bp = add(fp, FB.f, Math.max(t - .35, 0)); const q = add(fp, FB.f, t), i = Math.floor(q[0] / RS), j = clamp(Math.floor(q[2] / RS), 0, 3), s = slotOf(i, j), vy = Math.floor(q[1] * 4); let a = [.5, .5, .5]; if (s.vox && s.i === i && vy >= 0 && vy < VY) { const o = ((Math.floor(q[0] * 4) - i * VR) + VR * (vy + VY * (Math.floor(q[2] * 4) - j * VR))) * 4; if (o >= 0 && s.vox[o + 3] > 127) a = [0, 1, 2].map(k => s.vox[o + k] / 255); } const pw = 3.2 * Math.min(1, 3 * t * t / (t * t + 6) / 2); bc = [a[0] * pw, a[1] * .94 * pw, a[2] * .84 * pw]; }
@@ -23,14 +24,14 @@ export function frame(dt, boot = false) {
   const mirror = !(G.P.off & 4) && vis.some(({ s }) => s.wet || (G.Qs.Q > 0 && s.gloss));
   // The mirror pass uses the same camera, reflected in the floor plane y = 0.25.
   if (mirror) { UM.set(U); for (let r = 0; r < 4; r++) { UM[12 + r] = vp[12 + r] + vp[4 + r] * .5; UM[4 + r] = -vp[4 + r]; } UM[33] = .5 - e[1]; for (const k of [37, 41, 45]) UM[k] = -U[k]; UM[75] = 5; q.writeBuffer(G.ubM, 0, UM); }
-  q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 || G.Qs.Q === 0 ? .7 : .4, .3, st.view]));
+  placeDoors(rooms); q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 || G.Qs.Q === 0 ? .7 : .4, .3, st.view]));
 
   const enc = G.dev.createCommandEncoder(), used = [], tw = (n, name) => { if (!G.hasTime) return; used.push([n, name]); return { querySet: G.qs, beginningOfPassWriteIndex: n * 2, endOfPassWriteIndex: n * 2 + 1 }; };
-  const drawRooms = (p, list, lod = 11, pipes = null) => { let cur = null; p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); let t = 0; for (const { id, s, d } of list) { const n = d > lod ? s.nFar : s.ni, want = pipes && pipes[(st.flash ? 0 : 1) + (s.j > 1 ? 0 : 2)]; if (want && want !== cur) p.setPipeline(cur = want); p.drawIndexed(n, 1, id * W.MAXI, id * W.MAXV, id); t += n / 3; } return t; };
-  const depthPass = (view, pipe, list, w) => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list); p.end(); };
+  const drawRooms = (p, list, ds, lod = 11, pipes = null) => { let cur = null; const pick = j => { const want = pipes && pipes[(st.flash ? 0 : 1) + (j > 1 ? 0 : 2)]; if (want && want !== cur) p.setPipeline(cur = want); }; p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); let t = 0; for (const { id, s, d } of list) { const n = d > lod ? s.nFar : s.ni; pick(s.j); p.drawIndexed(n, 1, id * W.MAXI, id * W.MAXV, id); t += n / 3; } for (const d of ds) { pick(d.j); t += drawDoor(p, d); } return t; };
+  const depthPass = (view, pipe, list, ds, w) => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list, ds); p.end(); };
 
-  if (grid.sunDirty && !grid.pending.size && !grid.inbox.length) { grid.sunDirty = false; depthPass(G.sun, G.pSun, slots.map((s, id) => ({ s, id })).filter(x => x.s.ready && x.s.j > 1)); } // only when rooms stream in
-  if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i); if (k !== G.lastFlash) { G.lastFlash = k; depthPass(G.flash, G.pFlash, vis, tw(0, 'Flashlight shadow')); } }
+  if (grid.sunDirty && !grid.pending.size && !grid.inbox.length && (boot || st.frame & 1)) { grid.sunDirty = false; depthPass(G.sun, G.pSun, slots.map((s, id) => ({ s, id })).filter(x => x.s.ready && x.s.j > 1), doors.filter(d => d.has && d.j > 1), tw(7, 'Sun shadow')); } // only when rooms stream in or a door by the windows moves
+  if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i) + near.map(d => d.k + ':' + d.s); if (k !== G.lastFlash) { G.lastFlash = k; depthPass(G.flash, G.pFlash, vis, near, tw(0, 'Flashlight shadow')); } }
 
   if (orbs.some(o => o.on && Math.hypot(...o.v) > .15)) stir(3); // moving light: keep history short
   // Background work shares one budget: it eases off when a frame ran late, and light and far view take turns.
@@ -44,17 +45,17 @@ export function frame(dt, boot = false) {
   { const p = enc.beginComputePass({ timestampWrites: tw(3, 'Fog') }); p.setPipeline(G.pFog); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgFog); p.dispatchWorkgroups(Math.ceil(G.Qs.fog[0] / 8), Math.ceil(G.Qs.fog[1] / 8)); p.end(); }
   if (!boot) {
     const scene = (P, group, color, z, w, lod) => {
-      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, lod); } const t = drawRooms(p, vis, lod, P.main);
+      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, near, lod); } const t = drawRooms(p, vis, near, lod, P.main);
       orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); p.setPipeline(P.sky); p.draw(3); p.end(); return t;
     };
     if (mirror) scene(G.pMirror, G.bgMirror, { view: G.vMir, storeOp: 'store' }, G.vMz, tw(6, 'Floor mirror'), 5);
-    info.tris = scene(st.view && G.debug || G.P, G.bgScene, G.sc > 1 ? { view: G.vMS, resolveTarget: G.vCol, storeOp: 'discard' } : { view: G.vCol, storeOp: 'store' }, G.vZ, tw(4, 'Rooms')); info.draws = vis.length + 1 + orbs.filter(o => o.on).length;
+    info.tris = scene(st.view && G.debug || G.P, G.bgScene, G.sc > 1 ? { view: G.vMS, resolveTarget: G.vCol, storeOp: 'discard' } : { view: G.vCol, storeOp: 'store' }, G.vZ, tw(4, 'Rooms')); info.draws = vis.length + near.length * 2 + 1 + orbs.filter(o => o.on).length;
     const full = (pipe, group, view, o = {}) => { const p = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: o.load || 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }], timestampWrites: o.tw }); p.setPipeline(pipe); p.setBindGroup(0, group); p.draw(3); p.end(); };
     const pw = (b, i) => G.hasTime ? { querySet: G.qs, [b]: i } : undefined; if (G.hasTime) used.push([5, 'Bloom and output']);
     full(G.pFirst, G.bFirst, G.vBl[0], { tw: pw('beginningOfPassWriteIndex', 10) }); for (let i = 0; i < 3; i++) full(G.pDown, G.bDown[i], G.vBl[i + 1]); for (let i = 0; i < 3; i++) full(G.pUp, G.bUp[i], G.vBl[2 - i], { load: 'load' });
     full(G.pFinal, G.bFinal, G.ctx.getCurrentTexture().createView(), { tw: pw('endOfPassWriteIndex', 11) });
   }
-  const m = G.hasTime && G.qm.find(x => !x.busy); if (m) { enc.resolveQuerySet(G.qs, 0, 14, G.qr, 0); enc.copyBufferToBuffer(G.qr, 0, m.b, 0, 112); }
+  const m = G.hasTime && G.qm.find(x => !x.busy); if (m) { enc.resolveQuerySet(G.qs, 0, 16, G.qr, 0); enc.copyBufferToBuffer(G.qr, 0, m.b, 0, 128); }
   q.submit([enc.finish()]);
   if (m) { m.busy = true; m.b.mapAsync(GPUMapMode.READ).then(() => { const T = new BigUint64Array(m.b.getMappedRange()); for (const k in info.gpu) info.gpu[k] *= .92; let sum = 0, rm = 0; if (st.bench?.gpu && st.bench.t > 0) st.bench.n++; for (const [n, name] of used) { const v = Number(T[n * 2 + 1] - T[n * 2]) / 1e6; if (v >= 0 && v < 500) sum += v; if (st.cost && (name === 'Rooms' || name === 'Floor mirror')) rm += v; if (st.bench?.gpu && st.bench.t > 0 && v >= 0 && v < 500) st.bench.gpu[name] = (st.bench.gpu[name] || 0) + v; if (v >= 0 && v < 500) info.gpu[name] = (info.gpu[name] ?? v) + v * .08; } if (st.cost) st.cost.rooms.push(rm); m.b.unmap(); m.busy = false; }, () => { }); }
 }

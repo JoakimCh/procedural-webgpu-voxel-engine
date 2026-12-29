@@ -45,6 +45,18 @@ half the pixels 4.9, flat colour 1.4, no window view 8.7, no anisotropic filteri
 no rust and moss 8.4, no flashlight 7.1, no sun and flashlight 6.7, depth first 9.0, no optional features 4.4.
 From an inner room 9.2, and 8.9 there without the window view. No single feature dominates any more.
 
+## Moving objects
+Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:
+- Drawn as instances with the room shader; their mesh sits after the last room in the shared buffers.
+- Written into the voxels when they cross a voxel boundary, both on the GPU (light) and in the CPU copy (collision).
+- The distance field stored in empty voxels must never overstate the distance to something solid. Doors stay at a fixed
+  place, so rooms are generated with every door shut. Free-moving objects need another answer, such as lowering the
+  distances around them.
+- Nearby rooms shorten their light history (`age`), so the light follows within a few frames.
+- A shut door ends the portal search, so the rooms behind it are not drawn. The far corridor table knows shut doors too.
+
+`node tools/shot.js` takes `"sim":1` to run the simulation while rendering, so doors near the camera open.
+
 ## Room shader rules
 - Code a room cannot need is compiled out, not branched around: `G.build` makes variants without flashlight and without sun.
 - Debug views live in their own variant, compiled on first use.

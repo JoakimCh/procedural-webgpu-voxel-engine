@@ -2,6 +2,7 @@
 import * as W from './world.js';
 import { mod, clamp } from './maths.js';
 import { cam, G, grid, slots, slotOf } from './state.js';
+import { resetDoors, doorGap } from './doors.js';
 
 const { RS, VR, VY, NX, NZ, FR } = W;
 
@@ -26,7 +27,7 @@ export function stream(max) {
     q.writeBuffer(G.vb, id * W.MAXV * W.STRIDE, r.vb); q.writeBuffer(G.ib, id * W.MAXI * 2, r.ib);
     q.writeTexture({ texture: G.vox, origin: [mod(r.i, NX) * VR, 0, r.j * VR] }, r.vox, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     q.writeTexture({ texture: G.field, origin: [mod(r.i, NX) * FR, r.j * FR] }, r.field, { bytesPerRow: FR * 4 }, [FR, FR]);
-    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.vox = new Uint8Array(r.vox); s.lamp = r.lamp; s.age = [0, 0, 0, 0]; if (r.j > 1) grid.sunDirty = true;
+    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.vox = new Uint8Array(r.vox); s.lamp = r.lamp; s.age = [0, 0, 0, 0]; resetDoors(id, r.i, r.j); if (r.j > 1) grid.sunDirty = true;
   }
 }
 
@@ -44,7 +45,9 @@ export function cull(vp) {
     if (!seen.has(k)) { seen.add(k); if (slotOf(i, j).ready) vis.push({ id: mod(i, NX) + j * NX, s: slotOf(i, j) }); } if (depth > 7) return;
     path.push(k);
     for (const [ax, di, type, pl] of [[0, -1, W.edgeX(i, j), i * RS], [0, 1, W.edgeX(i + 1, j), i * RS + RS], [1, -1, W.edgeZ(i, j), j * RS], [1, 1, W.edgeZ(i, j + 1), j * RS + RS]]) {
-      if (type !== W.DOOR && type !== W.ARCH) continue; const o = W.OPEN[type], base = (ax ? i : j) * RS, inside = Math.abs((ax ? cam.z : cam.x) - pl - .12) < .45 && depth === 0;
+      if (type !== W.DOOR && type !== W.ARCH) continue; let o = W.OPEN[type]; const base = (ax ? i : j) * RS, inside = Math.abs((ax ? cam.z : cam.x) - pl - .12) < .45 && depth === 0;
+      // A shut door hides everything behind it. The margin allows for looking through a narrow gap at an angle.
+      const gap = doorGap(ax ? 2 : 0, ax || di < 0 ? i : i + 1, ax && di > 0 ? j + 1 : j); if (gap === 0) continue; if (gap != null) { const w = Math.min(.75, gap + .15); o = [3 - w, 3 + w, o[2], o[3]]; }
       const q = inside ? r : rectOf(ax, pl, base + o[0], base + o[1], o[2], o[3]); if (!q) continue;
       const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) go(ax ? i : i + di, ax ? j + di : j, c, depth + 1);
     }

@@ -40,7 +40,14 @@ export const shaftAt = (i, j) => { const r = roomAt(i, j); return r?.shaft === u
 
 // Ways up and down that are climbed on foot. A cell's four walls: 0 low x, 1 high x, 2 low z, 3 high z.
 // anchor: the middle of a wall, where wall pieces are put, and the quarter turn that faces them into the room.
-export const anchor = (i, j, wall) => [[.32, 3, 1], [(roomId(i + 1, j) < 0 ? 5.75 : 6) - .07, 3, 3], [3.05, .32, 0], [3.05, (roomId(i, j + 1) < 0 ? 5.75 : 6) - .07, 2]][wall];
+// Corridors are narrow: their walls stand INSET into the cell, with room behind the panels for pipes, ducts and doorways as deep as
+// the wall. Not where a corridor goes on: thick() says which of the four walls of a cell are like that.
+export const INSET = 1.5;
+export function thick(i, j, wall) {
+  if (roomAt(i, j)?.type !== 'corridor') return false; const t = edge(wall >> 1, i + (wall === 1), j + (wall === 3)); if (t === GAP) return false;
+  return t === SOLID || t === WIN || roomAt(i + [-1, 1, 0, 0][wall], j + [0, 0, -1, 1][wall])?.type !== 'corridor';
+}
+export const anchor = (i, j, wall) => thick(i, j, wall) ? [[INSET + .07, 3, 1], [6 - INSET - .07, 3, 3], [3.05, INSET + .07, 0], [3.05, 6 - INSET - .07, 2]][wall] : [[.32, 3, 1], [(roomId(i + 1, j) < 0 ? 5.75 : 6) - .07, 3, 3], [3.05, .32, 0], [3.05, (roomId(i, j + 1) < 0 ? 5.75 : 6) - .07, 2]][wall];
 export const local = ([x, z, q], a, b) => q === 0 ? [x + a, z + b] : q === 1 ? [x + b, z - a] : q === 2 ? [x - a, z - b] : [x - b, z + a];
 export function climbsAt(i, j) {
   const { S, d } = deck, r = roomAt(i, j); if (!r) return []; const out = S.ladders.filter(l => l.x === i && l.z === j && (l.d === d || l.d === d - 1)).map(l => ({ kind: 'ladder', wall: l.side < 0 ? 2 : 3, up: l.d === d, blocked: false })), s = r.shaft === undefined ? null : S.shafts[r.shaft]; if (!s) return out;

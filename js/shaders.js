@@ -1,11 +1,12 @@
 // ALL WGSL. Nothing here is loaded from disk or network at run time except this file.
 
 import { RS, VR, VY, NX, NZ, OPEN, DOOR, ARCH, WIN, GAP, SHUT } from './world.js';
+import { INSET } from './deck.js';
 
 // The world's layout, written into the shaders from world.js so it is defined once.
 const f = x => x.toFixed(4), shape = t => `vec4f(${OPEN[t].map(f).join(', ')})`;
 const LAYOUT = `
-const RS = ${f(RS)}; const NX = ${NX}; const NZ = ${NZ};    // room size (m), loaded rooms
+const RS = ${f(RS)}; const INSET = ${f(INSET)}; const NX = ${NX}; const NZ = ${NZ};    // room size (m), loaded rooms
 const VOX = vec3i(${NX * VR}, ${VY}, ${NZ * VR});           // voxel window
 const GRID = vec3f(${f(NX * RS)}, ${f(VY / 4)}, ${f(NZ * RS)});   // the same in metres
 const SUNR = ${f(2 * RS)};                                  // how far in the sun can reach
@@ -415,13 +416,15 @@ fn corridor(o: vec3f, d: vec3f, t0: f32, cell: vec2i) -> vec3f {
   let s = vec2i(select(-1, 1, d.x > 0.), select(-1, 1, d.z > 0.)); var i = cell.x; var j = cell.y;
   let inv = 1. / select(min(d, vec3f(-1e-5)), max(d, vec3f(1e-5)), d >= vec3f(0.)); var last = max(t0, FOGR); var acc = vec3f(0.); var tr = 1.;
   for (var k = 0; k < 20; k++) {
-    if (i < 0 || j < 0) { return acc; } let b = vec2f(f32(i), f32(j)) * RS; let hx = room(i + 1, j, 0).a > 0.; let hz = room(i, j + 1, 0).a > 0.; let e = vec3f(b.x + select(.12, RS + select(-.12, .12, hx), d.x > 0.), select(.25, 3.75, d.y > 0.), b.y + select(.12, RS + select(-.12, .12, hz), d.z > 0.)); let tm = (e - o) * inv; let t = min(tm.x, min(tm.y, tm.z)); let p = o + d * t;
+    if (i < 0 || j < 0) { return acc; } let b = vec2f(f32(i), f32(j)) * RS; let hx = room(i + 1, j, 0).a > 0.; let hz = room(i, j + 1, 0).a > 0.; let info = vec4i(room(i, j, 0) * 255. + .5);
+    let ix = (info.z & select(2, 4, d.x > 0.)) != 0; let iz = (info.z & select(8, 16, d.z > 0.)) != 0;   // a corridor's thick walls
+    let e = vec3f(b.x + select(select(.12, INSET, ix), RS - select(select(.12, -.12, hx), INSET, ix), d.x > 0.), select(.25, 3.75, d.y > 0.), b.y + select(select(.12, INSET, iz), RS - select(select(.12, -.12, hz), INSET, iz), d.z > 0.)); let tm = (e - o) * inv; let t = min(tm.x, min(tm.y, tm.z)); let p = o + d * t;
     let I = room(i, j, 1).rgb * 31.875 * u.res.w; let amb = I * .011 + .004;
     if (t > last) { let a = exp(-(t - last) * .028); acc += amb * 1.3 * tr * (1. - a); tr *= a; last = t; if (tr < .03) { break; } }
-    let info = vec4i(room(i, j, 0) * 255. + .5); let l2 = p.xz - b; var n = vec3f(0.); var alb = vec3f(0.); var open = -9.;
+    let l2 = p.xz - b; var n = vec3f(0.); var alb = vec3f(0.); var open = -9.;
     if (tm.y <= t) {
       n.y = -sign(d.y); alb = select(vec3f(.15), room(i, j, 3).rgb, d.y < 0.); alb = select(alb, alb * alb, d.y < 0.);
-      let h = select(vec2f(.16, 1.1), vec2f(1.1, .16), info.z == 1); if (d.y > 0. && all(abs(l2 - 3.1) < h) && I.r > 0.) { return acc + tr * I / max(I.r, max(I.g, I.b)) * 5. * u.res.w; }
+      let h = select(vec2f(.16, 1.1), vec2f(1.1, .16), (info.z & 1) == 1); if (d.y > 0. && all(abs(l2 - 3.1) < h) && I.r > 0.) { return acc + tr * I / max(I.r, max(I.g, I.b)) * 5. * u.res.w; }
     } else {
       let ax = tm.x <= t; var ty = 0; var q = vec2f(l2.x, p.y);
       if (ax) { q.x = l2.y; ty = select(info.x, i32(room(i + 1, j, 0).x * 255. + .5), d.x > 0.); n.x = -f32(s.x); }

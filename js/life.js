@@ -17,7 +17,8 @@ import { BALL, BOX, WING, SHADE, part, limb, quat, clearBodies, sendBodies } fro
 const { RS } = W, MANY = 46, FAR = 15, FLOOR = .25;
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 let feeling = false; const ray = (o, d, far) => { feeling = true; const h = raycast(o, d, far); feeling = false; return h; };   // their own probing, which must not find the welder's body
-const flat = (f, n) => unit(add(f, n, -dot(f, n))), mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], rnd = (a = 1, b = 0) => b + (a - b) * Math.random(), wrap = a => a - Math.round(a / 6.2832) * 6.2832;
+const flat = (f, n) => { const v = add(f, n, -dot(f, n)); return dot(v, v) > 1e-6 ? unit(v) : unit(cross(n, Math.abs(n[1]) < .9 ? [0, 1, 0] : [1, 0, 0])); }, // a heading along the surface; any will do when f points straight out of it
+  mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], rnd = (a = 1, b = 0) => b + (a - b) * Math.random(), wrap = a => a - Math.round(a / 6.2832) * 6.2832;
 
 // ============================================================ who lives where
 // home(r, damp): how likely one cell of room r has some, and how many at most. size: smallest and largest.
@@ -26,7 +27,7 @@ export const SPECIES = {
   roach:  { how: 'crawl', size: [.012, .022], speed: .5, legs: 6, shy: 1.5, home: (r, w) => FOOD.has(r.type) ? [.65, 5] : w > .4 ? [.3, 3] : [.05, 1] },
   spider: { how: 'crawl', size: [.006, .016], speed: .12, legs: 8, shy: .7, high: true, home: r => [DARK.has(r.type) ? .45 : .2, 2] },
   bigSpider: { how: 'crawl', size: [.05, .085], speed: .4, legs: 8, shy: 1.2, feet: true, home: r => [DARK.has(r.type) ? .12 : .015, 1] },
-  snail:  { how: 'crawl', size: [.012, .02], speed: .006, legs: 0, shy: 0, home: (r, w) => w > .55 || r.growth > .5 ? [.4, 3] : [0, 0] },
+  snail:  { how: 'crawl', size: [.012, .02], speed: .006, legs: 0, shy: 0, home: (r, w) => w > .55 || r.growth > .5 || r.rot > .3 ? [.45, 3] : [0, 0] },
   moth:   { how: 'fly', size: [.012, .02], home: r => r.lamps === 'on' ? [.25 + .4 * r.growth, 4] : [0, 0] },
   rat:    { how: 'walk', size: [.85, 1.2], speed: 1.7, wide: .06, shy: 2.6, home: r => [FOOD.has(r.type) || DARK.has(r.type) ? .3 : r.type === 'corridor' ? .1 : .06, 2] },
   cat:    { how: 'walk', size: [.9, 1.1], speed: 2.6, wide: .11, shy: 0, most: 2, home: r => [r.zone === 'living' || r.type === 'garden' ? .1 : .02, 1] },
@@ -44,7 +45,7 @@ function settle(i, j) { // a cell came into view of the simulation: who is here?
 }
 export function birth(kind, i, j, k = 0, at = null) {
   const K = SPECIES[kind], c = { kind, K, k: Math.random() * 100, s: K.size[0] + (K.size[1] - K.size[0]) * W.H(i, j, k, 410), n: [0, 1, 0], f: [Math.sin(k * 2.4), 0, Math.cos(k * 2.4)], p: null, v: 0, wait: rnd(3), t: 0, gone: 0, look: 0 };
-  if (K.how === 'crawl') for (let e = 0; e < 8 && !c.p; e++) { const u = rnd(6.28), up = K.robot || K.high ? rnd(.7, -.1) : rnd(.1, -.7), h = ray(at || [i * RS + rnd(4.5, 1.5), 1.9, j * RS + rnd(4.5, 1.5)], unit([Math.cos(u), up, Math.sin(u)]), 9); if (h && !h.at && !h.at?.pane && inShip(h.p)) { c.p = h.p; c.n = h.n; } }
+  if (K.how === 'crawl') for (let e = 0; e < 8 && !c.p; e++) { const g = kind === 'snail' && !at && slotOf(i, j).fungi, u = rnd(6.28), up = K.robot || K.high ? rnd(.7, -.1) : rnd(.1, -.7), o = at || [i * RS + rnd(4, 2), 1.9, j * RS + rnd(4, 2)], h = ray(o, g?.length && e < 4 ? unit(add(sub(g[Math.floor(rnd(g.length))], o), [rnd(.4, -.4), rnd(.3, -.3), rnd(.4, -.4)])) : unit([Math.cos(u), up, Math.sin(u)]), 9); if (h && !h.at && !h.at?.pane && inShip(h.p)) { c.p = h.p; c.n = h.n; } }
   else if (K.how === 'walk') for (let e = 0; e < 8 && !c.p; e++) { const x = at ? at[0] : i * RS + rnd(5, 1), z = at ? at[2] : j * RS + rnd(5, 1); if (free(x, z, K.wide * 1.4)) c.p = [x, FLOOR, z]; }
   else { const l = slotOf(i, j).lamp; if (l) c.p = [l.x + rnd(.5, -.5), l.y - .4, l.z + rnd(.5, -.5)]; }
   if (!c.p) return null; c.f = flat(c.f, c.n); c.yaw = rnd(6.28); c.body = [...c.p]; c.up = [...c.n]; c.dir = [...c.f]; c.goal = null; if (kind === 'moth') c.vel = [0, 0, 0]; if (K.feet) stance(c); life.push(c); return c;
@@ -60,25 +61,46 @@ const heard = c => noise && st.t - noise.t < .6 && Math.hypot(...sub(c.p, noise.
 // ============================================================ crawling: on any surface, round corners, over pipes
 // Three rays at most: is something ahead, what is underfoot after the step, and if nothing is, what is round the edge.
 function creep(c, d, h) {
+  if (!c.K.robot) return step(c, d, h); const { p, n, f } = c; if (!step(c, d, h)) return false;
+  const tight = !!ray(add(c.p, c.n, .02), c.n, .3); if (tight && !c.tight) { c.p = p; c.n = n; c.f = f; return false; } c.tight = tight; return true;   // no room for its body, such as behind a locker
+}
+function step(c, d, h) {
   const { p, n, f } = c, o = add(p, n, h), a = ray(o, f, d + h * 1.2); if (a?.at?.pane) return false;
   if (a && dot(a.n, n) < .75) { const k = -dot(f, a.n); c.p = a.p; c.f = flat(add(add(f, a.n, k), n, k), a.n); c.n = a.n; return inShip(c.p); }
-  const q = add(o, f, d), b = ray(q, [-n[0], -n[1], -n[2]], h * 2.4); if (b) { if (b.at?.pane) return false; c.p = b.p; c.n = b.n; c.f = flat(f, b.n); return inShip(c.p); }
+  const q = add(o, f, d), b = ray(q, [-n[0], -n[1], -n[2]], h * 2.4); if (b && c.K.robot && b.t > h + .16 && dot(b.n, n) > .5) return false;   // it does not climb into holes
+  if (b) { if (b.at?.pane) return false; c.p = b.p; c.n = b.n; c.f = flat(f, b.n); return inShip(c.p); }
   const e = ray(add(add(p, f, d + h), n, -h * .7), [-f[0], -f[1], -f[2]], d + h * 2.5); if (!e || e.at?.pane || !inShip(e.p)) return false; c.p = e.p; c.n = e.n; c.f = flat([-n[0], -n[1], -n[2]], e.n); return true;
 }
 const turn = (c, a) => { const s = cross(c.n, c.f), k = Math.cos(a), m = Math.sin(a); c.f = flat([c.f[0] * k + s[0] * m, c.f[1] * k + s[1] * m, c.f[2] * k + s[2] * m], c.n); };
+// Blocked: take the smallest turn that is free, and keep to the same side of the obstacle until past it.
+function around(c, d, h) {
+  const f = c.f; if (!(c.balk > st.t - 2)) c.hand = Math.random() < .5 ? 1 : -1;
+  for (const s of [c.hand, -c.hand]) for (const a of [.45, .9, 1.35, 1.8]) { c.f = f; turn(c, a * s); if (creep(c, d, h)) { c.hand = s; c.bend = 0; return true; } } c.f = f; return false;
+}
 function crawl(c, dt) {
   const { K } = c, near = away(c), scared = K.shy && (near < K.shy || heard(c) || c.kind === 'roach' && inBeam(c)); let v = 0;
   if (scared && !c.fear) { const a = flat(sub(c.p, [cam.x, c.p[1], cam.z]), c.n); if (dot(a, a) > .5) c.f = a; turn(c, rnd(.7, -.7)); c.fear = rnd(2.5, 1); c.wait = 0; } if (c.fear) c.fear = Math.max(0, c.fear - dt);
   if (c.weld) { weld(c, dt); }
   else if (c.wait > 0) c.wait -= dt;
-  else { v = K.speed * (c.fear ? 1 : K.robot ? 1 : .45); c.go = (c.go ?? rnd(2)) - dt; if (c.go < 0) { c.go = rnd(3.5, .5); if (!c.fear) c.wait = c.kind === 'snail' ? rnd(3) : c.kind === 'roach' ? rnd(4, .3) : K.robot ? 0 : rnd(16, 3); c.bend = rnd(1, -1); if (K.robot && Math.random() < .4) c.weld = rnd(7, 4); } turn(c, (c.bend || 0) * dt * (c.fear ? 1.5 : .6)); }
+  else { v = K.speed * (c.fear ? 1 : K.robot ? 1 : .45); c.go = (c.go ?? rnd(2)) - dt; if (c.go < 0) { c.go = rnd(3.5, .5); if (!c.fear) c.wait = c.kind === 'snail' ? rnd(3) : c.kind === 'roach' ? rnd(4, .3) : K.robot ? 0 : rnd(16, 3); c.bend = rnd(1, -1); if (K.robot && !c.job && Math.random() < .12) c.weld = rnd(6, 3); } if (K.robot && !c.weld) seek(c, dt); turn(c, (c.bend || 0) * dt * (c.fear ? 1.5 : .6)); }
   // Little steps for little legs: rays are only sent once the way since the last one is worth it.
-  c.owe = (c.owe || 0) + v * dt; const h = K.robot ? .42 : c.s * (K.feet ? 2.2 : 1.6), step = Math.max(.004, h * .3); if (c.owe > step) { c.owe -= step; if (!creep(c, step, h)) turn(c, rnd(2.2, 1) * (c.k % 2 < 1 ? 1 : -1)); }
+  c.owe = (c.owe || 0) + v * dt; const h = K.robot ? .42 : c.s * (K.feet ? 2.2 : 1.6), step = Math.max(.004, h * .3); if (c.owe > step) { c.owe -= step; if (!creep(c, step, h)) { if (!K.robot || !around(c, step, h)) turn(c, rnd(2.2, 1) * (c.k % 2 < 1 ? 1 : -1)); c.balk = st.t + 1; } }
   c.v = v; const s = Math.min(1, dt * (K.robot ? 3.2 : 14)); c.t += v * dt; c.body = mix(c.body, add(c.p, c.f, K.feet ? 0 : c.owe), s); c.up = unit(mix(c.up, c.n, s)); c.dir = flat(mix(c.dir, c.f, s), c.up); if (K.feet) walkLegs(c, dt);
 }
-function weld(c, dt) { // it bends its arm to a seam under its nose
-  c.weld -= dt; c.heat = c.weld > .4 && Math.sin(c.weld * 2.1) > -.6; if (c.weld <= 0) { c.weld = 0; c.heat = false; c.wait = .4; return; } if (!c.heat) return;
-  const q = c.tip; if (!q || Math.random() > dt * 45 || away(c) > 12) return; const n = c.n; piece(KIND.spark, add(q, n, .01), [n[0] * rnd(2.4, .6) + rnd(1.6, -1.6), n[1] * rnd(2.4, .6) + rnd(1.4, -.8), n[2] * rnd(2.4, .6) + rnd(1.6, -1.6)], [1, .74, .42], rnd(.0022, .0012), rnd(.7, .2)); flush();
+// Open wall panels are what it is here for. The room generator says where they are; it heads for the nearest one it has not seen to lately.
+function seek(c, dt) {
+  if (!c.job && (c.think = (c.think || 0) - dt) < 0) { c.think = 1; let bd = 14; for (const s of slots) if (s.ready && s.spots) for (const q of s.spots) { const d = Math.hypot(...sub(q.p, c.p)); if (d < bd && !(q.done > st.t)) { bd = d; c.job = q; c.end = 0; } } c.patience = 60; }
+  const q = c.job; if (!q) return; if ((c.patience -= dt) < 0) { q.done = st.t + 60; c.job = null; return; }
+  const side = [q.n[2], 0, -q.n[0]], u = sub(c.p, q.p), along = dot(u, side), over = dot(c.n, q.n) > .8 && dot(u, q.n) > .2 && Math.abs(along) < q.w + .1;
+  if (over && !c.end) c.end = Math.sign(dot(c.f, side)) || 1;                    // something stands in front of the opening, and it is on top of that: go on to the end
+  const near = add(add(q.p, side, c.end ? c.end * q.w : clamp(along, -q.w, q.w)), [0, 1, 0], clamp(u[1], -q.h, q.h)), v = sub(near, c.p), far = Math.hypot(...v);   // near: the closest point of the opening
+  if (far < .34 && dot(c.n, q.n) > .8) { const t = add(v, c.n, -dot(v, c.n)); if (Math.hypot(...t) > .03) c.f = unit(t); if (dot(c.dir, c.f) > .9) { c.weld = rnd(16, 9); c.at = add(add(near, c.f, .2), q.n, -.14); q.done = st.t + 90; c.job = null; } else c.owe = 0; return; }
+  // Where the goal is behind the surface it stands on (the side of a locker, the side of a deep doorway) the way is outwards, over the edge.
+  const deep = dot(v, c.n), w = deep < -.05 && Math.abs(dot(c.n, q.n)) < .5 ? q.n : add(v, c.n, -deep), l = Math.hypot(...w); if (l > .4 && !(c.balk > st.t)) { const g = dot(cross(c.n, c.f), unit(w)), a = dot(c.f, unit(w)); turn(c, clamp(a < 0 ? Math.sign(g || 1) : g, -1, 1) * dt * 2.2); }
+}
+function weld(c, dt) { // it bends its arm to the seam: inside an open panel, or under its nose
+  c.weld -= dt; c.heat = c.weld > .4 && Math.sin(c.weld * 2.1) > -.6; if (c.weld <= 0) { c.weld = 0; c.at = null; c.heat = false; c.wait = .4; return; } if (!c.heat) return;
+  const q = c.tip; if (!q || Math.random() > dt * 45 || away(c) > 12) return; const n = c.n; piece(KIND.spark, add(q, n, .01), [n[0] * rnd(2.4, .6) + rnd(1.6, -1.6), n[1] * rnd(2.4, .6) + rnd(1.4, -.8), n[2] * rnd(2.4, .6) + rnd(1.6, -1.6)], [1, .74, .42], rnd(.0026, .0013), rnd(.75, .2)); if (Math.random() < .3) piece(KIND.flash, add(q, n, .03), [0, 0, 0], [.55, .75, 1], rnd(.34, .12), .07); flush();
 }
 
 // ============================================================ feet that find their own footing
@@ -166,7 +188,7 @@ const LOOK = {
     const F = frame(c), y = REST.welder[1] + .008 * Math.sin(st.t * 2.4), paint = [.74, .5, .07], dark = [.07, .07, .075], steel = [.42, .43, .44], hot = c.heat ? .6 + .4 * Math.random() : 0;
     part(BOX, F.at(0, y, -.02), F.q, .13, .05, .19, paint); part(BOX, F.at(0, y - .045, -.02), F.q, .11, .02, .17, dark); part(BOX, F.at(0, y + .06, -.07), F.q, .085, .03, .1, dark); for (const e of [-1, 1]) { limb(F.at(e * .055, y + .085, -.15), F.at(e * .055, y + .085, .02), .03, e < 0 ? [.45, .12, .06] : [.1, .25, .4]); part(BOX, F.at(e * .1, y + .052, .06), F.q, .012, .006, .06, dark); }
     part(BOX, F.at(0, y + .012, .2), F.q, .075, .04, .05, dark); part(BALL, F.at(-.035, y + .02, .25), F.q, .02, .02, .012, [1, .8, .45], .55); part(BALL, F.at(.035, y + .02, .25), F.q, .014, .014, .01, [.9, .12, .05], .4); part(BALL, F.at(0, y + .1, -.13), F.q, .014, .014, .014, [1, .45, .05], Math.sin(st.t * 5) > .3 ? .8 : .05);
-    const bend = c.bent = (c.bent || 0) + ((c.weld ? 1 : 0) - (c.bent || 0)) * .08, base = F.at(0, y + .06, .1), tip = c.tip = F.at(.05 * Math.sin(st.t * .8) * bend, .012 + (1 - bend) * (y + .03), .36 - .1 * (1 - bend)), m = knee(base, tip, c.up, .2, .22); limb(base, m, .02, paint, .85); limb(m, tip, .014, steel, .5); part(BALL, m, F.q, .025, .025, .025, dark);
+    const bend = c.bent = (c.bent || 0) + ((c.weld ? 1 : 0) - (c.bent || 0)) * .08, base = F.at(0, y + .06, .1), rest = F.at(.05 * Math.sin(st.t * .8) * bend, .012 + (1 - bend) * (y + .03), .36 - .1 * (1 - bend)), aim = c.at ? add(c.at, F.X, .05 * Math.sin(st.t * .8)) : rest, tip = c.tip = c.at ? mix(rest, aim, bend) : rest, m = knee(base, tip, c.up, .27, .3); limb(base, m, .02, paint, .85); limb(m, tip, .014, steel, .5); part(BALL, m, F.q, .025, .025, .025, dark);
     if (hot) { part(BALL, tip, F.q, .016 + .012 * hot, .016 + .012 * hot, .016 + .012 * hot, [.75, .9, 1], 1); }
     c.feet.forEach((f, k) => { const e = k < 3 ? 1 : -1, z = [.13, -.02, -.17][k % 3], a = F.at(e * .125, y, z), b = F.at(e * .185, y + .035, z * 1.25), g = add(f.p, c.up, .03), n = knee(b, g, add(c.up, F.X, e * .35), .22, .27); limb(a, b, .03, dark); part(BALL, b, F.q, .032, .032, .032, steel); limb(b, n, .023, paint, .8); part(BALL, n, F.q, .026, .026, .026, dark); limb(n, g, .018, steel, .6); limb(add(f.p, c.up, .004), g, .034, dark, .4); }); shade(add(c.p, c.n, .006), F.q, .3, .36, .55); },
 };

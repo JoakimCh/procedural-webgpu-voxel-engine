@@ -104,6 +104,19 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. "C
 - Some lifts are stuck and some stairs blocked. The planner takes rubble away again if a room could then not be reached without a lift.
 - `plan.lock` on a door is respected but never set yet.
 
+### Corridors
+Corridors are about 3 m wide inside a 6 m cell. `thick()` in `js/deck.js` says which walls of a cell stand `INSET` into it. Behind their panels is the room for pipes and cables, and doorways are as deep as the wall. An opening wider than the corridor behind it is closed off to the corridor's width. The far table carries the same four bits, so distant corridors are narrow too.
+
+Some panels are missing (`recess` in `js/world.js`). The room lists them as `spots`, which is how the welder finds them.
+
+### Rot
+Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.
+
+### Not built yet, although it is in the plan
+- The tram and lifts move the player at once instead of driving, and the tram tunnel has no service doors.
+- Crawlways and large ducts cannot be entered.
+- Tall rooms are not open from deck to deck.
+
 ## Memory
 
 Only 35 rooms exist at a time (the measurements below are from the older world, with 28). Each has a fixed slot in buffers and textures that are allocated once, and a new room overwrites the slot of the one left behind. Measured over 300 columns (1,200 rooms): no new GPU buffers or textures, room data constant at 2.8 MB, JavaScript heap 2.5 to 2.8 MB. The one thing that grows is the list of objects somebody moved or opened, which is what makes them stay put. Opening everything in 40 columns added about 0.4 MB.
@@ -113,6 +126,15 @@ Garbage matters as much as leaks: collecting it can cost a frame. Code that runs
 ## Robots
 
 `js/bots.js`: two maintenance robots roam the loaded rooms, open doors, push light things and step aside for the player. A robot is an ordinary object of kind `robot`, so drawing, voxels, shadows and collisions come for free. It is never saved: one that is left behind disappears, and a new one starts in a room out of sight. The nearest robot's headlamp is traced by the light probes, so it costs nothing per pixel. The rooms it lights get a small fixed share of the probe updates (`s.bot`).
+
+The gardener is the second one: it looks for the greener rooms and waters what grows there.
+
+## Life
+`js/life.js`: roaches, spiders of two kinds, snails, moths, rats, cats, and the welder, a six-legged robot that climbs. `SPECIES` says what each is, where it lives and how it moves: walk, crawl on any surface, or fly. A new animal is a row there and an entry in `LOOK`. `js/bodies.js` draws them from a few instanced shapes, one draw per shape.
+- Crawling uses at most three rays per step: what is ahead, what is underfoot, and what is round the edge. The welder uses one more, to see that its body fits.
+- The welder heads for the nearest open panel. When its goal lies behind the surface it stands on, the way is outwards and over the edge: that one rule takes it past lockers and out of deep doorways. When blocked, it takes the smallest turn that is free and keeps to that side.
+- Big ones place each foot by themselves (`footing`), half of them at a time.
+- They cast no shadows and do not show in mirrors.
 
 ## Hits
 One event, one table, no special cases. A tool (or a robot, or a game) calls `impact()`; whoever cares listens with `onImpact()`.
@@ -163,7 +185,7 @@ Cost in the rooms pass, standing in front of a tank / with it filling the view:
 Once the light in view has settled, only a quarter of the probe updates run. Rooms whose light never settles (a flickering lamp, a robot's headlamp) get a small steady share of their own. Before Build 14 one flickering lamp kept every visible probe at full rate: 5.9 ms instead of 3.7 on the phone (high), 5.8 instead of 3.2 on the tablet (low).
 
 ## The ship's plan
-`js/ship.js` plans a whole ship from one number; `map.html` shows it. The game does not use it yet.
+`js/ship.js` plans a whole ship from one number; `map.html` shows it and the game builds it.
 - Hull, corridors and shafts first, then districts (each near where its zone belongs), rooms, doors, lines, damp and condition.
 - Length, width and number of decks can be changed: 36 to 120 cells of 6 m, 8 to 18 cells, 2 to 9 decks.
 - Every pipe (air, water, coolant) is a way from its source to a room that needs it, along corridors, up and down only at shafts. So none stops in the middle of nowhere.

@@ -298,6 +298,17 @@ fn fall(p: vec3f, v: vec3f, t: f32) -> vec3f { return p + v * t - vec3f(0., 4.9 
   let a = i.c.a * k; return vec4f(encode(fog(i.c.rgb * e, i.w, i.pos.xy)).rgb * a, a);
 }
 
+// Animals and climbing robots: simple shapes at any angle, see bodies.js.
+struct CI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) a: vec4f, @location(3) q: vec4f, @location(4) s: vec3f, @location(5) c: vec4f };   // shape; place + taper, turn, half size, colour + glow
+struct CO { @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) l: vec3f };
+fn rotate(v: vec3f, q: vec4f) -> vec3f { let t = 2. * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+@vertex fn vsBody(i: CI) -> CO { let k = mix(1., i.a.w, i.p.y * .5 + .5); let l = i.p * i.s * vec3f(k, 1., k); let w = i.a.xyz + rotate(l, i.q); return CO(u.vp * vec4f(w, 1.), w, rotate(normalize(i.n / i.s), i.q), i.c, i.p); }
+@fragment fn fsBody(i: CO) -> @location(0) vec4f {
+  let n = normalize(i.n); let v = normalize(u.cam.xyz - i.w); let e = small(i.w, n, .12); let rim = 1. - max(dot(n, v), 0.); let c = i.c.rgb * (e * (.82 + .18 * n.y) + e * rim * rim * .5) + i.c.rgb * i.c.a * i.c.a * 14.;
+  return vec4f(encode(fog(c, i.w, i.pos.xy)).rgb, 1.);
+}
+@fragment fn fsShade(i: CO) -> @location(0) vec4f { let r = max(1. - dot(i.l.xz, i.l.xz), 0.); return vec4f(0., 0., 0., i.c.a * r * r); }
+
 // Glass and mirrors: pieces that hang in place, fall, or lie where they landed.
 @group(1) @binding(0) var tRefl: texture_2d<f32>;       // the rooms as the nearest mirror sees them
 @group(1) @binding(1) var sRefl: sampler;

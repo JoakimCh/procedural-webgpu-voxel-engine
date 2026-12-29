@@ -7,6 +7,7 @@ import { vis } from './rooms.js';
 import { frame } from './frame.js';
 import { objects } from './objects.js';
 import { resetBots } from './bots.js';
+import { resetLife } from './life.js';
 import { simulate, tourStart, home, stand } from './game.js';
 import { deck } from './deck.js';
 import { showPlace } from './travel.js';
@@ -37,7 +38,7 @@ export function hud() {
   $('gpu').replaceChildren(...(G.hasTime && g.length ? [...g.map(([k, v]) => row(k, v.toFixed(2) + ' ms', v / Math.max(tot, 1))), row('GPU total', tot.toFixed(2) + ' ms')] : [row('GPU timers', 'not offered by this browser')]));
 }
 export function benchStart() {
-  $('panel').close(); home(); resetBots(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], gpu: {}, n: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
+  $('panel').close(); home(); resetBots(); resetLife(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], gpu: {}, n: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
 }
 // Cost test: replay the same frames with one thing changed at a time. The baseline repeats to show the noise.
 // off: bits from the scene shader; n: samples; k: resolution scale; plain: no anisotropic filtering; pre: depth first
@@ -59,6 +60,6 @@ export const gpuName = () => { const a = G.adapter || {}; return [a.vendor, a.ar
 export function showResult(lines) { $('result').value = [`Build ${BUILD}`, ...lines].join('\n'); $('resultBox').hidden = false; $('panel').showModal(); hud(); $('resultBox').scrollIntoView(); }
 export function benchStep(ms) {
   const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
-  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped, robots ${st.robots ? 'on' : 'off'}, ${G.half ? 16 : 32}-bit, ship ${deck.S.seed}, ${deck.L}x${deck.W}x${deck.S.D}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
+  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped, robots ${st.robots ? 'on' : 'off'}, animals ${st.animals ? 'on' : 'off'}, ${G.half ? 16 : 32}-bit, ship ${deck.S.seed}, ${deck.L}x${deck.W}x${deck.S.D}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
 }
 export const resetClock = () => { ema = 16.7; ceilScale = 1; }, wake = () => { last = performance.now(); };

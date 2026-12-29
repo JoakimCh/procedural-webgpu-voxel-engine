@@ -4,6 +4,7 @@ import * as S from './shaders.js';
 import { QUALITY } from './config.js';
 import { G, SLOTS, st } from './state.js';
 import { MAXPARTS } from './objects.js';
+import { makeBodies, LAYOUT as BODY } from './bodies.js';
 import { MARKS } from './surfaces.js';
 import { FX } from './config.js';
 
@@ -62,7 +63,7 @@ export async function setup(progress) {
     step(G.build(4, 0)), step(G.build(1, 0, 'mirror')),
     shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: G.Qs.rays }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat), comp(mMip),
     post('first', 'rgba16float'), post('down', 'rgba16float'), post('upp', 'rgba16float', { color: one, alpha: one }), post('outp', G.fmt)]); G.P = G.full; G.debug = null; G.pProbeBot = null;
-  G.pMark = G.pBits = G.pHeld = G.pPane = G.pTank = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
+  G.pMark = G.pBits = G.pHeld = G.pPane = G.pTank = G.pBody = G.pShade = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
   { const dev = G.dev; dev.createComputePipelineAsync({ layout: pl(sceneL, probeL), compute: { module: mProbe, entryPoint: 'main', constants: { RAYS: G.Qs.rays, BOTS: 1 } } }).then(p => { if (G.dev === dev) G.pProbeBot = p; }).catch(e => console.error(e.message)); } // start-up does not wait for it
   const bg = (p, i, ...r) => G.dev.createBindGroup({ layout: p.getBindGroupLayout ? p.getBindGroupLayout(i) : p, entries: r.map((resource, binding) => ({ binding, resource })) }); G.bg = bg;
   G.bgProbe = bg(probeL, 0, G.sA.createView(), G.sB.createView(), { buffer: G.units }); G.bgFog = bg(fogL, 0, G.fog.createView()); G.bgPano = bg(G.pPano, 0, { buffer: G.panoU }, G.pano.createView());
@@ -91,13 +92,16 @@ async function hits(module, vtx, layout, sceneL) {
   const paint = await Promise.all([['marks', S.MARKART, t, N, MARKS.length, mips], ['tanks', S.TANKART, tankT, 256, 4, 7]].map(async ([name, code, ...r]) => [await dev.createComputePipelineAsync({ layout: 'auto', compute: { module: await shader(name, code), entryPoint: 'main' } }), ...r])); if (dev !== G.dev) return;
   const enc = dev.createCommandEncoder(), p = enc.beginComputePass(), group = (q, ...r) => dev.createBindGroup({ layout: q.getBindGroupLayout(0), entries: r.map((resource, binding) => ({ binding, resource })) });
   for (const [pipe, x, size, layers, levels] of paint) { p.setPipeline(pipe); p.setBindGroup(0, group(pipe, view(0, x))); p.dispatchWorkgroups(size / 8, size / 8, layers); p.setPipeline(G.pMip); for (let l = 1; l < levels; l++) { p.setBindGroup(0, group(G.pMip, view(l - 1, x), view(l, x))); const n = Math.ceil((size >> l) / 8); p.dispatchWorkgroups(n, n, layers); } } p.end(); dev.queue.submit([enc.finish()]);
-  const [a, b, c, e, f] = await Promise.all([
+  makeBodies(buf, BU);
+  const [a, b, c, e, f, g, h] = await Promise.all([
     pipe('vsMark', 'fsMark', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, markL] }), f32('vertex', 36, 'float32x3', 'float32x3', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthBias: -2, depthBiasSlopeScale: -1 } }),
     pipe('vsBit', 'fsBit', layout, f32('instance', 48, 'float32x4', 'float32x4', 'unorm8x4', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }),
     pipe('vsHeld', 'fs', layout, vtx, null, { cull: 'back', depth: { depthWriteEnabled: true } }),
     pipe('vsPane', 'fsPane', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, paneL] }), f32('vertex', 64, 'float32x4', 'float32x4', 'float32x4', 'float32x4'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthWriteEnabled: true } }),
-    pipe('vsTank', 'fsTank', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, tankL] }), f32('instance', 48, 'float32x4', 'float32x4', 'float32x4'), null, { depth: { depthWriteEnabled: true } })]);
-  if (dev === G.dev) { G.pMark = a; G.pBits = b; G.pHeld = c; G.pPane = e; G.pTank = f; }
+    pipe('vsTank', 'fsTank', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, tankL] }), f32('instance', 48, 'float32x4', 'float32x4', 'float32x4'), null, { depth: { depthWriteEnabled: true } }),
+    pipe('vsBody', 'fsBody', layout, BODY, null, { cull: 'back', depth: { depthWriteEnabled: true } }),
+    pipe('vsBody', 'fsShade', layout, BODY, { srcFactor: 'zero', dstFactor: 'one-minus-src-alpha' }, { depth: { depthBias: -2, depthBiasSlopeScale: -1 } })]);
+  if (dev === G.dev) { G.pMark = a; G.pBits = b; G.pHeld = c; G.pPane = e; G.pTank = f; G.pBody = g; G.pShade = h; }
 }
 
 // The picture a mirror shows. Made when a mirror first comes into view, let go when none has been for a while.

@@ -1,5 +1,7 @@
 // One frame: uniforms, then every GPU pass in order.
 import * as W from './world.js';
+import { drawBodies } from './bodies.js';
+import { showLife } from './life.js';
 import { add, basis, viewProj, mod, clamp } from './maths.js';
 import { cam, st, orbs, slots, slotOf, solid, info, G, grid, SLOTS } from './state.js';
 import { stream, cull, vis, inSun } from './rooms.js';
@@ -23,7 +25,7 @@ const U = new Float32Array(600), UM = new Float32Array(600), UR = new Float32Arr
 new Uint32Array(heldF.buffer)[8] = 0x7f7f7f7f; for (let k = 8; k < tints.length; k += W.INST) tints[k] = 0x7f7f7f7f;
 export function frame(dt, boot = false) {
   st.frame++; st.t += dt; st.lamps += (st.lampT - st.lamps) * Math.min(1, dt * 8); stream(boot ? 8 : 1); rebuildRooms(); placeObjects(); if (!boot) runImpacts(); moveMarks(); movePanes(objects.version); resize();
-  const B = basis(cam.yaw, cam.pitch), e = [cam.x, cam.y + (cam.bob || 0), cam.z], asp = G.canvas.width / G.canvas.height, ty = Math.tan(asp < 1 ? .62 : .54) * (asp < 1 ? 1.12 : 1), tx = ty * asp; st.lens = [tx, ty]; const vp = viewProj(B, e, tx, ty, .05, 90); cull(vp); const near = doorsSeen(vis), things = objectsSeen(vis);
+  const B = basis(cam.yaw, cam.pitch), e = [cam.x, cam.y + (cam.bob || 0), cam.z], asp = G.canvas.width / G.canvas.height, ty = Math.tan(asp < 1 ? .62 : .54) * (asp < 1 ? 1.12 : 1), tx = ty * asp; st.lens = [tx, ty]; const vp = viewProj(B, e, tx, ty, .05, 90); cull(vp); if (!boot) showLife(); const near = doorsSeen(vis), things = objectsSeen(vis);
   const FB = basis(cam.yaw + (cam.sway || 0), cam.pitch - .02), fp = add(add(add(e, B.r, .24), B.u, -.2), B.f, .05), fvp = viewProj(FB, fp, .76, .76, .08, 26);
   let bp = [0, 0, 0], bc = [0, 0, 0];
   if (st.flash) { let t = .1; for (; t < 14 && !solid(...add(fp, FB.f, t)); t += .12); bp = add(fp, FB.f, Math.max(t - .35, 0)); const q = add(fp, FB.f, t), i = Math.floor(q[0] / RS), j = Math.floor(q[2] / RS), s = slotOf(i, j), vy = Math.floor(q[1] * 4); let a = [.5, .5, .5]; if (s.vox && s.i === i && s.j === j && vy >= 0 && vy < VY) { const o = ((Math.floor(q[0] * 4) - i * VR) + VR * (vy + VY * (Math.floor(q[2] * 4) - j * VR))) * 4; if (o >= 0 && s.vox[o + 3] > 127) a = [0, 1, 2].map(k => s.vox[o + k] / 255); } const pw = 3.2 * Math.min(1, 3 * t * t / (t * t + 6) / 2); bc = [a[0] * pw, a[1] * .94 * pw, a[2] * .84 * pw]; }
@@ -53,8 +55,8 @@ export function frame(dt, boot = false) {
 
   // Sun shadow in two layers. Everything at rest is drawn once and kept; while something moves, that picture is copied and only the moving things are drawn on top.
   if ((grid.sunDirty || grid.sunRooms) && !grid.pending.size && !grid.inbox.length && (boot || st.frame & 1)) {
-    const D = doors.filter(d => d.has && inSun(d.j)), O = live.filter(o => sunny(o.z + 1)), swings = d => d.t > 0 && d.t < 1, moves = o => o.k === 'robot' || o.awake > 0 || o.t !== o.open;
-    const key = D.filter(swings).map(d => d.k) + '|' + O.filter(o => moves(o) && o.k !== 'robot').map(o => o.id), full = grid.sunRooms || key !== G.sunKey, w = tw(7, 'Sun shadow'); grid.sunDirty = grid.sunRooms = false; G.sunKey = key;
+    const D = doors.filter(d => d.has && inSun(d.j)), O = live.filter(o => sunny(o.z + 1)), swings = d => d.t > 0 && d.t < 1, moves = o => o.k === 'robot' || o.k === 'gardener' || o.awake > 0 || o.t !== o.open;
+    const key = D.filter(swings).map(d => d.k) + '|' + O.filter(o => moves(o) && o.k !== 'robot' && o.k !== 'gardener').map(o => o.id), full = grid.sunRooms || key !== G.sunKey, w = tw(7, 'Sun shadow'); grid.sunDirty = grid.sunRooms = false; G.sunKey = key;
     if (full) depthPass(G.sunBase, G.pSun, slots.map((s, id) => ({ s, id })).filter(x => x.s.ready && !x.s.out && inSun(x.s.j)), D.filter(d => !swings(d)), O.filter(o => !moves(o)), w && { querySet: G.qs, beginningOfPassWriteIndex: 14 });
     enc.copyTextureToTexture({ texture: G.sunBase }, { texture: G.sun }, [2048, 256]);
     depthPass(G.sun, G.pSun, [], D.filter(swings), O.filter(moves), w && (full ? { querySet: G.qs, endOfPassWriteIndex: 15 } : w), 'load');
@@ -76,7 +78,7 @@ export function frame(dt, boot = false) {
       const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (rect) { const a = Math.floor((rect[0] * .5 + .5) * rect[4]), b = Math.floor((.5 - rect[3] * .5) * rect[5]); p.setScissorRect(a, b, Math.max(1, Math.ceil((rect[2] * .5 + .5) * rect[4]) - a), Math.max(1, Math.ceil((.5 - rect[1] * .5) * rect[5]) - b)); } const main = z === G.vZ && P.count === 4;
       if (main && held) { p.setPipeline(G.pHeld); p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); const [a, n] = G.meshes.props[held.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + a, SLOTS * W.MAXV, HELD); }   // nearest, so first
       if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, near, things, lod); } const t = drawRooms(p, list, ds, os, lod, P.main);
-      if (main) { drawMarks(p, vis); drawTanks(p, vis); drawPanes(p, vis, glass); }
+      if (main) { drawBodies(p); drawMarks(p, vis); drawTanks(p, vis); drawPanes(p, vis, glass); }
       orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); p.setPipeline(P.sky); p.draw(3); if (main) drawDebris(p); p.end(); return t;
     };
     if (mirror) scene(G.pMirror, G.bgMirror, { view: G.vMir, storeOp: 'store' }, G.vMz, tw(6, 'Floor mirror'), 5);

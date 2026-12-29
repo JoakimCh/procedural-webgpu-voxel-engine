@@ -27,7 +27,7 @@ export function moveDoors(dt) {
   for (const d of doors) {
     if (!d.has || !slots[d.id].ready) continue;
     const x = d.i * RS + (d.ax ? 3 : .125), z = d.j * RS + (d.ax ? .125 : 3), near = (p, deep, wide) => Math.abs((d.ax ? p.z : p.x) - (d.ax ? z : x)) < deep && Math.abs((d.ax ? p.x : p.z) - (d.ax ? x : z)) < wide;
-    if (near(cam, 2, 1.6) || orbs.some(o => o.on && near({ x: o.p[0], z: o.p[2] }, .3, .8)) || beside.some(o => near(o, o.k === 'robot' ? 1.25 : .55, 1))) d.hold = d.plan?.lock ? 0 : .8; else d.hold -= dt;   // lock: set in the plan's door, for a game that wants keys
+    if (near(cam, 2, 1.6) || orbs.some(o => o.on && near({ x: o.p[0], z: o.p[2] }, .3, .8)) || beside.some(o => near(o, o.k === 'robot' || o.k === 'gardener' ? 1.25 : .55, 1))) d.hold = d.plan?.lock ? 0 : .8; else d.hold -= dt;   // lock: set in the plan's door, for a game that wants keys
     const t = clamp(d.t + (d.hold > 0 ? dt : -dt) * SPEED, 0, 1); if (t === d.t) continue;
     d.t = t; d.s = TRAVEL * t * t * (3 - 2 * t);
     if (inSun(d.j)) grid.sunDirty = true; // only the window row's doors ever stand in the sun

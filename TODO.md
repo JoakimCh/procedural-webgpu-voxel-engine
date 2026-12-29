@@ -3,7 +3,8 @@
 Ticked when it is built, checked and on `main`. New ideas go in as soon as they come up.
 
 ## Next
-- [x] Light that rests: no patches drifting over still walls, and robot light and shadow that follow the robot
+- [x] Light that rests: no patches drifting over still walls (drifts about 40 % less on the PC)
+- [ ] Robot light and shadow that follow the robot without lagging behind
 - [ ] Darker corners: soft shadow where ducts, pipes and furniture meet a wall, floor or ceiling
 - [x] Climbing creatures cast a shadow from the flashlight
 - [x] The mouse looks around after a click, without dragging

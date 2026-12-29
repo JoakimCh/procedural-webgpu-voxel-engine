@@ -274,38 +274,42 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   var q = u.vp * vec4f(w, 1.); q.z *= .1; return VO(q, w, wn, v.c, v.uv * 8., u32(round(v.n.w * 127.)), 1., v.turn.zw - w.xz);
 }
 
-// Marks: thin patches with their own colour. Lit per corner; the largest is a hand wide, so light hardly changes across one.
+// Marks: thin patches with their own colour.
 @group(1) @binding(0) var tMark: texture_2d_array<f32>;
 @group(1) @binding(1) var sMark: sampler;
-struct MO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat, either) l: u32, @location(2) e: vec3f, @location(3) k: f32 };
+struct MO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat, either) l: u32, @location(2) w: vec3f, @location(3) @interpolate(flat, either) n: vec3f, @location(4) k: f32 };
 @vertex fn vsMark(@location(0) p: vec3f, @location(1) t: vec3f, @location(2) n: vec3f) -> MO {
-  let d = distance(p, u.cam.xyz); if (d > 24.) { return MO(vec4f(0., 0., 2., 1.), t.xy, 0u, vec3f(0.), 0.); }
-  let L = normalize(u.flashP.xyz - p); let e = irr(probe(p + n * .135), n) + u.sunC.rgb * sunVis(p + n * .02) * max(dot(n, u.sunD.xyz), 0.) + flash(p + n * .02, false).rgb * max(dot(n, L), 0.); return MO(u.vp * vec4f(p, 1.), t.xy, u32(t.z), e, exp(-d * .06) * smoothstep(24., 14., d));
+  let d = distance(p, u.cam.xyz); return MO(select(vec4f(0., 0., 2., 1.), u.vp * vec4f(p, 1.), d < 24.), t.xy, u32(t.z), p, n, exp(-d * .06) * smoothstep(24., 14., d));
 }
-@fragment fn fsMark(i: MO) -> @location(0) vec4f { let m = textureSample(tMark, sMark, i.uv, i.l) * i.k; return vec4f(encode(m.rgb / max(m.a, .004) * i.e).rgb * m.a, m.a); }
+fn small(p: vec3f, n: vec3f, wrap: f32) -> vec3f {      // light for marks and pieces: they cover few pixels, so no tricks
+  let l = max(vec2f(dot(n, u.sunD.xyz), dot(n, normalize(u.flashP.xyz - p))), vec2f(0.)); let k = mix(l, vec2f(.45), wrap); return irr(probe(p + n * .1), n) + u.sunC.rgb * sunVis(p + n * .02) * k.x + flash(p + n * .02, false).rgb * k.y;
+}
+@fragment fn fsMark(i: MO) -> @location(0) vec4f { let m = textureSample(tMark, sMark, i.uv, i.l) * i.k; if (m.a < .004) { discard; } return vec4f(encode(m.rgb / m.a * small(i.w, i.n, 0.)).rgb * m.a, m.a); }
 
-// Flying pieces. All the work is per vertex, light included, so a pixel only reads a colour.
+// Flying pieces. The vertex shader moves them.
 struct BI { @location(0) p: vec4f, @location(1) v: vec4f, @location(2) c: vec4f, @location(3) s: vec3f };   // place + birth, speed + landing time, colour + kind, size + life + luck
-struct BO { @builtin(position) pos: vec4f, @location(0) c: vec4f, @location(1) q: vec3f };
+struct BO { @builtin(position) pos: vec4f, @location(0) c: vec4f, @location(1) q: vec3f, @location(2) @interpolate(flat, either) kind: u32, @location(3) @interpolate(flat, either) w: vec3f };
 fn fall(p: vec3f, v: vec3f, t: f32) -> vec3f { return p + v * t - vec3f(0., 4.9 * t * t, 0.); }
 @vertex fn vsBit(@builtin(vertex_index) id: u32, i: BI) -> BO {
-  let t = u.cam.w - i.p.w; let life = i.s.y; let kind = u32(round(i.c.a * 255.)); if (t < 0. || t >= life) { return BO(vec4f(0., 0., 2., 1.), vec4f(0.), vec3f(0.)); }
+  let t = u.cam.w - i.p.w; let life = i.s.y; let kind = u32(round(i.c.a * 255.)); if (t < 0. || t >= life) { return BO(vec4f(0., 0., 2., 1.), vec4f(0.), vec3f(0.), 0u, vec3f(0.)); }
   let q = vec2f(f32(id & 1u), f32(id >> 1u)) * 2. - 1.; let r = u.right.xyz; let up = u.up.xyz; let age = t / life; let land = i.v.w; var p = i.p.xyz; var w = p; var c = i.c.rgb; var a = 1.;
   if (kind == 1u) {                                      // dust: slows down, spreads, thins out
     p += i.v.xyz * (1. - exp(-3. * t)) / 3.; let s = i.s.x * (1. + 2.6 * sqrt(age)); w = p + (r * q.x + up * q.y) * s; a = .34 * (1. - age) * (1. - age) * smoothstep(.15, .5, distance(p, u.cam.xyz));
   } else if (kind == 4u) { let s = i.s.x * (1. - age * .5); let k = i.s.z * 6.; w = p + (r * (q.x * cos(k) - q.y * sin(k)) + up * (q.x * sin(k) + q.y * cos(k))) * s; }
   else if (kind == 2u) {                                 // spark: a streak along its path
-    p = fall(p, i.v.xyz, t); let v = i.v.xyz - vec3f(0., 9.8 * t, 0.); let e = u.cam.xyz - p; w = p + normalize(cross(v, e)) * q.x * i.s.x * max(1., length(e) * .35) + v * .012 * (q.y - 1.); c *= (1. - age) * 2.5;
+    p = fall(p, i.v.xyz, t); let v = i.v.xyz - vec3f(0., 9.8 * t, 0.); let e = u.cam.xyz - p; w = p + normalize(cross(v, e)) * q.x * i.s.x * max(1., length(e) * .35) + v * .008 * (q.y - 1.); c *= (1. - age) * 2.5;
   } else {                                               // chip or drop: flies, hops once, lies still, shrinks away
     p = fall(p, i.v.xyz, min(t, land)); var turn = i.s.z * 40. + min(t, land) * (8. + 30. * i.s.z); if (t > land) { let vy = (9.8 * land - i.v.y) * .28; let h = clamp(t - land, 0., vy * .204); p += vec3f(i.v.x * .3 * h, vy * h - 4.9 * h * h + .004, i.v.z * .3 * h); turn += h * 14.; }
     let s = i.s.x * smoothstep(1., .85, age); let ax = normalize(vec3f(sin(turn), .4 + cos(turn), sin(i.s.z * 50.))); let x = normalize(cross(ax, vec3f(.31, .2, .93))); let y = cross(ax, x);
     if (kind == 3u) { w = p + (r * q.x * .5 + up * q.y) * s; } else { w = p + (x * q.x * (.6 + .4 * i.s.z) + y * q.y) * s + ax * q.x * q.y * s * .45; }
   }
-  let o = u.vp * vec4f(w, 1.); if (kind == 2u || kind == 4u) { return BO(o, vec4f(encode(c * 3.).rgb * select(1., .8 - .6 * age, kind == 4u), 0.), vec3f(q, select(0., 1., kind == 4u))); }
-  let s = probe(p + (u.cam.xyz - p) * .02); var e = irr(s, normalize(vec3f(0., 1., 0.) + (u.cam.xyz - p) / max(distance(p, u.cam.xyz), .01))) + u.sunC.rgb * sunVis(p) * .4 + flash(p, false).rgb * .5; if (kind == 3u) { e *= 1.6; }
-  let px = (o.xy / o.w * vec2f(.5, -.5) + .5) * u.res.xy; return BO(o, vec4f(encode(fog(c * e, p, px)).rgb * a, a), vec3f(q, select(0., 1., kind == 1u)));
+  let o = u.vp * vec4f(w, 1.); if (kind == 2u || kind == 4u) { return BO(o, vec4f(encode(c * 3.).rgb * select(1., .8 - .6 * age, kind == 4u), 0.), vec3f(q, select(0., 1., kind == 4u)), kind, p); }
+  return BO(o, vec4f(c * select(1., 1.6, kind == 3u), a), vec3f(q, select(0., 1., kind == 1u)), kind, p);
 }
-@fragment fn fsBit(i: BO) -> @location(0) vec4f { let r = 1. - dot(i.q.xy, i.q.xy) * i.q.z; return i.c * max(r, 0.) * max(r, 0.); }
+@fragment fn fsBit(i: BO) -> @location(0) vec4f {
+  let r = 1. - dot(i.q.xy, i.q.xy) * i.q.z; if (r <= 0.) { discard; } let k = r * r; if (i.kind == 2u || i.kind == 4u) { return i.c * k; }
+  let e = small(i.w, normalize(vec3f(0., 1., 0.) + normalize(u.cam.xyz - i.w)), 1.); let a = i.c.a * k; return vec4f(encode(fog(i.c.rgb * e, i.w, i.pos.xy)).rgb * a, a);
+}
 
 @fragment fn fsNone() -> @location(0) vec4f { return vec4f(0.); }   // depth-first test
 

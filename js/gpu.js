@@ -32,7 +32,8 @@ export async function setup(progress) {
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, fc = F | C;
   const t = (viewDimension = '2d', sampleType = 'float') => ({ texture: { viewDimension, sampleType } }), smp = type => ({ sampler: { type } });
   const defs = [{ buffer: {} }, smp('filtering'), smp('filtering'), smp('filtering'), smp('comparison'), t('3d'), t('3d'), t('3d'), t('2d-array'), t('2d-array'), t(), t('2d', 'depth'), t('2d', 'depth'), t('3d'), t(), t(), t(), t(), smp('filtering')];
-  const sceneL = G.dev.createBindGroupLayout({ entries: defs.map((d, binding) => ({ binding, visibility: V | fc, ...d })) });
+  // Vertex shaders may read the uniforms only. With textures here too, all geometry waits for the light update: +0.7 ms on a Mali-G52, even unused.
+  const sceneL = G.dev.createBindGroupLayout({ entries: defs.map((d, binding) => ({ binding, visibility: binding ? fc : V | fc, ...d })) });
   const depthL = G.dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: V, buffer: {} }] });
   const L = 'linear', cl = 'clamp-to-edge';
   const matS = maxAnisotropy => G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), sMat = matS(G.Qs.aniso), sMat1 = matS(1), sGrid = G.dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: cl, addressModeW: cl });

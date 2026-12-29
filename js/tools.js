@@ -27,6 +27,6 @@ export function moveTools(dt) {
 export function heldRow(out, w) {
   const T = TOOLS[hand.tool], s = hand.t; let [x, y, z] = T.at, tilt = 0, yaw = T.yaw; const walk = Math.min(1, Math.hypot(cam.vx, cam.vz) / 2.6), f = (cam.walk || 0) * 2.1; x += Math.sin(f) * .006 * walk; y -= Math.abs(Math.cos(f)) * .006 * walk;
   if (T.damage === 'bullet') { const k = Math.exp(-s * 16) * Math.min(1, s * 90); tilt = k * .22; z += k * .05; }
-  else if (s < T.wait) { const k = s / T.wait, hit = k < .3 ? k / .3 : 1 - (k - .3) / .7, e = hit * hit * (3 - 2 * hit); tilt = -1.15 * e + .5 * Math.sin(Math.min(1, k * 6) * Math.PI) * (k < .17 ? 1 : 0); x -= .12 * e; y += .1 * e; z -= .16 * e; yaw += .35 * e; }
+  else if (s < T.wait) { const k = s / T.wait, hit = k < .3 ? k / .3 : 1 - (k - .3) / .7, e = hit * hit * (3 - 2 * hit); tilt = -.8 * e + .5 * Math.sin(Math.min(1, k * 6) * Math.PI) * (k < .17 ? 1 : 0); x -= .12 * e; y += .2 * e; z -= .16 * e; yaw += .35 * e; }
   out[w] = x; out[w + 1] = y; out[w + 2] = z; out[w + 3] = yaw; out[w + 4] = Math.cos(tilt); out[w + 5] = Math.sin(tilt); out[w + 6] = hand.home[0]; out[w + 7] = hand.home[1];
 }

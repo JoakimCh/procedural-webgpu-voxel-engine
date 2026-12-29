@@ -1,5 +1,5 @@
 // Bullet holes and dents. A mark is cut out of the triangles it lies on, so it wraps edges and never hangs in the air, and a
-// surface without marks costs nothing. They are drawn over the picture with their own colour, lit at the corners only.
+// surface without marks costs nothing. They are drawn over the picture with their own colour.
 import { FX } from './config.js';
 import { MARKS } from './surfaces.js';
 import { G } from './state.js';

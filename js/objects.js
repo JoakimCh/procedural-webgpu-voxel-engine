@@ -33,7 +33,7 @@ export function loadRoom(s, list) { // returns true when the voxels from the wor
 }
 
 // ============================================================ voxels
-const keyOf = o => { const K = KINDS[o.k]; if (K.solids) return o.moving ? '' : [Math.round(o.x * 4), Math.round(o.z * 4), o.t > .75, !!o.lit].join(); if (K.cells === false || (K.open && o.t > .25)) return ''; const s = sizeOf(o); return [o.x - s.hx, o.x + s.hx, o.y, o.y + s.h, o.z - s.hz, o.z + s.hz].map(v => Math.ceil(v * 4 - .5)).join(); };
+const keyOf = o => { const K = KINDS[o.k]; if (K.solids) return o.moving ? '' : [Math.round(o.x * 4), Math.round(o.y * 4), Math.round(o.z * 4), o.t > .75, !!o.lit].join(); if (K.cells === false || (K.open && o.t > .25)) return ''; const s = sizeOf(o); return [o.x - s.hx, o.x + s.hx, o.y, o.y + s.h, o.z - s.hz, o.z + s.hz].map(v => Math.ceil(v * 4 - .5)).join(); };
 const dirty = new Set();
 export const markDirty = s => dirty.add(s);
 const deckOf = o => o.d ?? deck.d, touching = (o, s) => { const z = sizeOf(o); return deckOf(o) === s.d && o.x + z.hx > s.i * RS && o.x - z.hx < s.i * RS + RS && o.z + z.hz > s.j * RS && o.z - z.hz < s.j * RS + RS; };
@@ -99,8 +99,9 @@ export function moveObjects(dt) {
     if (o.awake > 0 && K.push) {
       o.awake -= dt; const s = Math.exp(-dt * 9); for (const [ax, v] of [[0, 'vx'], [2, 'vz']]) { if (Math.abs(o[v]) > .03) { if (!shove(o, ax, o[v] * dt)) o[v] = 0; } else o[v] = 0; o[v] *= s; }
       // Fall until something holds it.
-      if (o.y > .25) { o.vy -= 9 * dt; let d = o.vy * dt; const old = boxOf(o); for (let n = 0; n < 6; n++) { const b = [...old]; b[1] += d; b[4] += d; if (!wallHit(b, old) && !live.some(q => { if (q === o || !close(q, o, .01)) return false; return bars(b, old, q); })) break; d /= 2; if (n === 5 || d > -.0005) { d = 0; o.vy = 0; } }
-      const y = Math.max(.25, o.y + d); if (y !== o.y) { o.y = y; o.awake = .5; objects.version++; } else o.vy = 0; } else o.vy = 0;
+      const low = o.base ?? .25;      // what it stands on at the least: the deck, or the floor of a lift
+      if (o.y > low) { o.vy -= 9 * dt; let d = o.vy * dt; const old = boxOf(o); for (let n = 0; n < 6; n++) { const b = [...old]; b[1] += d; b[4] += d; if (!wallHit(b, old) && !live.some(q => { if (q === o || !close(q, o, .01)) return false; return bars(b, old, q); })) break; d /= 2; if (n === 5 || d > -.0005) { d = 0; o.vy = 0; } }
+      const y = Math.max(low, o.y + d); if (y !== o.y) { o.y = y; o.awake = .5; objects.version++; } else o.vy = 0; } else o.vy = 0;
     }
     const k = keyOf(o); if (k === o.cells) continue;
     const on = slotsOf(o); for (const s of new Set([...on, ...o.on])) if (s.ready) dirty.add(s); o.on = on; o.cells = k;

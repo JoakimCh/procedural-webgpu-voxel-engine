@@ -1,9 +1,10 @@
 // Getting about the ship: the label that says where you are, lifts, stairs and trams, and the panel for loading another ship.
 import { cam, st, $, store } from './state.js';
 import { deck, deckName, roomAt, shaftAt } from './deck.js';
-import { climbTip } from './climb.js';
+import { climbTip, climbing } from './climb.js';
 import { crawlWays, crawlTip } from './crawlway.js';
 import { tramWays, tramTip } from './tram.js';
+import { liftWays, liftTip, inLift } from './lift.js';
 import { DEFAULTS, LIMITS, FEATURES } from './ship.js';
 import { tab, closeMenu } from './menu.js';
 import { stand, cellOf } from './game.js';
@@ -11,16 +12,15 @@ import { stand, cellOf } from './game.js';
 export const travel = { busy: false, go: null, cross: null, load: null, ways: [] };   // go(deck, place), cross(up) and load(options) are filled in by main.js
 const title = r => { const n = r.kind || r.name; return n[0].toUpperCase() + n.slice(1); };
 
-// What a button can do from here, as [label, action]: a lift that runs, a tram. Ladders and stairs are climbed, see climb.js.
+// What a button can do from here, as [label, action]: call a lift, choose a deck or a stop. Ladders and stairs are climbed, see climb.js.
 function ways() {
   if (cam.inside) return crawlWays();
-  const [i, j] = cellOf(cam), r = roomAt(i, j), s = r && shaftAt(i, j);
-  if (s?.type === 'lift') { if (!r.live || s.stuck) return []; const all = []; for (let d = s.from; d <= s.to; d++) if (d !== deck.d) all.push([`Deck ${deckName(d)}`, () => travel.go(d, () => stand(i, j, cam.yaw))]); return all; }
+  const l = liftWays(); if (l.length) return l;
   const t = tramWays(); return t.length ? t : crawlWays();
 }
 let shown = '';
 export function showPlace() {
-  const r = roomAt(...cellOf(cam)); if (!r) return; const w = st.bench || travel.busy ? [] : ways(), tip = crawlTip() || climbTip() || tramTip(), key = r.id + '|' + deck.d + '|' + tip + '|' + w.map(x => x[0]); if (key === shown) return; shown = key;
+  const r = roomAt(...cellOf(cam)); if (!r) return; const w = st.bench || travel.busy ? [] : ways(), tip = crawlTip() || (climbing() ? climbTip() : inLift() ? liftTip() : [liftTip(), climbTip()].filter(Boolean).join('. ')) || tramTip(), key = r.id + '|' + deck.d + '|' + tip + '|' + w.map(x => x[0]); if (key === shown) return; shown = key;
   const [a, b] = $('where').children; a.textContent = cam.inside ? 'Behind the walls' : title(r); const s = shaftAt(...cellOf(cam)); b.textContent = tip || `${r.code}, deck ${deckName(deck.d)}, ${r.state}${s?.stuck ? ', out of order' : ''}${r.lamps === 'on' ? '' : r.lamps === 'off' ? ', no power' : ', emergency light'}`;
   travel.ways = w; $('ways').replaceChildren(...w.map(([label, f]) => { const e = document.createElement('button'); e.textContent = label; e.onclick = f; return e; }));
 }

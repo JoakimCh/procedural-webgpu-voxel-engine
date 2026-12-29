@@ -52,6 +52,8 @@ export const FEATURES = {
 };
 export const SYSTEMS = { air: 'air plant', water: 'water treatment', power: 'reactor', coolant: 'coolant plant' };
 export const deckLetter = (d, decks) => String.fromCharCode(64 + decks - d);   // the decks' names, A at the top: on signs, maps, buttons and in location codes
+// A lift's shaft within its cell (metres), and the car in it: its middle, half its size, and where its front is from the middle.
+export const SHAFT = { x0: 1.5, x1: 4.5, z0: .25, z1: 2.25, wall: 2.5, door: [2.25, 3.75, 2.5] }, SHAFT_CAR = { x: 3, z: 1.25, hx: 1.3, hz: .88, front: .95 };
 export const OUT = -1, VOID = -2, ARCH = 'arch', DOOR = 'door', BULKHEAD = 'bulkhead', GALLERY = 'gallery', HATCH = 'hatch';
 
 const step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -78,7 +80,7 @@ export function planShip(options = {}) {
   // ---- tram: on ships of 360 m and more, a tunnel under the atrium with a stop at every crossing, a few steps from its lift
   let tram = null; if (!off.has('tram') && L >= 60 && hallD[0] > 0) { const d = hallD[0] - 1, z = W / 2 - 1, xs = cross.filter(x => isWay(get(x, z, d))); if (xs.length > 2) { xs.forEach((x, k) => { const r = rooms[get(x, z, d)]; r.type = 'station'; if (k) add('tram', d, xs[k - 1] + 1, z, x - xs[k - 1] - 1, 1); }); tram = { d, z, stops: xs.map(x => ({ x })) }; } }
   // ---- shafts: lifts on one side, stairs on the other, straight through every deck they reach
-  const shafts = []; cross.forEach((x, k) => { for (const [type, z] of [['lift', s0 - 1], ['stairs', s1 + 1]]) { if (type === 'stairs' && k % 2 && cross.length > 3) continue; const ds = []; for (let d = 0; d < D; d++) if (get(x, z, d) === FREE && isWay(get(x, z < W / 2 ? z + 1 : z - 1, d))) ds.push(d); if (ds.length > 1) { ds.forEach(d => add(type, d, x, z, 1, 1, { shaft: shafts.length })); shafts.push({ type, x, z, from: ds[0], to: ds.at(-1) }); } } });
+  const shafts = []; cross.forEach((x, k) => { for (const [type, z] of [['lift', s0 - 1], ['stairs', s1 + 1]]) { if (type === 'stairs' && k % 2 && cross.length > 3) continue; const ds = []; for (let d = 0; d < D; d++) if (get(x, z, d) === FREE && isWay(get(x, z < W / 2 ? z + 1 : z - 1, d))) { if (ds.length && ds.at(-1) !== d - 1) { if (ds.length > 1) break; ds.length = 0; } ds.push(d); } if (ds.length > 1) { ds.forEach(d => add(type, d, x, z, 1, 1, { shaft: shafts.length })); shafts.push({ type, x, z, from: ds[0], to: ds.at(-1) }); } } });
 
   // ---- districts: every stretch between two crossings, on every deck, gets a zone near where that zone belongs
   const edges = [-1, ...cross, L - 1], districts = []; for (let d = 0; d < D; d++) for (let k = 0; k < count; k++) { let n = 0; for (let x = edges[k] + 1; x <= edges[k + 1]; x++) for (let z = 0; z < W; z++) if (get(x, z, d) === FREE) n++; if (n) districts.push({ d, k, x0: edges[k] + 1, x1: edges[k + 1], cells: n, zone: null }); }
@@ -178,6 +180,7 @@ export function planShip(options = {}) {
   if (tram) { tram.stops.forEach(s => { const q = districts.find(q => q.d === tram.d + 1 && s.x >= q.x0 && s.x <= q.x1), t = P.shafts.find(t => t.x === s.x && t.type === 'lift'); s.name = 'T' + (tram.stops.indexOf(s) + 1) + ' ' + q.zone; s.lift = !!t; }); const dark = rooms.filter(r => r.type === 'tram' && !r.live), r = dark.length ? pick(dark) : pick(rooms.filter(r => r.type === 'tram')); tram.car = { x: r.x + Math.floor(rnd() * r.w), stranded: !r.live }; }   // it stopped where the power went
   // Some lifts are stuck, some stairs are buried between two decks. Ladders always leave a way, or the rubble is taken away again.
   const luck = random(o.seed + 4711); for (const s of shafts) { s.stuck = false; s.blocked = []; if (s.type === 'stairs') { if (off.has('stairs')) { s.type = 'well'; for (let d = s.from; d <= s.to; d++) rooms[get(s.x, s.z, d)].kind = 'ladder well'; } else if (!off.has('broken')) for (let d = s.from; d < s.to; d++) if (luck() < .3) s.blocked.push(d); } else if (!off.has('broken')) s.stuck = luck() < .35; }
+  for (const s of shafts) if (s.type === 'lift') s.at = s.stuck ? s.from + Math.floor(luck() * (s.to - s.from)) + .35 + .3 * luck() : s.from + Math.floor(luck() * (s.to - s.from + 1));   // where the car stands, in decks: a stuck one hangs in between
   P.climbable = () => { next.forEach(a => a.length = 0); const both = (a, b) => { next.get(a).push(b); next.get(b).push(a); }; for (const k of linked.keys()) both(Math.floor(k / 32768), k % 32768); for (const s of shafts) for (let d = s.from; d < s.to; d++) if (!s.blocked.includes(d)) both(get(s.x, s.z, d), get(s.x, s.z, d + 1)); for (const l of ladders) both(get(l.x, l.z, l.d), get(l.x, l.z, l.d + 1)); const f = rooms.find(r => r.type === 'corridor').id, seen = new Set([f]), Q = [f]; for (const a of Q) for (const b of next.get(a)) if (!seen.has(b)) { seen.add(b); Q.push(b); } return seen.size; };   // rooms a person can get to without any lift running
   for (const s of shafts) if (s.blocked.length && P.climbable() < seen.size) s.blocked = [];
   P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.signs = signs(P); return P;

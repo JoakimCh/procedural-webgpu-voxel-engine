@@ -2,6 +2,7 @@
 // streaming, the robots and the far view ask about one deck. The page and the worker each hold a copy of the same data.
 import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD, INSET, thickSide, deckLetter } from './ship.js';
 import { has, UP, DOWN, LANE, HOLE } from './crawl.js';
+import { SHAFT as WELL } from './ship.js';
 export { INSET };
 
 export const SOLID = 0, DOOR = 1, OPENING = 2, WIN = 3, GAP = 4;     // what is between two cells. GAP: nothing, both are the same room
@@ -65,7 +66,7 @@ const shaftAt = (i, j) => { const r = roomAt(i, j); return r?.shaft === undefine
 // the wall. Not where a corridor goes on: thick() says which of the four walls of a cell are like that.
 const thick = (i, j, wall) => { const t = edge(wall >> 1, i + (wall === 1), j + (wall === 3)); return thickSide(roomAt(i, j)?.type, roomAt(i + [-1, 1, 0, 0][wall], j + [0, 0, -1, 1][wall])?.type, t !== SOLID && t !== WIN); };
 const anchor = (i, j, wall) => thick(i, j, wall) ? [[INSET + .07, 3, 1], [6 - INSET - .07, 3, 3], [3.05, INSET + .07, 0], [3.05, 6 - INSET - .07, 2]][wall] : [[.32, 3, 1], [(roomId(i + 1, j) < 0 ? 5.75 : 6) - .07, 3, 3], [3.05, .32, 0], [3.05, (roomId(i, j + 1) < 0 ? 5.75 : 6) - .07, 2]][wall];
-const plain = (i, j, d) => onDeck(d, () => [0, 1, 2, 3].filter(k => edge(k >> 1, i + (k === 1), j + (k === 3)) === SOLID));   // a flight needs a wall without openings on both of its decks
+const plain = (i, j, d) => onDeck(d, () => [0, 1, 2, 3].filter(k => edge(k >> 1, i + (k === 1), j + (k === 3)) === SOLID && !(k === 2 && shaftAt(i, j)?.type === 'lift')));   // a flight needs a wall without openings on both of its decks
 // at: where it stands, the anchor of its wall. Where the hull ends sooner on one of its two decks, that one counts for both.
 function climbsAt(i, j) { const { d } = deck, all = flights(i, j); for (const c of all) { const p = anchor(i, j, c.wall), q = onDeck(d + (c.up ? 1 : -1), () => anchor(i, j, c.wall)), inner = c.wall & 1 ? Math.min : Math.max; c.at = [inner(p[0], q[0]), inner(p[1], q[1]), p[2]]; } return all; }
 function flights(i, j) {
@@ -77,6 +78,7 @@ function flights(i, j) {
 function holesAt(i, j) {
   const key = i + j * 4096; let out = holes.get(key); if (out) return out; holes.set(key, out = []); const r4 = v => Math.round(v * 4) / 4;
   for (const c of climbsAt(i, j)) { const a = c.at, [u0, u1, v] = c.kind === 'stairs' ? [-.5, 1.25, 1.2] : [-.5, .5, .95], p = local(a, u0, 0), q = local(a, u1, v); out.push({ up: c.up, x0: r4(Math.min(p[0], q[0])), x1: r4(Math.max(p[0], q[0])), z0: r4(Math.min(p[1], q[1])), z1: r4(Math.max(p[1], q[1])), c }); }
+  const lift = shaftAt(i, j); if (lift?.type === 'lift') for (const [to, up] of [[deck.d + 1, true], [deck.d - 1, false]]) if (to >= lift.from && to <= lift.to) out.push({ up, lift: true, x0: WELL.x0, x1: WELL.x1, z0: WELL.z0, z1: WELL.z1 });
   const b = crawlAt(i, j); if (b) for (let k = 0; k < 4; k++) for (const [bit, up] of [[UP, true], [DOWN, false]]) if (has(b, bit, k)) { const [e, f] = LANE[k & 1], [g, h] = HOLE; out.push({ up, inner: true, ...(k < 2 ? { x0: e, x1: f, z0: g, z1: h } : { x0: g, x1: h, z0: e, z1: f }) }); }
   return out;
 }

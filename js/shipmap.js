@@ -3,6 +3,7 @@
 // show another ship than the one you walk through. D: a deck, see newDeck() there.
 import { ZONE_COLOURS, INSET, ARCH, GALLERY, BULKHEAD, HATCH } from './ship.js';
 import { SOLID, DOOR, WIN, GAP } from './deck.js';
+import { SHAFT as WELL, SHAFT_CAR } from './ship.js';
 import { crawlBoxes, has, RUN, SHAFT, UP, DOWN } from './crawl.js';
 
 export const WAYS = new Set(['corridor', 'atrium', 'station', 'tram']);
@@ -26,7 +27,8 @@ export function paintDeck(p, D, area, fill = shade) {
 export function paintClimbs(p, D, area) {
   const box = (x, z, w, h, c) => { p.fillStyle = c; p.fillRect(x, z, w, h); }, cross = (x, z) => { p.strokeStyle = INK.broken; p.lineWidth = .7; p.beginPath(); p.moveTo(x - 1.2, z - 1.2); p.lineTo(x + 1.2, z + 1.2); p.moveTo(x + 1.2, z - 1.2); p.lineTo(x - 1.2, z + 1.2); p.stroke(); };
   each(D, area, (i, j) => { const s = D.shaftAt(i, j), X = i * 6, Z = j * 6;
-    if (s?.type === 'lift') { p.fillStyle = INK.climb; for (const d of [-1, 1]) { p.beginPath(); p.moveTo(X + 1.8, Z + 3 + d * .5); p.lineTo(X + 4.2, Z + 3 + d * .5); p.lineTo(X + 3, Z + 3 + d * 2.2); p.fill(); } if (s.stuck) cross(X + 3, Z + 3); return; }
+    if (s?.type === 'lift') { p.fillStyle = INK.wall; p.fillRect(X + WELL.x0 - .25, Z + WELL.z0, WELL.x1 - WELL.x0 + .5, WELL.wall - WELL.z0); const car = Math.abs(s.at - D.deck.d) < .5; if (car) { p.fillStyle = s.stuck ? INK.broken : INK.door; p.fillRect(X + SHAFT_CAR.x - SHAFT_CAR.hx, Z + SHAFT_CAR.z - SHAFT_CAR.hz, 2 * SHAFT_CAR.hx, 2 * SHAFT_CAR.hz); }   // the shaft, and the car if it is at this deck
+      p.fillStyle = INK.climb; for (const d of [-1, 1]) { p.beginPath(); p.moveTo(X + 2.1, Z + 4 + d * .3); p.lineTo(X + 3.9, Z + 4 + d * .3); p.lineTo(X + 3, Z + 4 + d * 1.4); p.fill(); } if (s.stuck) cross(X + 3, Z + 4); return; }
     for (const c of D.climbsAt(i, j)) { const [x, z] = c.at, side = c.wall < 2, long = c.kind === 'stairs' ? 3.4 : 1.4, out = c.wall & 1 ? -1.1 : 0; for (let e = 0; e <= 4; e++) { const o = -long / 2 + long * e / 4 - .12; side ? box(X + x + out, Z + z + o, 1.1, .24, INK.climb) : box(X + x + o, Z + z + out, .24, 1.1, INK.climb); } if (c.blocked) cross(X + x + (side ? out + .5 : 0), Z + z + (side ? 0 : out + .5)); } });
 }
 // The crawlways: the very boxes that are cut out of the walls. Paler where they cross a corridor under its ceiling. ajar: hatches that stand open.

@@ -5,6 +5,7 @@
 import { MAT, STRIDE, MAXV, MAXI, mesher } from './mesh.js';
 import { SURF } from './surfaces.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
+import { SHAFT as WELL } from './ship.js';
 import { THEMES, lookOf, makePieces } from './interior.js';
 import { deck, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, INSET, useShip, useDeck, plan } from './deck.js';
 import { LIMITS } from './ship.js';
@@ -56,11 +57,11 @@ export function coat(q) { const T = THEMES[lookOf(q).t], k = q.state === 'burnt'
 import { hang, place } from './plates.js';
 import { drawLines, COLOURS } from './lines.js';
 import { crawlBoxes, has, RUN, LINK, SHAFT, UP, DOWN, HOLE } from './crawl.js';
-const lengthwise = (q, i, j) => q.type === 'corridor' ? !thick(i, j, 0) || !thick(i, j, 1) : H(q.id, 5) < .5;   // which way ribs, pipes, ducts and lamps run, the same all through a room
+const lengthwise = (q, i, j) => q.type === 'lift' || q.type === 'corridor' ? !thick(i, j, 0) || !thick(i, j, 1) : H(q.id, 5) < .5;   // which way ribs, pipes, ducts and lamps run, the same all through a room
 export function lampOf(i, j) {
   const q = roomAt(i, j); if (!q) return null; const big = q.w * q.h > 1, h = H(i, j, 4, deck.d), red = q.lamps === 'emergency', c = red ? [1, .2, .07] : THEMES[lookOf(q).t].lamp, along = lengthwise(q, i, j);
   const I = q.lamps === 'off' || (big ? h < .14 : h < .03) ? 0 : red ? 5 : 15 + 9 * H(i, j, 6);
-  return { x: i * RS + 3.1, y: 3.5, z: j * RS + 3.1, hx: along ? 1.1 : .16, hz: along ? .16 : 1.1, r: c[0] * I, g: c[1] * I, b: c[2] * I, flicker: h > .95 && I > 0 ? 1 : 0 };
+  return { x: i * RS + 3.1, y: 3.5, z: j * RS + (q.type === 'lift' ? 4.1 : 3.1), hx: along ? 1.1 : .16, hz: along ? .16 : 1.1, r: c[0] * I, g: c[1] * I, b: c[2] * I, flicker: h > .95 && I > 0 ? 1 : 0 };
 }
 
 // Distance to the nearest solid, stored in the alpha of empty voxels so light rays can leap over open space.
@@ -100,16 +101,16 @@ export function genRoom(i, j) {
   const types = { x0: edgeX(i, j), x1: edgeX(i + 1, j), z0: edgeZ(i, j), z1: edgeZ(i, j + 1) }, lastX = roomId(i + 1, j) < 0, lastZ = roomId(i, j + 1) < 0;
   const xEnd = lastX ? 5.75 : 6, zEnd = lastZ ? 5.75 : 6, x0 = types.x0 === GAP ? 0 : .25, z0 = types.z0 === GAP ? 0 : .25, dark = T.wc.map(x => x * .35), ceil = [.5, .5, .49];
   // The space you can use: the shell, or the narrower inside of a corridor.
-  const narrow = q0.type === 'corridor', deep = [0, 1, 2, 3].map(k => thick(i, j, k)), nx0 = deep[0] ? INSET : x0, nx1 = deep[1] ? 6 - INSET : xEnd, nz0 = deep[2] ? INSET : z0, nz1 = deep[3] ? 6 - INSET : zEnd, inWall = (x, z) => openAt(x, z, false, .1) || narrow && ((x < INSET || x > 6 - INSET) && (z < INSET || z > 6 - INSET) || x < nx0 || x > nx1 || z < nz0 || z > nz1);
+  const narrow = q0.type === 'corridor', deep = [0, 1, 2, 3].map(k => thick(i, j, k)), nx0 = deep[0] ? INSET : x0, nx1 = deep[1] ? 6 - INSET : xEnd, lift = q0.type === 'lift' ? shaftAt(i, j) : null, nz0 = deep[2] ? INSET : lift ? WELL.wall : z0, nz1 = deep[3] ? 6 - INSET : zEnd, inWall = (x, z) => openAt(x, z, false, .1) || lift && z < WELL.wall || narrow && ((x < INSET || x > 6 - INSET) && (z < INSET || z > 6 - INSET) || x < nx0 || x > nx1 || z < nz0 || z > nz1);
   const rot = T.wall === MAT.wood ? Math.min(1, (q0.rot || 0) * 1.1 + (q0.state === 'rotten' ? .35 : 0)) : 0, spoil = (c, k) => c.map((x, e) => x * (1 - k * [.62, .6, .66][e]));   // wood goes dark and grey as it rots
   stamp([0, 0, 0], [6, .25, 6], T.fc); stamp([0, 3.75, 0], [6, 4, 6], ceil);
   // Where stairs, ladders and shafts go through, floor and ceiling really are open: no voxels, no faces, only the edge of the deck.
-  const holes = holesAt(i, j), openAt = (x, z, up, m = 0) => holes.some(h => h.up === up && x > h.x0 - m && x < h.x1 + m && z > h.z0 - m && z < h.z1 + m);
+  const holes = lift && deck.d === lift.from ? [...holesAt(i, j), { up: false, lift: true, x0: WELL.x0, x1: WELL.x1, z0: WELL.z0, z1: WELL.z1 }] : holesAt(i, j), openAt = (x, z, up, m = 0) => holes.some(h => h.up === up && x > h.x0 - m && x < h.x1 + m && z > h.z0 - m && z < h.z1 + m);
   for (const h of holes) { const y = h.up ? VY - 1 : 0; for (let z = h.z0 * 4; z < h.z1 * 4; z++) for (let x = h.x0 * 4; x < h.x1 * 4; x++) vox[(x + VR * (y + VY * z)) * 4 + 3] = 0; }
   const slab = (y, up, m, c) => { const mine = holes.filter(h => h.up === up), cuts = (a, b) => [...new Set([0, 6, ...mine.flatMap(h => [h[a], h[b]])])].sort((p, q) => p - q), X = cuts('x0', 'x1'), Z = cuts('z0', 'z1');
     for (let a = 0; a + 1 < X.length; a++) for (let b = 0; b + 1 < Z.length; b++) if (!openAt((X[a] + X[a + 1]) / 2, (Z[b] + Z[b + 1]) / 2, up)) poly([[X[a], y, Z[b]], [X[a + 1], y, Z[b]], [X[a + 1], y, Z[b + 1]], [X[a], y, Z[b + 1]]], [0, up ? -1 : 1, 0], m, c); };
   use(1); slab(.25, false, T.floor, T.floor === MAT.wood ? spoil(T.fc, rot * .8) : T.fc); slab(3.75, true, MAT.conc, ceil); use(0);
-  for (const { up, inner, x0: a, x1: b, z0: c, z1: d } of holes) { const y = up ? 3.75 : 0, Y = y + .25, side = (x, z, X, Z, n) => poly([[x, y, z], [X, y, Z], [X, Y, Z], [x, Y, z]], n, MAT.paint, T.trim.map(v => v * .45), .85); side(a, c, a, d, [1, 0, 0]); side(b, c, b, d, [-1, 0, 0]); side(a, c, b, c, [0, 0, 1]); side(a, d, b, d, [0, 0, -1]); if (inner) continue;
+  for (const { up, inner, lift: shaft, x0: a, x1: b, z0: c, z1: d } of holes) { const y = up ? 3.75 : 0, Y = y + .25, side = (x, z, X, Z, n) => poly([[x, y, z], [X, y, Z], [X, Y, Z], [x, Y, z]], n, MAT.paint, T.trim.map(v => v * .45), .85); side(a, c, a, d, [1, 0, 0]); side(b, c, b, d, [-1, 0, 0]); side(a, c, b, c, [0, 0, 1]); side(a, d, b, d, [0, 0, -1]); if (inner || shaft) continue;
     const [e, f] = up ? [3.69, 3.76] : [.24, .272], w = .07; for (const [p, q, r, s, wall] of [[a - w, a, c - w, d + w, a < .5], [b, b + w, c - w, d + w, b > 5.5], [a, b, c - w, c, c < .5], [a, b, d, d + w, d > 5.5]]) if (!wall) box([p, e, r], [q, f, s], MAT.paint, T.trim, .008); }
 
   // ---- furniture: corners and the middle of solid walls, so the cross through the doorways stays walkable.
@@ -171,6 +172,18 @@ export function genRoom(i, j) {
     }
   }
   // the middle of a wall without an opening
+  if (lift) { // the shaft along the back: solid beside it, a wall with a doorway in front, and the landing's doors in that. The car is js/lift.js
+    const { x0: a, x1: b, z0: c, z1: d, wall: w, door: [p, q, top] } = WELL, P = MAT.paint, side = T.wc.map(v => v * .5), trim = T.trim; busy.push([[0, 0, 0], [6, 4, w - .01]]);
+    for (const [u, v] of [[.25, a], [b, xEnd]]) { stamp([u, 0, c], [v, 4, w], side); const x = u < 1 ? v : u; poly([[x, 0, c], [x, 0, d], [x, 4, d], [x, 4, c]], [u < 1 ? 1 : -1, 0, 0], P, side); }
+    for (const [u, v, y0, y1] of [[.25, p, .25, 3.75], [q, xEnd, .25, 3.75], [p, q, top, 3.75]]) { stamp([Math.max(u, a), y0, d], [Math.min(v, b), y1, w], T.wc); box([u, y0, d + .02], [v, y1, w], T.wall, T.wc, 0, { skip: 'z-' }); }
+    for (const [u, v, y0, y1] of [[a, p, 0, 4], [q, b, 0, 4], [p, q, top, 4], [p, q, 0, .25]]) poly([[u, y0, d], [v, y0, d], [v, y1, d], [u, y1, d]], [0, 0, -1], P, side);
+    for (const [x, n] of [[p, 1], [q, -1]]) poly([[x, .25, d], [x, .25, w], [x, top, w], [x, top, d]], [n, 0, 0], P, trim); poly([[p, top, d], [q, top, d], [q, top, w], [p, top, w]], [0, -1, 0], P, trim); box([p, .24, d], [q, .258, w], MAT.tread, metal, 0, { skip: 'y-' });
+    for (const [u, v, y0, y1] of [[p - .16, p, .25, top + .16], [q, q + .16, .25, top + .16], [p, q, top, top + .16]]) box([u, y0, w], [v, y1, w + .07], P, trim, .02, { skip: 'z-' }); box([.25, .25, w], [p - .16, .39, w + .05], P, dark, .012); box([q + .16, .25, w], [xEnd, .39, w + .05], P, dark, .012);
+    box([q + .3, 1.2, w], [q + .46, 1.62, w + .035], P, [.13, .13, .13], .006); for (const y of [1.3, 1.44]) box([q + .345, y, w + .03], [q + .415, y + .07, w + .042], q0.live && !lift.stuck ? MAT.glow : P, q0.live && !lift.stuck ? [.8, .45, .1] : [.2, .1, .08], 0);
+    for (const x of [a + .02, b - .09]) box([x, 0, 1.2], [x + .07, 4, 1.3], P, [.36, .37, .38], .004, { skip: 'y-y+' }); into(3, () => { for (let k = 0; k < 4; k++) tube([[a + .5 + k * .05, 0, c + .02], [a + .5 + k * .05, 4, c + .02]], .012, 5, P, [.08, .08, .08]); for (const y of [1, 3]) for (const x of [a, b - .12]) box([x, y, 1.14], [x + .12, y + .06, 1.36], P, metal, .004); });
+    if (q0.lamps !== 'off') { const g = q0.lamps === 'emergency' ? [1, .2, .07] : T.lamp; box([2.55, 3.02, c], [3.45, 3.2, c + .02], MAT.glow, g, 0, { skip: 'z-' }); stamp([2.5, 3, 0], [3.5, 3.25, .25], g, 1); }
+    if (deck.d === lift.from) { poly([[a, .012, c], [b, .012, c], [b, .012, d], [a, .012, d]], [0, 1, 0], MAT.rust, [.5, .5, .5]); } obj('liftdoor', (p + q) / 2, (d + w) / 2, .25, Math.PI / 2);
+  }
   const KEYS = ['x0', 'x1', 'z0', 'z1'], used = Object.fromEntries([...hatches.filter(q => q.inner || !narrow), ...plates.filter(s => s.kind === 'guide')].map(q => [KEYS[q.k], true]));
   const climbs = climbsAt(i, j); for (const l of climbs) { const [x, z, q] = l.at; for (const n of [l.kind === 'stairs' ? (l.up ? 'stairway' : 'stairwell') : l.up ? 'rungsUp' : 'rungsDown', l.blocked && 'rubble']) if (n) { const [w, d, h, make] = pieces[n]; make(frame(x, z, q, w, d, h)); } used[KEYS[l.wall]] = true; }
   for (const [k, x, z, q] of [0, 1, 2, 3].map(k => [KEYS[k], ...anchor(i, j, k)])) if (types[k] === SOLID && !used[k] && look.wall.length && rnd() < Math.max(full, .5)) { const n = pick(look.wall), glass = n === 'mirror' || n === 'tank'; if (!glass && !pieces[n]) continue; const [w, d, h, make] = glass ? n === 'mirror' ? [1, .1, 2.4] : [1.3, .62, 2.41] : pieces[n]; const F0 = [x + (q === 1 ? d / 2 : q === 3 ? -d / 2 : 0), z + (q === 0 ? d / 2 : q === 2 ? -d / 2 : 0)], a = q & 1 ? [d / 2, w / 2] : [w / 2, d / 2];
@@ -258,7 +271,7 @@ export function genRoom(i, j) {
   if (!narrow) {
     if (types.x0 !== GAP) wall(0, .25, 1, types.x0, z0, zEnd, true, true, holeAt(0, false));
     if (types.x1 !== GAP) wall(0, xEnd, -1, types.x1, z0, zEnd, lastX, true, holeAt(1, false));
-    if (types.z0 !== GAP) wall(2, .25, 1, types.z0, x0, xEnd, true, true, holeAt(2, false));
+    if (types.z0 !== GAP) wall(2, .25, 1, types.z0, x0, xEnd, true, true, holeAt(2, false), !!lift);
     if (types.z1 !== GAP) wall(2, zEnd, -1, types.z1, x0, xEnd, lastZ, true, holeAt(3, false));
   } else { // a corridor: thick walls along it, solid corners where it crosses another
     const I = INSET, J = 6 - I, W4 = [[0, .25, I, 1, types.x0, true], [0, xEnd, J, -1, types.x1, lastX], [2, .25, I, 1, types.z0, true], [2, zEnd, J, -1, types.z1, lastZ]];
@@ -310,7 +323,7 @@ export function genRoom(i, j) {
   if (q0.type === 'tram' || q0.type === 'station') { // the track: two rails on sleepers, and a worn yellow line where the car's side passes
     for (const z of [2.3, 3.7]) { box([0, .25, z - .07], [6, .275, z + .07], MAT.paint, metal, .005, { skip: 'y-x-x+' }); box([0, .27, z - .025], [6, .33, z + .025], MAT.rust, [.85, .85, .85], .006, { skip: 'y-x-x+' }); }
     into(3, () => { for (let k = 0; k < 8; k++) box([.3 + k * .75, .25, 2.05], [.5 + k * .75, .268, 3.95], MAT.tread, metal, .004, { skip: 'y-' }); for (const z of [1.6, 4.4]) for (let k = 0; k < 6; k++) if (rnd() < .8) box([k + .04, .25, z - .04], [k + .96 - .3 * rnd(), .2535, z + .04], MAT.paint, [.6, .45, .05], 0, { skip: 'y-' }); });
-  } else if (rnd() < .5) { const x = pick(narrow ? [1.8, 3.5] : [1.7, 4]), z = pick(narrow ? [1.8, 3.5] : [1.7, 4]); box([x, .24, z], [x + .6, .262, z + .6], MAT.paint, metal, .006, { skip: 'y-' }); box([x + .04, .25, z + .04], [x + .56, .2625, z + .56], MAT.paint, [.03, .03, .03], 0, { skip: 'y-' }); for (let k = 0; k < 9; k++) box([x + .04, .25, z + .055 + k * .057], [x + .56, .268, z + .08 + k * .057], MAT.paint, metal, 0, { skip: 'y-' }); } // floor grate
+  } else if (rnd() < .5) { const x = pick(narrow ? [1.8, 3.5] : [1.7, 4]), z = lift ? 4 : pick(narrow ? [1.8, 3.5] : [1.7, 4]); box([x, .24, z], [x + .6, .262, z + .6], MAT.paint, metal, .006, { skip: 'y-' }); box([x + .04, .25, z + .04], [x + .56, .2625, z + .56], MAT.paint, [.03, .03, .03], 0, { skip: 'y-' }); for (let k = 0; k < 9; k++) box([x + .04, .25, z + .055 + k * .057], [x + .56, .268, z + .08 + k * .057], MAT.paint, metal, 0, { skip: 'y-' }); } // floor grate
   into(3, () => { // litter: scraps, flakes and small parts where it is dirty
     for (let k = 0; k < (size() > 19000 ? 0 : 40); k++) { const x = .45 + rnd() * 5.1, z = .45 + rnd() * (zEnd - .9), d = decay(i * RS + x, j * RS + z), a = rnd() * 6.28, s = .02 + .07 * rnd() * rnd(), kind = rnd(); if (d[3] < .3 + .3 * rnd() || inWall(x, z)) continue;
       const c = kind < .5 ? T.wc.map(v => v * (.5 + .4 * rnd())) : kind < .75 ? [.62, .6, .52] : [.35, .2, .12], u = [Math.cos(a) * s, 0, S(a) * s], v = [-S(a) * s * .7, 0, Math.cos(a) * s * .7], y = .254 + .004 * rnd();

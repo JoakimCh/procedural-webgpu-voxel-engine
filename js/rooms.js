@@ -8,6 +8,7 @@ import { MAXG } from './plates.js';
 import { has, LINK, NEXT, LANE, FLOOR, ROOF, HOLE } from './crawl.js';
 import { resetDoors, doorGap } from './doors.js';
 import { wetRoom } from './water.js';
+import { SHAFT as WELL } from './ship.js';
 import { shapeOf } from './raycast.js';
 import { loadRoom, dropRoom, dropAll, showRoom, hideRoom, markDirty } from './objects.js';
 
@@ -68,7 +69,7 @@ const follow = (x, at, half) => { const n = Math.floor(x / RS) - half; return Ma
 export function stream(max) {
   const n = follow(cam.x, grid.i0, NX >> 1), m = follow(cam.z, grid.j0, NZ >> 1);
   if (n !== grid.i0 || m !== grid.j0) { grid.i0 = n; grid.j0 = m; grid.sunRooms = true; fill(true); }
-  const at = `${floor(cam.x / RS)},${floor(cam.z / RS)},${deck.d},${n},${m},${!!cam.inside}`; if (at !== grid.at) { grid.at = at; for (const up of [-1, 1]) lookIn(up); needs(); }
+  const at = `${floor(cam.x / RS)},${floor(cam.z / RS)},${deck.d},${n},${m},${!!cam.inside},${mod(cam.z, RS) < WELL.z1}`; if (at !== grid.at) { grid.at = at; for (const up of [-1, 1]) lookIn(up); needs(); }
   build();
   while (max-- > 0 && grid.inbox.length) {
     const r = grid.inbox.shift(), up = r.d - deck.d, s = slotOf(r.i, r.j, up), q = G.dev.queue; if (!s || s.ready || s.i !== r.i || s.j !== r.j || s.d !== r.d) continue; const id = s.id;
@@ -90,10 +91,11 @@ function drop(up, k) { const s = sides[up][k]; sides[up][k] = null; hideRoom(s);
 // Which cells of that deck: the ones the nearest holes lead to, and from there what is in open view.
 function cellsOf(up) {
   if (deck.d + up < 0 || deck.d + up >= deck.S.D) return []; const { i0, j0 } = grid, ci = floor(cam.x / RS), cj = floor(cam.z / RS), mine = [];
-  for (let i = i0; i < i0 + NX; i++) for (let j = j0; j < j0 + NZ; j++) if (roomId(i, j) >= 0 && holesAt(i, j).some(h => h.up === up > 0 && !!h.inner === !!cam.inside)) { const d = Math.hypot(i - ci, j - cj); if (d < 2.6) mine.push([d, i, j]); }
+  for (let i = i0; i < i0 + NX; i++) for (let j = j0; j < j0 + NZ; j++) if (roomId(i, j) >= 0 && holesAt(i, j).some(h => h.up === up > 0 && !!h.inner === !!cam.inside && (!h.lift || inShaft(i, j)))) { const d = Math.hypot(i - ci, j - cj); if (d < 2.6) mine.push([d, i, j]); }
   const out = mine.sort((a, b) => a[0] - b[0]).slice(0, 4).map(([, i, j]) => [i, j]), has = (i, j) => out.some(q => q[0] === i && q[1] === j); if (!out.length) return out;
   return onDeck(deck.d + up, () => { const near = out.slice(0, 1); for (const [i, j] of near) for (const [u, v] of NEXT) { const a = i + u, b = j + v, t = u ? edge(0, i + (u > 0), j) : edge(1, i, j + (v > 0)); if (out.length < SIDE && (t === OPENING || t === GAP) && a >= i0 && b >= j0 && a < i0 + NX && b < j0 + NZ && roomId(a, b) >= 0 && !has(a, b)) { out.push([a, b]); near.push([a, b]); } } return out; });
 }
+const inShaft = (i, j) => floor(cam.x / RS) === i && floor(cam.z / RS) === j && cam.z - j * RS < WELL.z1;       // a lift's shaft can only be looked along from inside
 function lookIn(up) {
   const list = cellsOf(up), want = new Set(list.map(([i, j]) => ringOf(i, j))); sides[up].forEach((s, k) => { if (s && !want.has(k)) drop(up, k); });
   for (const [i, j] of list) { const k = ringOf(i, j); if (sides[up][k] || !spare.length) continue; const s = sides[up][k] = spare.pop(); s.i = i; s.j = j; s.d = deck.d + up; s.ready = s.out = false; s.need = 0; request(s); }
@@ -138,7 +140,7 @@ export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
     if (cam.inside && !start) { const b = crawlAt(i, j); if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) on(k >> 1, ...LANE[k & 1], FLOOR, ROOF); }
     if (deck.ajar.size) for (const { h, k } of hatchesAt(i, j)) if (!h.inner && deck.ajar.has(h.name)) on(k, ...HOLE);
     // Up and down through the holes in ceiling and floor.
-    if (s.holes) for (const h of s.holes) { const to = h.up ? 1 : -1; if (up * to < 0 || Math.abs(up + to) > 1 || start || !!h.inner !== !!cam.inside) continue; const y = fl + (h.up ? 4 : 0), x = i * RS, z = j * RS, q = Math.abs(cam.y - y) < .35 && cam.x > x + h.x0 - .3 && cam.x < x + h.x1 + .3 && cam.z > z + h.z0 - .3 && cam.z < z + h.z1 + .3 ? r : outline([[x + h.x0, y, z + h.z0], [x + h.x1, y, z + h.z0], [x + h.x1, y, z + h.z1], [x + h.x0, y, z + h.z1]]); if (!q) continue;
+    if (s.holes) for (const h of s.holes) { const to = h.up ? 1 : -1; if (up * to < 0 || Math.abs(up + to) > 1 || start || !!h.inner !== !!cam.inside || h.lift && !inShaft(i, j)) continue; const y = fl + (h.up ? 4 : 0), x = i * RS, z = j * RS, q = Math.abs(cam.y - y) < .35 && cam.x > x + h.x0 - .3 && cam.x < x + h.x1 + .3 && cam.z > z + h.z0 - .3 && cam.z < z + h.z1 + .3 ? r : outline([[x + h.x0, y, z + h.z0], [x + h.x1, y, z + h.z0], [x + h.x1, y, z + h.z1], [x + h.x0, y, z + h.z1]]); if (!q) continue;
       const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) visit(i, j, c, depth + 1, up + to); }
   };
   visit(ci, cj, rect, 0, 0);

@@ -22,6 +22,7 @@ import { MAXPARTS } from './objects.js';
 
 const { RS, VR, VY, NX, NZ } = W, reflList = [];
 
+const HERE = [0];
 const BOT = 116 + RING * 36, U = new Float32Array(BOT + 12), UM = new Float32Array(BOT + 12), UR = new Float32Array(BOT + 12), rooms = new Float32Array(SLOTS * 5 * W.INST), HELD = SLOTS * 5 + MAXPARTS, heldF = new Float32Array(W.INST), tints = new Uint32Array(rooms.buffer)   /* rooms, then door halves */, unitsF = new Float32Array(256);
 new Uint32Array(heldF.buffer)[8] = 0x7f7f7f7f; for (let k = 8; k < tints.length; k += W.INST) tints[k] = 0x7f7f7f7f;
 export function frame(dt, boot = false) {
@@ -35,7 +36,7 @@ export function frame(dt, boot = false) {
   orbs.forEach((o, k) => { U.set([...o.p, o.on], 84 + k * 4); U.set([...o.c, 0], 100 + k * 4); });
   for (const up of [-1, 0, 1]) listOf(up).forEach((s, k) => { const o = 116 + (k + (up + 1) * RING) * 12; if (!s || !s.lamp || !s.ready) { U.fill(0, o, o + 12); return; } const l = s.lamp, f = l.flicker ? (Math.sin(st.t * 9 + k) + Math.sin(st.t * 23.7) > .9 ? .35 : 1) : 1; U.set([l.x, l.y + up * 4, l.z, 1, l.r * f, l.g * f, l.b * f, 0, l.hx, l.hz, s.holes?.some(h => h.up) ? 1 : 0, s.holes?.some(h => !h.up) ? 1 : 0], o); rooms.set([s.i * RS, up * 4, s.j * RS, f, 1, 0, 0, 0], s.id * W.INST); });
   const bot = headlamp(U, BOT), q = G.dev.queue; q.writeBuffer(G.ub, 0, U);
-  st.bot = false; if (bot) { const a = bot.yaw + bot.head; for (const r of [0, 3, 6]) { const s = slotOf(Math.floor((bot.x + Math.sin(a) * r) / RS), Math.floor((bot.z + Math.cos(a) * r) / RS)); s.bot = st.frame + 120; } }
+  st.bot = false; if (bot) { const a = bot.yaw + bot.head; for (const up of bot.up || HERE) for (const r of [0, 3, 6]) { const s = slotOf(Math.floor((bot.x + Math.sin(a) * r) / RS), Math.floor((bot.z + Math.cos(a) * r) / RS), up); if (s) s.bot = st.frame + 120; } }
   for (const v of vis) if (v.s.bot > st.frame) st.bot = true;   // see probeUnits
   const mirror = !(G.P.off & 4) && vis.some(({ s }) => s.wet || (G.Qs.Q > 0 && s.gloss));
   // The mirror pass uses the same camera, reflected in the floor plane y = 0.25.

@@ -30,6 +30,7 @@ import { bodiesInfo } from './bodies.js';
 import { crawling, freed } from './crawlway.js';
 import { body, carry, jump, crouch } from './body.js';
 import { climbing } from './climb.js';
+import { lifts, send, inLift, liftTip } from './lift.js';
 import { tram, go as driveTo, tramWays, tramTip, aboard } from './tram.js';
 import { frame } from './frame.js';
 import { simulate, throwOrb, tourStart, home, stand } from './game.js';
@@ -78,4 +79,4 @@ export async function boot(keep = {}) {
   G.canvas = $('view'); startWorker(); await loadShip(keep.ship ?? savedShip()); goDeck(clamp(keep.d ?? startOf().d, 0, deck.S.D - 1)); home(); if (keep.x != null && roomId(Math.floor(keep.x / 6), Math.floor(keep.z / 6)) >= 0) { Object.assign(cam, { x: keep.x, z: keep.z, yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(restart); shipPanel(); startMenu(); st.cap = store.get('deck-cap') !== '0'; st.animals = store.get('deck-animals') !== '0'; startMini(); startMap();
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { body, jump, crouch, crawling, tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };
+globalThis.engine = { lifts, send, inLift, liftTip, body, jump, crouch, crawling, tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };

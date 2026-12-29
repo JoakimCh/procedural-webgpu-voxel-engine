@@ -1,0 +1,22 @@
+// The lifts: calling one, stepping in, riding past other decks with something aboard, and the ones that no longer run.
+import { E, cam, keys, deck, S, W, pass, hold, calm, put, visit, label, press, settle } from './kit.js';
+import { body } from '../../js/body.js';
+import { addLive } from '../../js/objects.js';
+const r2 = v => +v.toFixed(2), good = () => E.lifts.find(L => L.power && !L.s.stuck && L.s.to - L.s.from > 1), abs = () => deck.d * 4 + body.y;
+// Stand before the lift on deck d, with the car at deck at.
+async function before(d, at) { calm(); if (!E.lifts.length) E.simulate(1 / 60); const L = good(); L.s.at = at; L.to = null; L.v = 0; L.load = []; await visit(d, L.s.x, L.s.z); put(L.car.x, L.s.z * 6 + 3.6, 0); await pass(.2); return L; }
+async function enter(L) { await pass(3, () => L.car.t === 1); await hold('KeyW', 4, () => cam.z < L.car.z + .1); return E.inLift() === L; }
+export const checks = {
+  async call() { const L0 = E.lifts.length ? good() : (E.simulate(1 / 60), good()), L = await before(L0.s.from + 2, L0.s.from), door = E.live.find(o => o.k === 'liftdoor'), said = label(), shut = door.t, no = await hold('KeyW', 1.5), z = cam.z - L.s.z * 6, p = press('Call'), t = await pass(30, () => L.car.t >= 1); return { ok: !!p && shut === 0 && z > 2.6 && L.s.at === deck.d && door.t >= 1 && L.car.t >= 1 && t > 4 && t < 14, said, stoodAt: r2(z), seconds: t, then: label() }; },
+  async ride() { // up two decks with a crate beside you, and down again: no jump, nothing lost, on your feet all the way
+    const f = good()?.s.from ?? (E.simulate(1 / 60), good().s.from), L = await before(f, f), o = { id: 'check', k: 'crateS', d: deck.d, x: L.car.x + .9, y: .25, z: L.car.z - .4, yaw: 0, tint: [1, 1, 1], home: [0, 0], t: 0, open: 0, vx: 0, vz: 0, vy: 0 }; addLive(o); const inside = await enter(L), said = label(), out = [];
+    for (const to of [f + 2, f]) { const from = abs(); let jump = 0, last = abs(), lost = 0, wait = 0, loose = 0; press('Deck ' + String.fromCharCode(64 + S().D - to)); const t = await pass(30, () => L.to === null, () => { jump = Math.max(jump, Math.abs(abs() - last)); last = abs(); if (E.inLift() !== L) lost++; if (E.travel.busy) wait++; if (L.moving && Math.abs(o.y - L.car.y) > .05) loose++; });
+      const crate = E.live.find(q => q.id === 'check'); out.push({ to, seconds: t, rose: r2(abs() - from), jump: r2(jump), lost, wait, loose, crate: crate ? r2(crate.y - .25) : 'gone', copies: E.live.filter(q => q.id === 'check').length }); await pass(1); }
+    const c = E.live.find(q => q.id === 'check'); if (c) { E.live.splice(E.live.indexOf(c), 1); c.d = -1; } return { ok: inside && deck.d === f && out.every((q, k) => q.rose === (k ? -8 : 8) && q.jump < .06 && !q.lost && !q.wait && q.crate === 0 && q.copies === 1), said, out }; },
+  async leave() { const f = good().s.from, L = await before(f, f); if (!await enter(L)) return { ok: false, why: 'could not get in' }; E.send(L, f + 1); await pass(20, () => L.to === null && L.car.t >= 1); cam.yaw = Math.PI; await hold('KeyW', 5, () => cam.z > L.s.z * 6 + 5); const away = cam.z - L.s.z * 6; put(cam.x, L.s.z * 6 + 5.4); await pass(7); return { ok: deck.d === f + 1 && away > 4.9 && Math.abs(body.y - .25) < .01 && L.car.t === 0, away: r2(away), shutAgain: L.car.t === 0 }; },
+  async stuck() { const bad = []; let n = 0; if (!E.lifts.length) E.simulate(1 / 60); for (const L of E.lifts.filter(L => L.s.stuck || !L.power)) { await visit(L.s.from, L.s.x, L.s.z); await pass(.3); n++; if (press('Call') || !/order|power/.test(label()) || E.live.some(o => o.k === 'liftdoor' && o.t)) bad.push([L.s.x, L.s.z, label()]); } return { ok: !bad.length, tried: n, bad }; },
+  async inside() { const f = good()?.s.from ?? 0, L = await before(f + 1, f + 1); await enter(L); cam.yaw = 2.6; cam.pitch = -.05; await settle(); return { ok: E.inLift() === L, said: label() }; },
+  async landing() { const f = good()?.s.from ?? 0, L = await before(f + 1, f + 1); put(L.car.x + .5, L.s.z * 6 + 5.4, -.12, -.04); L.hold = 60; await pass(2); await settle(); return { ok: L.car.t === 1, said: label() }; },
+  // Drawn all the way: the light must keep up.
+  async shaft() { const f = good()?.s.from ?? 0, L = await before(f, f); await enter(L); E.send(L, f + 2); cam.yaw = 2.5; cam.pitch = .05; for (let k = 0; k < 96; k++) { E.simulate(1 / 30); E.frame(1 / 30, true); await E.G.qd(); } return { ok: E.inLift() === L && L.car.moving, height: r2(L.s.at) }; },
+};

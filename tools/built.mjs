@@ -6,10 +6,11 @@ import { planShip, SHAFT } from '../js/ship.js';
 import * as W from '../js/world.js';
 import { LANE, crawlBoxes } from '../js/crawl.js';
 import { PLACES, routes } from '../js/signs.js';
+import { TRAILS, sidesOf } from '../js/trails.js';
 import { known } from '../js/font.js';
 import { MAXG } from '../js/plates.js';
 const seed = +(process.argv[2] || 7), only = process.argv[3] && process.argv[3] !== 'all' ? +process.argv[3] : null, P = D.plan({ seed }), bad = [], { VR, VY } = W; D.useShip(P);
-const sum = { cells: 0, rooms: 0, doors: 0, runs: 0, hatches: 0, signs: 0, arrows: 0, lines: 0, lifts: 0 }, bit = (b, k) => b >> k & 1, t0 = Date.now();
+const sum = { cells: 0, rooms: 0, doors: 0, runs: 0, hatches: 0, signs: 0, arrows: 0, lines: 0, lifts: 0, strips: 0 }, bit = (b, k) => b >> k & 1, t0 = Date.now();
 // The signs: all that was planned hangs there, every letter exists, and every arrow, as seen by whoever reads the plate, takes you one cell closer.
 const F = planShip({ seed }), ways = new Map(PLACES.map(([n, t]) => [n.toUpperCase(), routes(F, t)])), SIDE = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 function signs(g, i, j, d, tell) {
@@ -22,6 +23,10 @@ function lines(g, i, j, tell) {
   const l = D.linesAt(i, j), want = !l ? [] : ['air', 'water', 'coolant', 'power'].flatMap(s => { const k = (l[s]?.side || []).flatMap((n, k) => n ? [s + k] : []); return D.shaftAt(i, j) ? k.slice(0, 1) : k; }); sum.lines += want.length;
   if (want.join() !== g.drawn.join()) tell(`lines at ${i},${j}: planned ${want}, drawn ${g.drawn}`);
 }
+// The strips on the floor: each goes on in the next cell, and ends at a lift, a stairway or the room it promises.
+function strips(i, j, d, tell) {
+  const bits = D.trailsAt(i, j); if (bits) TRAILS.forEach(({ type }, k) => { const s = sidesOf(bits, k); if (s) sum.strips++; for (let e = 0; e < 4; e++) if (s >> e & 1) { const a = i + [-1, 1, 0, 0][e], b = j + [0, 0, -1, 1][e], r = D.roomAt(a, b); if (!r || !D.passable(i, j, a - i, b - j)) tell(`the ${type} strip at ${i},${j} runs into a wall`); else if (r.type === 'corridor' ? !(sidesOf(D.trailsAt(a, b), k) >> (e ^ 1) & 1) : r.type !== type && r.shaft === undefined) tell(`the ${type} strip at ${i},${j} ends in ${r.type}`); } });
+}
 // A lift's shaft is empty from the bottom deck to the top, walled in, with doors at every landing.
 function shaft(v, g, i, j, d, tell) {
   const s = D.shaftAt(i, j); if (s?.type !== 'lift') return; sum.lifts++; const full = (x, y, z) => v[(x + VR * (y + VY * z)) * 4 + 3] > 127, q = v => Math.round(v * 4), top = d === s.to ? 15 : 16; let bad = 0, open = 0;
@@ -29,7 +34,7 @@ function shaft(v, g, i, j, d, tell) {
   for (let y = 1; y < 10; y++) for (let x = q(SHAFT.x0); x < q(SHAFT.x1); x++) if (!full(x, y, q(SHAFT.z1))) open++; if (open !== 54 || !g.objs.some(o => o.k === 'liftdoor')) tell(`the landing of the lift at ${i},${j} is not a doorway with doors`);
 }
 for (let d = 0; d < P.D; d++) { if (only !== null && d !== only) continue; D.useDeck(d); const X = P.L * VR, Z = P.W * VR, full = new Uint8Array(X * VY * Z).fill(1), at = (x, y, z) => x + X * (y + VY * z), tell = s => bad.push(`deck ${d + 1}: ${s}`);
-  for (let j = 0; j < P.W; j++) for (let i = 0; i < P.L; i++) { if (D.roomId(i, j) < 0) continue; sum.cells++; const g = W.genRoom(i, j), v = new Uint8Array(g.base); signs(g, i, j, d, tell); lines(g, i, j, tell); shaft(v, g, i, j, d, tell); for (let z = 0; z < VR; z++) for (let y = 0; y < VY; y++) for (let x = 0; x < VR; x++) full[at(i * VR + x, y, j * VR + z)] = v[(x + VR * (y + VY * z)) * 4 + 3] > 127 ? 1 : 0;
+  for (let j = 0; j < P.W; j++) for (let i = 0; i < P.L; i++) { if (D.roomId(i, j) < 0) continue; sum.cells++; const g = W.genRoom(i, j), v = new Uint8Array(g.base); signs(g, i, j, d, tell); lines(g, i, j, tell); strips(i, j, d, tell); shaft(v, g, i, j, d, tell); for (let z = 0; z < VR; z++) for (let y = 0; y < VY; y++) for (let x = 0; x < VR; x++) full[at(i * VR + x, y, j * VR + z)] = v[(x + VR * (y + VY * z)) * 4 + 3] > 127 ? 1 : 0;
     for (const ax of [0, 2]) if (W.doorAt(ax, i, j)) for (let y = 1; y < 11; y++) for (let c = 9; c < 15; c++) full[at(i * VR + (ax ? c : 0), y, j * VR + (ax ? 0 : c))] = 0;                              // doors slide open
     const cut = crawlBoxes(D.crawlAt(i, j), D.hatchesAt(i, j)); if (cut.length && D.crawlAt(i, j)) { // nothing drawn may stick into the crawlway, except what was put there for it (vertices g.behind)
       const s16 = new Int16Array(g.vb), step = g.vb.byteLength / g.nv / 2, ib = new Uint16Array(g.ib), M = .07; let hit = null;
@@ -50,4 +55,4 @@ for (let d = 0; d < P.D; d++) { if (only !== null && d !== only) continue; D.use
   for (const h of P.crawl.hatches) { if (h.d !== d) continue; sum.hatches++; const e = h.k & 1 ? (h.inner ? 4.625 : 5.875) : h.inner ? 1.375 : .125, [x, z] = h.k < 2 ? [h.i * 6 + e, h.j * 6 + 3] : [h.i * 6 + 3, h.j * 6 + e]; for (let y = 1; y < 5; y++) if (full[at(Math.floor(x * 4), y, Math.floor(z * 4))]) { tell(`hatch ${h.name} at ${h.i},${h.j} has no hole behind it`); break; }
     const s = [[-1, 0], [1, 0], [0, -1], [0, 1]][h.k], f = h.inner ? -1 : 1, o = h.inner ? 1.3 : .8; if (foot.near(x + s[0] * f * o, z + s[1] * f * o, 1) !== main) tell(`${h.name} at ${h.i},${h.j} side ${h.k}${h.inner ? ' inner' : ''}: something stands in front of it`); }
 }
-console.log(`Ship ${seed}: ${sum.cells} cells built and searched in ${((Date.now() - t0) / 1000).toFixed(0)} s. Planned and tried: ${sum.rooms} rooms, ${sum.doors} doors and openings, ${sum.runs} stretches of crawlway, ${sum.hatches} hatches, ${sum.signs} signs with ${sum.arrows} arrows, ${sum.lines} stretches of pipe, duct and cable, ${sum.lifts} landings of lifts.`); console.log(bad.length ? `FAIL, ${bad.length} differences\n` + bad.slice(0, 25).join('\n') : 'ok, the built ship is the planned ship'); process.exit(bad.length ? 1 : 0);
+console.log(`Ship ${seed}: ${sum.cells} cells built and searched in ${((Date.now() - t0) / 1000).toFixed(0)} s. Planned and tried: ${sum.rooms} rooms, ${sum.doors} doors and openings, ${sum.runs} stretches of crawlway, ${sum.hatches} hatches, ${sum.signs} signs with ${sum.arrows} arrows, ${sum.lines} stretches of pipe, duct and cable, ${sum.lifts} landings of lifts, ${sum.strips} pieces of floor strip.`); console.log(bad.length ? `FAIL, ${bad.length} differences\n` + bad.slice(0, 25).join('\n') : 'ok, the built ship is the planned ship'); process.exit(bad.length ? 1 : 0);

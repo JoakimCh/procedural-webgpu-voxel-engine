@@ -452,7 +452,7 @@ fn corridor(o: vec3f, d: vec3f, t0: f32, cell: vec2i) -> vec3f {
       else { n.z = -f32(s.y); ty = select(info.y, i32(room(i, j + 1, 0).y * 255. + .5), d.z > 0.); }
       let shut = ty == ${SHUT}; if (shut) { ty = ${DOOR}; } open = hole(ty, q);
       if (open > 0. && !shut && !(ty == 3 && mullion(q.x))) { if (ty == 3) { return acc + tr * sky(d); } if (ax) { i += s.x; } else { j += s.y; } continue; }
-      let w = room(i, j, select(2, 4, open > -.16)).rgb; alb = w * w * select(1., .3, shut && open > 0.) * select(1., .4, p.y < 1.4 && open < -.16) * select(1., .25, abs(p.y - 1.4) < .03 && open < -.16);
+      let nb = select(vec2i(i, j + s.y), vec2i(i + s.x, j), ax); let fr = open > -.16; let wc = select(vec2i(i, j), nb, fr && room(nb.x, nb.y, 0).a > 0.); let w = room(wc.x, wc.y, select(2, 4, fr)).rgb; alb = w * w * select(1., .3, shut && open > 0.) * select(1., .4, p.y < 1.4 && open < -.16) * select(1., .25, abs(p.y - 1.4) < .03 && open < -.16);
     }
     let v = vec3f(b.x + 3.1, 3.5, b.y + 3.1) - p; let r2 = dot(v, v); let l = v / sqrt(r2);
     var E = amb + I * (max(l.y, 0.) + .06) * max(dot(n, l), 0.) * .318 / (r2 + .4);

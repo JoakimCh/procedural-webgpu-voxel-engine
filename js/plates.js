@@ -1,14 +1,15 @@
 // Hangs up the signs of one cell: a plate or board in the room's mesh, and its letters as a list the GPU draws (letters.js).
 // What a sign says and which wall it is on was decided by the planner, in signs.js; here is only what it looks like.
 import { MAT } from './mesh.js';
-import { INSET } from './ship.js';
+import { INSET, ZONE_COLOURS } from './ship.js';
 import { measure, lay } from './font.js';
 
 export const GLYPH = 20, MAXG = 400;                                         // bytes per letter: place, height of a grid unit, number + facing + colour. MAXG: letters per cell
 export const INK = { dark: 0, white: 1, yellow: 2, green: 3, blue: 4, red: 5 };
 const LOOK = { // plate colour, text, and the metres and codes beside it
-  door: [[.72, .7, .62], INK.dark, INK.dark], bulkhead: [[.75, .32, .08], INK.dark, INK.dark], hatch: [[.75, .56, .08], INK.dark, INK.dark], direction: [[.05, .09, .09], INK.white, INK.yellow], guide: [[.05, .09, .09], INK.white, INK.yellow], directory: [[.05, .09, .09], INK.white, INK.yellow], crawl: [[.75, .56, .08], INK.dark, INK.dark],
+  door: [[.72, .7, .62], INK.dark, INK.dark], bulkhead: [[.75, .32, .08], INK.dark, INK.dark], hatch: [[.75, .56, .08], INK.dark, INK.dark], direction: [[.05, .09, .09], INK.white, INK.yellow], guide: [[.05, .09, .09], INK.white, INK.yellow], directory: [[.05, .09, .09], INK.white, INK.yellow], follow: [[.72, .7, .62], INK.dark, INK.dark], crawl: [[.75, .56, .08], INK.dark, INK.dark],
 };
+export const SECTION = Object.fromEntries(Object.entries(ZONE_COLOURS).map(([k, c]) => [k, [1, 3, 5].map(e => parseInt(c.slice(e, e + 2), 16) / 255 * .88)]));   // as paint
 const N = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 // Where the plates of a cell go and how big they get. plane(k): how far wall k stands into the cell, in metres.
 // a, b: the corners of the plate, so that nothing else is put there. at: the middle of its face, n: the way it faces.
@@ -27,7 +28,7 @@ export function place(signs, { plane }) {
 export function hang(plates, i, j, { box, rod }) {
   const list = [];
   for (const { s, a, b, n, ax, w, H, u, y0, D, face, fit, big, gap, hangs, right, paint, ink, side } of plates) {
-    const at = (a, y, e) => ax ? [a, y, e] : [e, y, a]; box(a, b, MAT.conc, paint, .006);   // not metal to the shader, so rust never hides the text
+    const at = (a, y, e) => ax ? [a, y, e] : [e, y, a]; box(a, b, MAT.conc, paint, .006); if (s.section) box(at(u - w / 2, y0, Math.min(D, face) - .004), at(u + w / 2, y0 + H * .13, Math.max(D, face) + .004), MAT.conc, SECTION[s.section], 0);   // a stripe in the colour of the section behind the door. Not metal to the shader, so rust never hides the text
     if (hangs) for (const e of [-1, 1]) rod(at(u + e * w * .4, y0 + H, (D + face) / 2), at(u + e * w * .4, 3.76, (D + face) / 2));
     let y = y0 + H - gap * fit; const z = face + Math.sign(face - D) * .002, dir = ax ? right[0] : right[1];
     const write = (t, x, y, size, ink) => { for (const [g, o] of lay(t)) list.push([at(u + dir * (x + o * size), y, z), size / 6, g, n, ink]); };

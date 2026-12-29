@@ -4,6 +4,7 @@
 import { ZONE_COLOURS, INSET, ARCH, GALLERY, BULKHEAD, HATCH } from './ship.js';
 import { SOLID, DOOR, WIN, GAP } from './deck.js';
 import { SHAFT as WELL, SHAFT_CAR } from './ship.js';
+import { TRAILS, sidesOf } from './trails.js';
 import { crawlBoxes, has, RUN, SHAFT, UP, DOWN } from './crawl.js';
 
 export const WAYS = new Set(['corridor', 'atrium', 'station', 'tram']);
@@ -22,6 +23,12 @@ export function paintDeck(p, D, area, fill = shade) {
     const t = D.edge(k >> 1, i + (k === 1), j + (k === 3)); if (t === GAP) continue; const X = i * 6 + (k === 1 ? 6 : 0), Z = j * 6 + (k === 3 ? 6 : 0), line = (a, b, w, c) => k < 2 ? box(X - w / 2, Z + a, w, b - a, c) : box(X + a, Z - w / 2, b - a, w, c);
     line(-.3, 6.3, .6, W); if (t === WIN) line(.4, 5.6, .6, INK.window); if (t === SOLID || t === WIN) continue; const plan = D.planned(k >> 1, i + (k === 1), j + (k === 3))?.t;
     if (t === DOOR) line(2.25, 3.75, .9, plan === BULKHEAD ? INK.bulkhead : plan === HATCH ? INK.hatch : INK.door); else { const n = [[i, j], [i + N4[k][0], j + N4[k][1]]].some(c => D.roomAt(...c)?.type === 'corridor'); line(n ? 1.5 : 1, n ? 4.5 : 5, .7, plan === GALLERY ? INK.gallery : INK.way); } } });
+  paintTrails(p, D, area);
+}
+// The strips on the floor, a little wider than they are.
+function paintTrails(p, D, area) {
+  each(D, area, (i, j) => { const bits = D.trailsAt(i, j); if (bits) TRAILS.forEach(({ paint }, k) => { const s = sidesOf(bits, k), c = 3 + (k - 1.5) * .55, X = i * 6, Z = j * 6, h = .22; if (!s) return; p.fillStyle = `rgb(${paint.map(v => Math.min(255, v * 330)).join()})`;
+    if (s & 3) { const a = s & 1 ? 0 : c - h, b = s & 2 ? 6 : c + h; p.fillRect(X + a, Z + c - h, b - a, 2 * h); } if (s & 12) { const a = s & 4 ? 0 : c - h, b = s & 8 ? 6 : c + h; p.fillRect(X + c - h, Z + a, 2 * h, b - a); } }); });
 }
 // Lifts, stairs and ladders, where they stand; what is stuck or blocked has a red cross.
 export function paintClimbs(p, D, area) {

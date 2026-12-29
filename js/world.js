@@ -7,7 +7,7 @@ import { SURF } from './surfaces.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 import { SHAFT as WELL } from './ship.js';
 import { THEMES, lookOf, makePieces } from './interior.js';
-import { deck, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, INSET, useShip, useDeck, plan } from './deck.js';
+import { deck, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, trailsAt, INSET, useShip, useDeck, plan } from './deck.js';
 import { LIMITS } from './ship.js';
 export { STRIDE, MAXV, MAXI };
 export const INST = 9;       // floats per instance: xyz, lamp flicker, cos, sin, decay-map offset xz, tint (rgba8, 127 = 1)
@@ -52,9 +52,10 @@ export const edgeX = (i, j) => edge(0, i, j), edgeZ = (i, j) => edge(1, i, j);
 export const doorAt = (ax, i, j) => (ax ? edgeZ(i, j) : edgeX(i, j)) === DOOR && H(i, j, 8 + ax, deck.d) < .85;
 export const themeOf = (i, j) => { const q = roomAt(i, j); return q ? lookOf(q).t : 0; };
 // A room's own shade of its theme; soot where it burned.
-export function coat(q) { const T = THEMES[lookOf(q).t], k = q.state === 'burnt' ? .3 : .9 + .16 * H(q.id, 3), hue = [0, 1, 2].map(e => 1 + .1 * (H(q.id, 4, e) - .5)), c = (a, m) => a.map((x, e) => Math.min(1, x * m * hue[e])); return { ...T, wc: c(T.wc, k), fc: c(T.fc, q.state === 'burnt' ? .4 : k), trim: c(T.trim, q.state === 'burnt' ? .5 : 1) }; }
+export function coat(q) { const T = THEMES[lookOf(q).t], k = q.state === 'burnt' ? .3 : .9 + .16 * H(q.id, 3), hue = [0, 1, 2].map(e => 1 + .1 * (H(q.id, 4, e) - .5)), c = (a, m) => a.map((x, e) => Math.min(1, x * m * hue[e])); return { ...T, wc: c(T.wc, k), fc: c(T.fc, q.state === 'burnt' ? .4 : k), trim: c(SECTION[q.section], q.state === 'burnt' ? .5 : 1) }; }
 
-import { hang, place } from './plates.js';
+import { hang, place, SECTION } from './plates.js';
+import { TRAILS, LANE_W, laneAt, sidesOf } from './trails.js';
 import { drawLines, COLOURS } from './lines.js';
 import { crawlBoxes, has, RUN, LINK, SHAFT, UP, DOWN, HOLE } from './crawl.js';
 const lengthwise = (q, i, j) => q.type === 'lift' || q.type === 'corridor' ? !thick(i, j, 0) || !thick(i, j, 1) : H(q.id, 5) < .5;   // which way ribs, pipes, ducts and lamps run, the same all through a room
@@ -184,7 +185,7 @@ export function genRoom(i, j) {
     if (q0.lamps !== 'off') { const g = q0.lamps === 'emergency' ? [1, .2, .07] : T.lamp; box([2.55, 3.02, c], [3.45, 3.2, c + .02], MAT.glow, g, 0, { skip: 'z-' }); stamp([2.5, 3, 0], [3.5, 3.25, .25], g, 1); }
     if (deck.d === lift.from) { poly([[a, .012, c], [b, .012, c], [b, .012, d], [a, .012, d]], [0, 1, 0], MAT.rust, [.5, .5, .5]); } obj('liftdoor', (p + q) / 2, (d + w) / 2, .25, Math.PI / 2);
   }
-  const KEYS = ['x0', 'x1', 'z0', 'z1'], used = Object.fromEntries([...hatches.filter(q => q.inner || !narrow), ...plates.filter(s => s.kind === 'guide')].map(q => [KEYS[q.k], true]));
+  const KEYS = ['x0', 'x1', 'z0', 'z1'], used = Object.fromEntries([...hatches.filter(q => q.inner || !narrow), ...plates.filter(s => s.kind === 'guide' || s.kind === 'follow')].map(q => [KEYS[q.k], true]));
   const climbs = climbsAt(i, j); for (const l of climbs) { const [x, z, q] = l.at; for (const n of [l.kind === 'stairs' ? (l.up ? 'stairway' : 'stairwell') : l.up ? 'rungsUp' : 'rungsDown', l.blocked && 'rubble']) if (n) { const [w, d, h, make] = pieces[n]; make(frame(x, z, q, w, d, h)); } used[KEYS[l.wall]] = true; }
   for (const [k, x, z, q] of [0, 1, 2, 3].map(k => [KEYS[k], ...anchor(i, j, k)])) if (types[k] === SOLID && !used[k] && look.wall.length && rnd() < Math.max(full, .5)) { const n = pick(look.wall), glass = n === 'mirror' || n === 'tank'; if (!glass && !pieces[n]) continue; const [w, d, h, make] = glass ? n === 'mirror' ? [1, .1, 2.4] : [1.3, .62, 2.41] : pieces[n]; const F0 = [x + (q === 1 ? d / 2 : q === 3 ? -d / 2 : 0), z + (q === 0 ? d / 2 : q === 2 ? -d / 2 : 0)], a = q & 1 ? [d / 2, w / 2] : [w / 2, d / 2];
     if (!busy.some(b => b[0][0] < F0[0] + a[0] && b[1][0] > F0[0] - a[0] && b[0][2] < F0[1] + a[1] && b[1][2] > F0[1] - a[1])) { if (!glass) make(frame(x, z, q, w, d, h)); else { busy.push([[F0[0] - a[0], .25, F0[1] - a[1]], [F0[0] + a[0], 2.65, F0[1] + a[1]]]); const tank = n === 'tank', off = tank ? .33 : .1; obj(tank ? 'tank' : 'mirror', x + (q === 1 ? off : q === 3 ? -off : 0), z + (q === 0 ? off : q === 2 ? -off : 0), tank ? .25 : 1.02, [0, Math.PI / 2, Math.PI, -Math.PI / 2][q]); } } }
@@ -250,9 +251,9 @@ export function genRoom(i, j) {
     }
     if (o && face && narrow && type === ARCH && lo >= INSET) { if (!low) wbox(lo, hi, o[3], o[3] + .16, .12, MAT.paint, T.trim, .03); } // between two corridors only its upper edge shows
     else if (o && face) { // frame
-      const f = .16, d = .12, y0 = o[2] > .25 ? o[2] - f : .25;
-      wbox(o[0] - f, o[0], y0, o[3] + f, d, MAT.paint, T.trim, .03); wbox(o[1], o[1] + f, y0, o[3] + f, d, MAT.paint, T.trim, .03);
-      wbox(o[0], o[1], o[3], o[3] + f, d, MAT.paint, T.trim, .03);
+      const f = .16, d = .12, y0 = o[2] > .25 ? o[2] - f : .25, next = type === WIN ? null : roomAt(i - (ax ? 0 : s), j - (ax ? s : 0)), F = next ? coat(next).trim : T.trim;   // in the colour of what is behind it
+      wbox(o[0] - f, o[0], y0, o[3] + f, d, MAT.paint, F, .03); wbox(o[1], o[1] + f, y0, o[3] + f, d, MAT.paint, F, .03);
+      wbox(o[0], o[1], o[3], o[3] + f, d, MAT.paint, F, .03);
       if (type === WIN) wbox(o[0] - .25, o[1] + .25, y0, o[2], .3, MAT.paint, T.trim, .03);
     }
   };
@@ -320,6 +321,9 @@ export function genRoom(i, j) {
     const low = across ? X0 : Z0, side = across ? NZ0 : NX0, end = across ? X1 : Z1, wide = across ? NZ1 : NX1, bays = [low, 1.08, 2.43, 3.93, 5.28, end].map(v => Math.min(end, Math.max(low, v))), span = wide;
     into(3, () => { for (let b = 0; b < 5; b++) if (bays[b + 1] - bays[b] > .2) for (let k = 0; k < 4; k++) { const l = (span - side) / 4, p0 = bays[b] + (b ? .1 : .02), p1 = bays[b + 1] - .02, q0 = side + k * l + .02, q1 = q0 + l - .04, y = 3.72 - .012 * rnd(); if (rnd() < .12 || holes.some(h => { const [a, b, c, d] = across ? [h.x0, h.x1, h.z0, h.z1] : [h.z0, h.z1, h.x0, h.x1]; return h.up && a < p1 + .07 && b > p0 - .07 && c < q1 + .07 && d > q0 - .07; })) continue; const c = ceil.map(x => x * (.85 + .25 * rnd())); box(across ? [p0, y, q0] : [q0, y, p0], across ? [p1, 3.75, q1] : [q1, 3.75, p1], MAT.conc, c, 0, { skip: 'y+' }); } });
   }
+  const strips = trailsAt(i, j); if (strips) TRAILS.forEach(({ paint }, k) => { // painted lines to follow
+    const s = sidesOf(strips, k), c = laneAt(k), h = LANE_W / 2, y = .2535 + k * .0006, quad = (a, b, p, q) => poly([[a, y, p], [b, y, p], [b, y, q], [a, y, q]], [0, 1, 0], MAT.paint, paint), end = e => thick(i, j, e) ? .13 : 0;
+    if (s & 3) quad(s & 1 ? end(0) : c - h, s & 2 ? 6 - end(1) : c + h, c - h, c + h); if (s & 12) quad(c - h, c + h, s & 4 ? end(2) : c - h, s & 8 ? 6 - end(3) : c + h); });
   if (q0.type === 'tram' || q0.type === 'station') { // the track: two rails on sleepers, and a worn yellow line where the car's side passes
     for (const z of [2.3, 3.7]) { box([0, .25, z - .07], [6, .275, z + .07], MAT.paint, metal, .005, { skip: 'y-x-x+' }); box([0, .27, z - .025], [6, .33, z + .025], MAT.rust, [.85, .85, .85], .006, { skip: 'y-x-x+' }); }
     into(3, () => { for (let k = 0; k < 8; k++) box([.3 + k * .75, .25, 2.05], [.5 + k * .75, .268, 3.95], MAT.tread, metal, .004, { skip: 'y-' }); for (const z of [1.6, 4.4]) for (let k = 0; k < 6; k++) if (rnd() < .8) box([k + .04, .25, z - .04], [k + .96 - .3 * rnd(), .2535, z + .04], MAT.paint, [.6, .45, .05], 0, { skip: 'y-' }); });

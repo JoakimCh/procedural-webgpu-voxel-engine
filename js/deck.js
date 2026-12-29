@@ -6,7 +6,7 @@ import { SHAFT as WELL } from './ship.js';
 export { INSET };
 
 export const SOLID = 0, DOOR = 1, OPENING = 2, WIN = 3, GAP = 4;     // what is between two cells. GAP: nothing, both are the same room
-const RS = 6, KEEP = ['id', 'type', 'zone', 'kind', 'code', 'state', 'd', 'x', 'z', 'w', 'h', 'tall', 'lamps', 'live', 'growth', 'mould', 'rust', 'rot', 'layout', 'shaft'];
+const RS = 6, KEEP = ['id', 'type', 'zone', 'section', 'kind', 'code', 'state', 'd', 'x', 'z', 'w', 'h', 'tall', 'lamps', 'live', 'growth', 'mould', 'rust', 'rot', 'layout', 'shaft'];
 // Which rooms have windows where they touch the hull: a share of their outer cells.
 const VIEW = { living: .9, command: .9, medical: .7, life: .75, engineering: .3, cargo: .35, transit: .5 }, BLIND = new Set(['freezer', 'pantry', 'fuel', 'tank', 'reactor', 'server', 'cold', 'shelter', 'brig', 'armoury', 'morgue', 'switchgear', 'linen', 'changing', 'lift', 'stairs', 'airlock', 'pods', 'service', 'waste', 'vent', 'cryo', 'cinema']), WIDE = new Set(['bridge', 'observation', 'lounge', 'garden', 'mess', 'captain', 'school', 'atrium']);
 
@@ -15,7 +15,7 @@ export function pack(P) {
   // Lines: for each system, how many rooms are served through the cell's sides towards larger x, larger z and the deck above.
   const lines = {}, LW = P.L * P.W; for (const sys in P.lines) { const n = lines[sys] = new Uint16Array(P.L * P.W * P.D * 3); for (const e of P.lines[sys]) { const lo = Math.min(e.a, e.b), s = Math.abs(e.a - e.b), k = s === 1 ? 0 : s === P.L ? 1 : s === LW ? 2 : -1; if (k >= 0) n[lo * 3 + k] += e.n || 1; } }
   const N = P.L * P.W * P.D, room = new Int16Array(N); for (let d = 0, a = 0; d < P.D; d++) for (let z = 0; z < P.W; z++) for (let x = 0; x < P.L; x++, a++) room[a] = Math.max(-1, P.own(x, z, d));
-  return { lines, leaks: P.leaks.map(q => q.a), vents: P.ducts.grilles.map(g => P.at(g.x, g.z, g.d)), options: P.options, L: P.L, W: P.W, D: P.D, seed: P.seed, room, damp: P.damp, rooms: P.rooms.map(r => { const q = { name: P.types[r.type].name }; for (const k of KEEP) q[k] = r[k]; return q; }), upper: Uint8Array.from(P.cell, c => c === VOID), doors: P.doors.map(({ d, x, z, ax, t, lock }) => ({ d, x, z, ax, t, lock })), shafts: P.shafts, ladders: P.ladders, tram: P.tram, crawl: { cells: P.crawl.cells, hatches: P.crawl.hatches.map(({ i, j, d, k, inner, room, kind, name, state }) => ({ i, j, d, k, inner, room, kind, name, state })) }, signs: P.signs.filter(s => s.k !== undefined).map(({ kind, x, z, d, k, rows, big, y, u, min, room3, over }) => ({ kind, x, z, d, k, rows, big, y, u, min, room3, over })), people: P.people, sleepers: P.sleepers };
+  return { trails: P.trails.bits, lines, leaks: P.leaks.map(q => q.a), vents: P.ducts.grilles.map(g => P.at(g.x, g.z, g.d)), options: P.options, L: P.L, W: P.W, D: P.D, seed: P.seed, room, damp: P.damp, rooms: P.rooms.map(r => { const q = { name: P.types[r.type].name }; for (const k of KEEP) q[k] = r[k]; return q; }), upper: Uint8Array.from(P.cell, c => c === VOID), doors: P.doors.map(({ d, x, z, ax, t, lock }) => ({ d, x, z, ax, t, lock })), shafts: P.shafts, ladders: P.ladders, tram: P.tram, crawl: { cells: P.crawl.cells, hatches: P.crawl.hatches.map(({ i, j, d, k, inner, room, kind, name, state }) => ({ i, j, d, k, inner, room, kind, name, state })) }, signs: P.signs.filter(s => s.k !== undefined).map(({ kind, x, z, d, k, rows, big, y, u, min, room3, over, section }) => ({ kind, x, z, d, k, rows, big, y, u, min, room3, over, section })), people: P.people, sleepers: P.sleepers };
 }
 export const plan = options => pack(planShip(options));
 
@@ -106,6 +106,7 @@ function linesAt(i, j) {
   const { S, d, L, W } = deck, a = i + L * (j + W * d); let out = null; if (!within(i, j)) return null; for (const sys in S.lines) { const n = S.lines[sys], side = [i > 0 ? n[(a - 1) * 3] : 0, n[a * 3], j > 0 ? n[(a - L) * 3 + 1] : 0, n[a * 3 + 1]], up = n[a * 3 + 2], down = d > 0 ? n[(a - L * W) * 3 + 2] : 0; if (up || down || side.some(Boolean)) (out ||= {})[sys] = { side, up, down }; }
   return out && { ...out, leak: S.leaks.includes(a), vent: S.vents.includes(a) };
 }
-  return { linesAt, deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt };
+const trailsAt = (i, j) => within(i, j) ? deck.S.trails[at(i, j)] : 0;       // the strips on the floor, see trails.js
+  return { trailsAt, linesAt, deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt };
 }
-export const { linesAt, deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt } = newDeck();
+export const { trailsAt, linesAt, deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt } = newDeck();

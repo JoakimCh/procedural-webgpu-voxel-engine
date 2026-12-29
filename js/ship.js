@@ -6,13 +6,14 @@
 // Order: hull -> corridors and shafts -> districts -> rooms -> doors -> lines -> damp -> condition.
 import { wire, wear, settle as repower } from './power.js';
 import { codeOf, signs } from './signs.js';
+import { trails } from './trails.js';
 import { crawl, ducts } from './crawl.js';
 
 export const DEFAULTS = { seed: 7, length: 66, width: 12, decks: 5, without: [] };
 // Corridors are narrow: their walls stand INSET metres into the 6 m cell, except where the corridor itself goes on. The game builds
 // them and the map draws them from this one rule. next: the type of the room on the other side, joined: there is a way through.
 export const INSET = 1.5, thickSide = (type, next, joined) => type === 'corridor' && !(next === 'corridor' && joined);
-export const ZONE_COLOURS = { command: '#e0b84c', living: '#cf8f63', medical: '#dcd8cc', life: '#77ab62', engineering: '#c8553c', cargo: '#7d97a3', transit: '#4a5f5a' };   // their colours on every map
+export const ZONE_COLOURS = { command: '#e0b84c', living: '#cf8f63', medical: '#3fb0ab', life: '#77ab62', engineering: '#c8553c', cargo: '#6f93b8', transit: '#4a5f5a' };   // the ship's one colour code: door frames, wall bands, plates and every map
 export const LIMITS = { length: [36, 120], width: [8, 18], decks: [2, 9] };
 
 // at: where a zone likes to be (0 = stern .. 1 = bow, 0 = lowest .. 1 = top deck). share: part of all districts.
@@ -176,6 +177,7 @@ export function planShip(options = {}) {
     r.growth = step(.3, .75, w) * light; r.mould = step(.35, .8, w) * (1 - light); r.rust = step(.15, .6, w); r.rot = T.wood ? step(.12, .55, w) : 0;
     r.state = burnt.has(r.id) && w < .75 ? 'burnt' : w > .78 ? 'flooded' : r.growth > .35 ? 'overgrown' : r.rot > .4 ? 'rotten' : r.mould > .4 ? 'mouldy' : w > .3 ? 'rusted' : w > .12 ? 'worn' : 'dusty'; way[r.state] = (way[r.state] || 0) + 1; }
   const P = { ...o, options: o, L, W, D, cell, rooms, doors, shafts, ladders, districts, lines, ends, leaks, damp, power, tram, kiosks, sleepers: rooms.reduce((n, r) => n + Math.round((ROOMS[r.type].sleepers || 0) * r.w * r.h * r.tall / 2), 0), types: ROOMS, states: way, reached: seen.size, own: (x, z, d) => inside(x, z, d) ? own(at(x, z, d)) : OUT, people: rooms.reduce((n, r) => n + (ROOMS[r.type].beds || 0), 0), at, get, cross };
+  for (const r of rooms) r.section = r.zone !== 'transit' ? r.zone : districts.find(q => q.d === r.d && r.x >= q.x0 && r.x <= q.x1)?.zone || 'transit';   // whose colours it wears: corridors take those of the part of the ship they run through
   for (const r of rooms) r.code = codeOf(P, r); wear(P, rnd); if (off.has('faults')) { for (const n of [...P.power.nodes, ...P.power.batteries]) n.fault = null; repower(P); }
   if (tram) { tram.stops.forEach(s => { const q = districts.find(q => q.d === tram.d + 1 && s.x >= q.x0 && s.x <= q.x1), t = P.shafts.find(t => t.x === s.x && t.type === 'lift'); s.name = 'T' + (tram.stops.indexOf(s) + 1) + ' ' + q.zone; s.lift = !!t; }); const dark = rooms.filter(r => r.type === 'tram' && !r.live), r = dark.length ? pick(dark) : pick(rooms.filter(r => r.type === 'tram')); tram.car = { x: r.x + Math.floor(rnd() * r.w), stranded: !r.live }; }   // it stopped where the power went
   // Some lifts are stuck, some stairs are buried between two decks. Ladders always leave a way, or the rubble is taken away again.
@@ -183,5 +185,5 @@ export function planShip(options = {}) {
   for (const s of shafts) if (s.type === 'lift') s.at = s.stuck ? s.from + Math.floor(luck() * (s.to - s.from)) + .35 + .3 * luck() : s.from + Math.floor(luck() * (s.to - s.from + 1));   // where the car stands, in decks: a stuck one hangs in between
   P.climbable = () => { next.forEach(a => a.length = 0); const both = (a, b) => { next.get(a).push(b); next.get(b).push(a); }; for (const k of linked.keys()) both(Math.floor(k / 32768), k % 32768); for (const s of shafts) for (let d = s.from; d < s.to; d++) if (!s.blocked.includes(d)) both(get(s.x, s.z, d), get(s.x, s.z, d + 1)); for (const l of ladders) both(get(l.x, l.z, l.d), get(l.x, l.z, l.d + 1)); const f = rooms.find(r => r.type === 'corridor').id, seen = new Set([f]), Q = [f]; for (const a of Q) for (const b of next.get(a)) if (!seen.has(b)) { seen.add(b); Q.push(b); } return seen.size; };   // rooms a person can get to without any lift running
   for (const s of shafts) if (s.blocked.length && P.climbable() < seen.size) s.blocked = [];
-  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.signs = signs(P); return P;
+  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.trails = trails(P); P.signs = signs(P); return P;
 }

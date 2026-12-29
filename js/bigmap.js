@@ -13,7 +13,7 @@ const ask = () => { due ||= requestAnimationFrame(() => { due = 0; draw(); }); }
 const DARK = '#22302c', quiet = (D, i, j, r) => WAYS.has(r.type) ? INK.way : `color-mix(in srgb, ${ZONE_COLOURS[r.zone]} 32%, ${DARK})`;
 const open = () => menu.tab === 'map';
 function show() {
-  D.useShip(deck.S); D.useDeck(deck.d); for (const h of deck.ajar) D.deck.ajar.add(h); chosen = null; walls = !!cam.inside; st.paused = true; view.focus(); size(); at = { x: cam.x, z: cam.z, u: Math.max(7, fit()) }; say(); ask();
+  D.useShip(deck.S); D.useDeck(deck.d); for (const h of deck.ajar) D.deck.ajar.add(h); chosen = null; walls = !!cam.inside; view.focus(); size(); at = { x: cam.x, z: cam.z, u: Math.max(7, fit()) }; say(); ask();
 }
 function size() { const r = view.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1); view.width = Math.round(W * dpr); view.height = Math.round(H * dpr); }
 function turn(d) { d = clamp(d, 0, deck.S.D - 1); if (d === D.deck.d) return; D.useDeck(d); if (d === deck.d) for (const h of deck.ajar) D.deck.ajar.add(h); if (chosen && !(chosen.d <= d && chosen.d + (chosen.tall || 1) > d)) chosen = null; say(); ask(); }
@@ -36,7 +36,7 @@ function say() {
 }
 export function startMap() {
   view = $('mapV'); g = view.getContext('2d'); const M = $('map'), P = new Map(); let moved = 0;
-  $('mini').parentElement.onclick = () => openMenu('map'); tab('map', { show, hide: () => { st.paused = false; P.clear(); } }); addEventListener('resize', () => { if (open()) { size(); ask(); } });
+  $('mini').parentElement.onclick = () => openMenu('map'); tab('map', { show, hide: () => P.clear() }); addEventListener('resize', () => { if (open()) { size(); ask(); } });
   $('mapUp').onclick = () => turn(D.deck.d + 1); $('mapDown').onclick = () => turn(D.deck.d - 1); $('mapIn').onclick = () => zoom(1.5); $('mapOut').onclick = () => zoom(1 / 1.5); $('mapMe').onclick = () => { turn(deck.d); move(cam.x, cam.z, Math.max(at.u, 7)); }; $('mapWalls').onclick = () => { walls = !walls; say(); ask(); };
   view.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), e.offsetX, e.offsetY); }, { passive: false });
   view.addEventListener('pointerdown', e => { view.setPointerCapture(e.pointerId); if (!P.size) moved = 0; P.set(e.pointerId, [e.offsetX, e.offsetY]); });

@@ -4,7 +4,7 @@ import { FX } from './config.js';
 import { SURFACES } from './surfaces.js';
 import { takes } from './synth.js';
 import { KINDS } from './props.js';
-import { cam } from './state.js';
+import { st, cam } from './state.js';
 
 // What the striking thing changes: pitch of the notes, their loudness and length, and how much crunch.
 export const STRIKES = { bullet: { pitch: 1.12, notes: .75, ring: .6, noise: 1.35 }, blunt: { pitch: 1, notes: 1.15, ring: 1.5, noise: .7, own: [[1290, .1, .3], [3420, .07, .22]] } };   // own: the crowbar rings too
@@ -22,8 +22,9 @@ function makeAll(list) { // [key, sound, strike]: in a worker of its own, which 
   try { const w = new Worker(new URL('./synth.js', import.meta.url), { type: 'module' }); w.onmessage = e => { if (e.data) keep(...e.data); else w.terminate(); }; w.onerror = () => { w.terminate(); list = list.filter(l => !made.has(l[0])); here(); }; w.postMessage({ rate: ctx.sampleRate, n: TAKES, list }); } catch { here(); }
 }
 
+export const hush = on => { if (on) ctx?.suspend(); else if (ctx?.state === 'suspended') ctx.resume(); };   // the game stands still
 export function soundOn() { // browsers only allow sound after a touch or a key
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; } const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return; try { ctx = new A({ latencyHint: 'interactive' }); } catch { return; }
+  if (st.paused) return; if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; } const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return; try { ctx = new A({ latencyHint: 'interactive' }); } catch { return; }
   out = ctx.createDynamicsCompressor(); const g = ctx.createGain(); g.gain.value = .7; out.connect(g).connect(ctx.destination);
   const n = Math.floor(ctx.sampleRate * .7), ir = ctx.createBuffer(2, n, ctx.sampleRate); for (const c of [0, 1]) { const a = ir.getChannelData(c); let l = 0; for (let k = 0; k < n; k++) { l += (Math.random() * 2 - 1 - l) * .35; a[k] = l * Math.exp(-k / n * 6); } } room = ctx.createConvolver(); room.buffer = ir; const wet = ctx.createGain(); wet.gain.value = .5; room.connect(wet).connect(out);
   makeAll([...Object.entries(OWN).map(([k, S]) => [k, S, PLAIN]), ...SURFACES.flatMap(S => S.sound ? Object.entries(STRIKES).map(([d, how]) => [S.name + d, S.sound, how]) : [])]);

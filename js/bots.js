@@ -50,6 +50,7 @@ function move(o, dt) {
 }
 
 export function moveBots(dt) {
+  if (!st.robots) { if (bots.length) resetBots(); return; }
   while (bots.length < COUNT) bots.push({ id: `bot${bots.length}`, n: bots.length, k: 'robot', tint: [1, 1, 1], alive: false });
   for (const o of bots) {
     if (o.alive && (o.x < (grid.i0 + 1) * RS || o.x > (grid.i0 + NX - 1) * RS)) removeLive(o);                   // left behind: a new one turns up ahead

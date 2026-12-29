@@ -206,7 +206,8 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   var P = Pr(vec3f(.4), N0 * .3, 1.); if (on(8)) { P = probe(i.w + N0 * select(.135, .03, leaf));
     // In gaps narrower than a voxel every probe nearby is inside something solid, and the surface would turn black.
     // Towards the eye there is always open space, so borrow the light from there, dimmed as a gap would be.
-    if (P.v < .2) { let g = probe(i.w + N0 * .1 + V * .4); let k = smoothstep(.02, .2, P.v); P = Pr(mix(g.c * .55, P.c, k), mix(g.d, P.d, k), max(g.v, P.v)); } } var E = irr(P, N); if (leaf) { E = max(E, irr(P, -N) * .7); }
+    // Colour only, no direction: a second full probe lookup would cost every pixel registers.
+    if (P.v < .2) { let g = textureSampleLevel(tPA, sGrid, (i.w + N0 * .1 + V * .4) / GRID, 0.); let k = smoothstep(.02, .2, P.v); P.c = mix(g.rgb * (.5 / max(g.a, .1)), P.c, k); P.d *= k; } } var E = irr(P, N); if (leaf) { E = max(E, irr(P, -N) * .7); }
   let nv = max(dot(N, V), 0.); let R = reflect(-V, N); let f0 = mix(.05, select(.05, .3, i.m == 2u) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5(1. - nv) * (1. - rough * .75);
   let dl = length(P.d); let Ld = P.d / max(dl, 1e-4);
   var dif = E * ao; var spec = P.c * clamp(dl, 0., 1.) * 4. * ggx(N, V, Ld, max(rough, .16), f0) * max(dot(N, Ld), 0.);
@@ -309,6 +310,7 @@ struct OO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
 // ---------------------------------------------------------------- light: path-traced probes, a few blocks per frame
 export const PROBES = COMMON + /* wgsl */`
 override RAYS: i32 = 4;
+override BOTS: i32 = 0;                                 // 1: also a robot's headlamp. A variant of its own, so views without one pay nothing
 @group(1) @binding(0) var oA: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(1) var oB: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(2) var<uniform> units: array<vec4f, 64>;   // voxel origin of each 24x4x24 block, blend weight
@@ -330,9 +332,14 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
     let L = u.lamps[slotOf(r)]; let j = hash3(s + u32(k + 1) * 7919u) * 2. - 1.;
     light(p, L.p.xyz + vec3f(j.x * L.h.x, -.02, j.y * L.h.y), L.c.rgb * u.res.w, 1., .15);
   }
-  for (var k = 0; k < 4; k++) { if (u.orbP[k].w > 0.) { let j = hash3(s + u32(k + 20) * 7919u) * 2. - 1.; light(p, u.orbP[k].xyz + j * .07, u.orbC[k].rgb, 0., .06); } }
-
-  if (u.botP.w > 0.) { let j = hash3(s + 4111u) * 2. - 1.; let q = u.botP.xyz + j * .04; light(p, q, u.botC.rgb * (.03 + smoothstep(.55, .95, dot(normalize(p - q), u.botD.xyz))), 0., .1); }
+  // Orbs, then a robot's headlamp. They share a loop because every call to light() is another copy of the ray march, and a phone GPU's instruction cache is small.
+  for (var k = 0; k < 4 + BOTS; k++) {
+    var q = u.orbP[min(k, 3)]; var col = u.orbC[min(k, 3)].rgb; if (BOTS > 0 && k == 4) { q = u.botP; col = u.botC.rgb; } if (q.w <= 0.) { continue; }
+    if (BOTS > 0 && k == 4) { // no ray unless the headlamp points this way, or is close enough for its glow to show
+      let e = p - q.xyz; let l2 = dot(e, e); let c = smoothstep(.55, .95, dot(e, u.botD.xyz) / sqrt(l2)) + select(0., .03, l2 < 5.); if (c <= 0. || l2 > 100.) { continue; } col *= c;
+    }
+    light(p, q.xyz + (hash3(s + u32(k + 20) * 7919u) * 2. - 1.) * .07, col, 0., .06);
+  }
 
   // Bounce: rays that read the grid's own light where they land. That feeds back, giving endless bounces.
   let j = hash3(s + 31337u); let w = 1. / f32(RAYS);

@@ -56,6 +56,14 @@ Cost test baseline 8.8 (build 5: 9.0), flashlight 1.8, sun 0.5, every other sing
 
 Build 7 (movable objects, fuller rooms), same phone and settings: 71.1 fps, slowest 1% 25.0 ms, 98% of frames at 60 fps or better. GPU 14.25 ms: rooms 6.20, probes 2.61, bloom 2.11, far view 1.75, mirror 1.12, fog 0.46. Cost test baseline 9.46 ms, flashlight 1.9 ms.
 
+Build 8 (robots) was slower: 55.8 fps, slowest 1% 25.2 ms, 81% of frames at 60 fps or better. GPU 17.84 ms: rooms 7.23, probes 4.46, bloom 2.02, sun shadow 1.43, far view 1.42, mirror 0.83, fog 0.46. Build 9 answers that:
+
+- Sun shadow: everything at rest is drawn once and kept; only moving things are drawn on top of a copy. Triangles per frame on the benchmark tour with robots: 80,700 before, under 1,000 now. The result is identical to a full redraw.
+- Probes: the headlamp is a shader variant, used only when a robot's light is in sight, and it adds no extra copy of the ray march. It no longer resets the history of nearby probes, which kept them from resting.
+- Rooms: the light borrowed in narrow gaps is one texture read instead of a second full probe lookup.
+
+The software GPU used for tests cannot show whether a shader change helps a phone: interleaved timings of the probe variants differ by 1 to 3%. Compare on the phone, with the Robots switch on and off.
+
 ## Memory
 
 Only 28 rooms exist at a time. Each has a fixed slot in buffers and textures that are allocated once, and a new room overwrites the slot of the one left behind. Measured over 300 columns (1,200 rooms): no new GPU buffers or textures, room data constant at 2.8 MB, JavaScript heap 2.5 to 2.8 MB. The one thing that grows is the list of objects somebody moved or opened, which is what makes them stay put. Opening everything in 40 columns added about 0.4 MB.
@@ -64,7 +72,7 @@ Garbage matters as much as leaks: collecting it can cost a frame. Code that runs
 
 ## Robots
 
-`js/bots.js`: two maintenance robots roam the loaded rooms, open doors, push light things and step aside for the player. A robot is an ordinary object of kind `robot`, so drawing, voxels, shadows and collisions come for free. It is never saved: one that is left behind disappears, and a new one starts in a room out of sight. The nearest robot's headlamp is traced by the light probes, so it costs nothing per pixel.
+`js/bots.js`: two maintenance robots roam the loaded rooms, open doors, push light things and step aside for the player. A robot is an ordinary object of kind `robot`, so drawing, voxels, shadows and collisions come for free. It is never saved: one that is left behind disappears, and a new one starts in a room out of sight. The nearest robot's headlamp is traced by the light probes, so it costs nothing per pixel. The rooms it lights get a small fixed share of the probe updates (`s.bot`).
 
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:

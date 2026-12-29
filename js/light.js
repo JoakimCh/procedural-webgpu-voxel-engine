@@ -20,11 +20,13 @@ export function panoStep(enc, n, tw) {
 export function panoFade(dt) { if (pano.ready && pano.next >= 0 && pano.done >= pano.end) { pano.k += dt / .5; if (pano.k >= 1) { pano.cur = pano.next; pano.next = -1; pano.k = 0; } } return pano.cur === 0 ? pano.k : 1 - pano.k; }
 
 export const stir = n => { for (const s of slots) s.age = s.age.map(a => Math.min(a, n)); }; // light changed: trust history less
-let rrV = 0, rrA = 0;
+let rrV = 0, rrA = 0, rrB = 0;
 export function probeUnits(budget) { // three quarters to rooms on screen, the rest to rooms that feed them
   const v = vis.flatMap(({ s }) => [0, 1, 2, 3].map(q => [s, q])), a = slots.filter(s => s.ready).flatMap(s => [0, 1, 2, 3].map(q => [s, q])), out = [], had = new Set();
   const take = u => { const k = u[0].i * 64 + u[0].j * 8 + u[1]; if (had.has(k) || out.length >= budget) return; had.add(k); out.push(u); };
-  if (st.run && !v.some(([s, q]) => s.age[q] < 60 || s.lamp.flicker)) budget = Math.ceil(budget / 4); // the light has settled: rest the GPU
+  if (st.run && !v.some(([s, q]) => s.age[q] < 60 || s.lamp.flicker)) { budget = Math.ceil(budget / 4); if (st.bot) budget += Math.ceil(G.Qs.units / 10); } // the light has settled: rest the GPU
+  // Rooms a robot's headlamp is in, or just left, get a small steady share. Their history must not be reset: that would wake every probe in view.
+  const b = st.bot ? v.filter(([s]) => s.bot > st.frame) : []; for (let k = 0; k < Math.min(b.length, Math.ceil(G.Qs.units / 10)); k++) take(b[rrB++ % b.length]);
   v.filter(([s, q]) => s.age[q] < 3).forEach(take); // rooms that just arrived go first
   const nv = Math.min(v.length, Math.ceil(budget * .75)); for (let k = 0; k < nv; k++) take(v[rrV++ % v.length]); for (let k = 0; k < a.length && out.length < budget; k++) take(a[rrA++ % a.length]); return out;
 }

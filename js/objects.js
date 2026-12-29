@@ -7,8 +7,9 @@ import { cam, orbs, slots, slotOf, G, grid, st, SLOTS } from './state.js';
 import { doors, openCell } from './doors.js';
 import { vis } from './rooms.js';
 
-const { RS, VR, VY, NX, NZ } = W, EPS = .004, REACH = 2.4, SUNNY = 16.4;   // SUNNY: sunlight never reaches the floor further in than this
-const seenRow = () => vis.some(v => v.s.j > 1);
+const { RS, VR, VY, NX, NZ } = W, EPS = .004, REACH = 2.4;
+export const SUNNY = 16.4;                 // sunlight never reaches the floor further in than this
+const inSight = o => vis.some(v => v.s.j > 1 && Math.abs(v.s.i * RS + 3 - o.x) < 5);
 export const MAXPARTS = 1400, live = [];   // live: objects in the loaded rooms
 const saved = new Map();                   // id -> object, for everything that was ever moved or opened
 export const objects = { version: 0, near: null, count: 0 };
@@ -85,7 +86,7 @@ export function knock(p, v) { for (const o of live) if (KINDS[o.k].push && insid
 export function moveObjects(dt) {
   for (const o of live) {
     const K = KINDS[o.k]; if (o.t === o.open && !(o.awake > 0)) continue;
-    if (o.z > SUNNY && (!K.bot || seenRow())) grid.sunDirty = true;
+    if (o.z > SUNNY && (!K.bot || inSight(o))) grid.sunDirty = true;
     if (o.t !== o.open) { const was = o.t; o.t = clamp(o.t + Math.sign(o.open - o.t) * dt * 1.6, Math.min(o.t, o.open), Math.max(o.t, o.open)); if (Math.abs(o.t - was) < 1e-6) o.t = o.open; objects.version++; }
     if (o.awake > 0 && K.push) {
       o.awake -= dt; const s = Math.exp(-dt * 9); for (const [ax, v] of [[0, 'vx'], [2, 'vz']]) { if (Math.abs(o[v]) > .03) { if (!shove(o, ax, o[v] * dt)) o[v] = 0; } else o[v] = 0; o[v] *= s; }

@@ -6,7 +6,7 @@ import { stream, cull, vis } from './rooms.js';
 import { resize } from './gpu.js';
 import { SUN, pano, panoStep, panoFade, stir, probeUnits } from './light.js';
 import { doors, doorsSeen, placeDoors, drawDoor } from './doors.js';
-import { live, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
+import { live, SUNNY, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
 import { headlamp } from './bots.js';
 
 const { RS, VR, VY, NX } = W;
@@ -24,7 +24,8 @@ export function frame(dt, boot = false) {
   orbs.forEach((o, k) => { U.set([...o.p, o.on], 84 + k * 4); U.set([...o.c, 0], 100 + k * 4); });
   slots.forEach((s, k) => { if (!s.lamp || !s.ready) { U.fill(0, 116 + k * 12, 128 + k * 12); return; } const l = s.lamp, f = l.flicker ? (Math.sin(st.t * 9 + k) + Math.sin(st.t * 23.7) > .9 ? .35 : 1) : 1; U.set([l.x, l.y, l.z, 0, l.r * f, l.g * f, l.b * f, 0, l.hx, l.hz, 0, 0], 116 + k * 12); rooms.set([s.i * RS, 0, s.j * RS, f, 1, 0, 0, 0], k * W.INST); });
   const bot = headlamp(U, 116 + SLOTS * 12), q = G.dev.queue; q.writeBuffer(G.ub, 0, U);
-  if (bot) for (const s of slots) if (Math.abs(s.i * RS + 3 - bot.x) < 6.5 && Math.abs(s.j * RS + 3 - bot.z) < 6.5) for (let y = 0; y < 4; y++) s.age[y] = Math.min(s.age[y], 6); // its light moves: keep history short nearby
+  st.bot = false; if (bot) { const a = bot.yaw + bot.head; for (const r of [0, 3, 6]) { const s = slotOf(Math.floor((bot.x + Math.sin(a) * r) / RS), clamp(Math.floor((bot.z + Math.cos(a) * r) / RS), 0, W.NZ - 1)); s.bot = st.frame + 120; } }
+  for (const v of vis) if (v.s.bot > st.frame) st.bot = true;   // see probeUnits
   const mirror = !(G.P.off & 4) && vis.some(({ s }) => s.wet || (G.Qs.Q > 0 && s.gloss));
   // The mirror pass uses the same camera, reflected in the floor plane y = 0.25.
   if (mirror) { UM.set(U); for (let r = 0; r < 4; r++) { UM[12 + r] = vp[12 + r] + vp[4 + r] * .5; UM[4 + r] = -vp[4 + r]; } UM[33] = .5 - e[1]; for (const k of [37, 41, 45]) UM[k] = -U[k]; UM[75] = 5; q.writeBuffer(G.ubM, 0, UM); }
@@ -32,17 +33,24 @@ export function frame(dt, boot = false) {
 
   const enc = G.dev.createCommandEncoder(), used = [], tw = (n, name) => { if (!G.hasTime) return; used.push([n, name]); return { querySet: G.qs, beginningOfPassWriteIndex: n * 2, endOfPassWriteIndex: n * 2 + 1 }; };
   const drawRooms = (p, list, ds, os, lod = 9, pipes = null) => { let cur = null; const pick = j => { const want = pipes && pipes[(st.flash ? 0 : 1) + (j > 1 ? 0 : 2)]; if (want && want !== cur) p.setPipeline(cur = want); }; p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); let t = 0; for (const { id, s, d } of list) { const n = d > lod ? s.nFar : s.ni; pick(s.j); p.drawIndexed(n, 1, id * W.MAXI, id * W.MAXV, id); t += n / 3; } for (const d of ds) { pick(d.j); t += drawDoor(p, d); } for (const o of os) { pick(o.z > (W.NZ - 2) * RS - .4 ? 3 : 0); t += drawObject(p, o); } return t; };
-  const depthPass = (view, pipe, list, ds, os, w) => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list, ds, os); p.end(); };
+  const depthPass = (view, pipe, list, ds, os, w, depthLoadOp = 'clear') => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp, depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list, ds, os); p.end(); };
 
-  if (grid.sunDirty && !grid.pending.size && !grid.inbox.length && (boot || st.frame & 1)) { grid.sunDirty = false; depthPass(G.sun, G.pSun, slots.map((s, id) => ({ s, id })).filter(x => x.s.ready && x.s.j > 1), doors.filter(d => d.has && d.j > 1), live.filter(o => o.z > (W.NZ - 2) * RS - .4), tw(7, 'Sun shadow')); } // only when rooms stream in or a door by the windows moves
+  // Sun shadow in two layers. Everything at rest is drawn once and kept; while something moves, that picture is copied and only the moving things are drawn on top.
+  if ((grid.sunDirty || grid.sunRooms) && !grid.pending.size && !grid.inbox.length && (boot || st.frame & 1)) {
+    const D = doors.filter(d => d.has && d.j > 1), O = live.filter(o => o.z > SUNNY - 1), swings = d => d.t > 0 && d.t < 1, moves = o => o.k === 'robot' || o.awake > 0 || o.t !== o.open;
+    const key = D.filter(swings).map(d => d.k) + '|' + O.filter(o => moves(o) && o.k !== 'robot').map(o => o.id), full = grid.sunRooms || key !== G.sunKey, w = tw(7, 'Sun shadow'); grid.sunDirty = grid.sunRooms = false; G.sunKey = key;
+    if (full) depthPass(G.sunBase, G.pSun, slots.map((s, id) => ({ s, id })).filter(x => x.s.ready && x.s.j > 1), D.filter(d => !swings(d)), O.filter(o => !moves(o)), w && { querySet: G.qs, beginningOfPassWriteIndex: 14 });
+    enc.copyTextureToTexture({ texture: G.sunBase }, { texture: G.sun }, [2048, 256]);
+    depthPass(G.sun, G.pSun, [], D.filter(swings), O.filter(moves), w && (full ? { querySet: G.qs, endOfPassWriteIndex: 15 } : w), 'load');
+  }
   if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i) + near.map(d => d.k + ':' + d.s) + things.map(o => [o.id, o.x.toFixed(3), o.y.toFixed(3), o.z.toFixed(3), o.t, (o.head || 0).toFixed(2)]); if (k !== G.lastFlash) { G.lastFlash = k; depthPass(G.flash, G.pFlash, vis, near, things, tw(0, 'Flashlight shadow')); } }
 
   if (orbs.some(o => o.on && Math.hypot(...o.v) > .15)) stir(3); // moving light: keep history short
   // Background work shares one budget: it eases off when a frame ran late, and light and far view take turns.
   const pace = boot || st.cost ? 1 : G.pace, redraw = !boot && pano.next >= 0 && pano.done < pano.end;
   const units = probeUnits(Math.max(4, Math.round(G.Qs.units * pace * (redraw ? .6 : 1)))); info.units = units.length; if (units.length) {
-    units.forEach(([s, y], k) => unitsF.set([s.i * VR, y * 4, s.j * VR, Math.max(1 / (s.age[y]++ + 1), s.lamp.flicker ? .14 : .03)], k * 4)); q.writeBuffer(G.units, 0, unitsF, 0, units.length * 4);
-    const p = enc.beginComputePass({ timestampWrites: tw(1, 'Light probes') }); p.setPipeline(G.pProbe); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgProbe); p.dispatchWorkgroups(VR / 4, units.length, VR / 4); p.end();
+    units.forEach(([s, y], k) => unitsF.set([s.i * VR, y * 4, s.j * VR, Math.max(1 / (s.age[y]++ + 1), s.lamp.flicker || s.bot > st.frame ? .14 : .03)], k * 4)); q.writeBuffer(G.units, 0, unitsF, 0, units.length * 4);
+    const p = enc.beginComputePass({ timestampWrites: tw(1, 'Light probes') }); p.setPipeline(st.bot && G.pProbeBot || G.pProbe); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgProbe); p.dispatchWorkgroups(VR / 4, units.length, VR / 4); p.end();
     units.forEach(([s, y], k) => { for (const [a, b] of [[G.sA, G.pA], [G.sB, G.pB]]) enc.copyTextureToTexture({ texture: a, origin: [0, k * 4, 0] }, { texture: b, origin: [mod(s.i, NX) * VR, y * 4, s.j * VR] }, [VR, 4, VR]); });
   }
   panoStep(enc, boot ? G.Qs.tiles * 6 : Math.max(1, Math.round(G.Qs.tiles * pace)), tw(2, 'Far view')); 

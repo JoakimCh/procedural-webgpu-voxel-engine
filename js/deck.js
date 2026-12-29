@@ -1,7 +1,6 @@
 // THE SHIP AS THE GAME SEES IT. ship.js plans; this turns the plan into plain data, and answers what the world generator, the
 // streaming, the robots and the far view ask about one deck. The page and the worker each hold a copy of the same data.
 import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD, INSET, WALK, thickSide, deckLetter } from './ship.js';
-import { has, UP, DOWN, LANE, HOLE } from './crawl.js';
 import { SHAFT as WELL } from './ship.js';
 export { INSET };
 
@@ -89,7 +88,6 @@ function holesAt(i, j) {
   for (const c of climbsAt(i, j)) { const a = c.at, [u0, u1, v] = c.kind === 'stairs' ? [-.5, 1.25, 1.2] : [-.5, .5, .95], p = local(a, u0, 0), q = local(a, u1, v); out.push({ up: c.up, x0: r4(Math.min(p[0], q[0])), x1: r4(Math.max(p[0], q[0])), z0: r4(Math.min(p[1], q[1])), z1: r4(Math.max(p[1], q[1])), c }); }
   const hall = hallAt(i, j); if (hall) for (const up of [true, false]) if (up ? hall.up : hall.down) out.push({ up, hall: true, x0: hall.x0, x1: hall.x1, z0: hall.z0, z1: hall.z1 });
   const lift = shaftAt(i, j); if (lift?.type === 'lift') for (const [to, up] of [[deck.d + 1, true], [deck.d - 1, false]]) if (to >= lift.from && to <= lift.to) out.push({ up, lift: true, x0: WELL.x0, x1: WELL.x1, z0: WELL.z0, z1: WELL.z1 });
-  const b = crawlAt(i, j); if (b) for (let k = 0; k < 4; k++) for (const [bit, up] of [[UP, true], [DOWN, false]]) if (has(b, bit, k)) { const [e, f] = LANE[k & 1], [g, h] = HOLE; out.push({ up, inner: true, ...(k < 2 ? { x0: e, x1: f, z0: g, z1: h } : { x0: g, x1: h, z0: e, z1: f }) }); }
   return out;
 }
 // The line the feet follow, from one deck's floor to the next, in the wall's own frame: [along, out, height].

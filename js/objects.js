@@ -112,7 +112,7 @@ export function moveObjects(dt) {
 // ============================================================ opening
 function nearest() { // what the player faces, within reach
   if (cam.inside) return null; let best = null, bd = REACH; const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
-  for (const o of live) { if (!KINDS[o.k].open) continue; const dx = o.x - cam.x, dz = o.z - cam.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / d > .72 && dx * Math.sin(o.yaw) + dz * Math.cos(o.yaw) < 0) { bd = d; best = o; } } return best;
+  for (const o of live) { if (!KINDS[o.k].open) continue; const dx = o.x - cam.x, dz = o.z - cam.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / d > .72 && (dx * Math.sin(o.yaw) + dz * Math.cos(o.yaw) < 0 || cam.tunnel && o.k === 'hatch')) { bd = d; best = o; } } return best;
 }
 objects.keep = o => saved.set(o.id, o);
 export function toggle(o) { if (!o || o.jam) return false; o.open = o.open ? 0 : 1; saved.set(o.id, o); return true; }

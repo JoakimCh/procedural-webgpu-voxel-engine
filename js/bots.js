@@ -5,7 +5,7 @@ import * as W from './world.js';
 import { clamp, mod } from './maths.js';
 import { cam, grid, slotOf, here, loaded, st, want } from './state.js';
 import { live, shove, addLive, removeLive } from './objects.js';
-import { vis } from './rooms.js';
+import { vis, onFlat } from './rooms.js';
 import { roomAt, upper, route } from './deck.js';
 import { welding } from './life.js';
 import { armLamp } from './railarm.js';
@@ -55,7 +55,8 @@ function move(o, dt) {
   o.brush = (o.brush + dt * 7) % (Math.PI * 2); o.awake = .5; if (o.k === 'gardener') water(o, dt);
   const px = cam.x - o.x, pz = cam.z - o.z, pd = Math.hypot(px, pz), seen = pd < 3.2;
   const look = seen ? clamp(wrap(Math.atan2(px, pz) - o.yaw), -1.9, 1.9) : .55 * Math.sin(st.t * .9 + o.n * 2); o.head += (look - o.head) * Math.min(1, dt * 4);
-  o.charge = Math.max(0, o.charge - dt / LIFE); if (o.errand) { errand(o, dt); return; }
+  o.charge = Math.max(0, o.charge - dt / LIFE); if (!o.errand && (o.base === undefined || o.base === o.bed)) { const f = onFlat(o.x, o.z), up = f ? .25 + f : .25; o.base = o.bed = Math.min(up, Math.max(.25, o.y) + dt * .3); }   // over a panel that fell off the wall; in a lift its floor counts (js/lift.js)
+  if (o.errand) { errand(o, dt); return; }
   if (o.wait > 0) { o.wait -= dt; if (o.k === 'robot') o.yaw += dt * .9 * Math.sin(st.t * .7); return; }        // busy with one spot
   if (!o.q.length) {
     const soon = o.way[0]; if (soon && loaded(...soon) && !here(slotOf(...soon), ...soon)) { o.wait = .5; return; }   // still being built

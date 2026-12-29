@@ -5,7 +5,7 @@ import { cam, G, grid, slots, slotOf, ringOf, listOf, sides, spare, pages, here,
 import { deck, plan, roomId, useShip, useDeck, onDeck, holesAt, hallAt, edge, OPENING, GAP, crawlAt, hatchesAt, ductAt } from './deck.js';
 import { sendLetters } from './letters.js';
 import { MAXG } from './plates.js';
-import { has, LINK, NEXT, LANE, FLOOR, ROOF, HOLE, DUCT, DUCT_FLOOR, MOUTH } from './crawl.js';
+import { has, LINK, NEXT, MOUTHS, HOLE, DUCT, DUCT_FLOOR, DUCT_ROOF, MOUTH } from './crawl.js';
 import { resetDoors, doorGap } from './doors.js';
 import { wetRoom } from './water.js';
 import { SHAFT as WELL } from './ship.js';
@@ -33,6 +33,9 @@ export function goDeck(d) { useDeck(d); turnDeck(); }
 export function turnDeck() { grid.i0 = grid.j0 = 1e9; grid.at = ''; grid.pending.clear(); grid.queue = []; grid.inbox = []; for (const up of UPS) sides[up].forEach((s, k) => s && drop(up, k)); for (const s of slots) { s.i = s.j = 1e9; s.ready = false; } grid.low = deck.d - 1; if (G.dev) for (const d of [-1, 1]) shutOut(deck.d + d); farMap(); }
 function farMap() { if (G.dev) G.dev.queue.writeTexture({ texture: G.far }, W.farTable(), { bytesPerRow: W.FARW * 4 }, [W.FARW, W.FARH]); }
 
+// How much higher than the floor whatever stands at this place is: thin things that lie there are not in the 25 cm grid.
+export function onFlat(x, z) { const s = slotOf(floor(x / RS), floor(z / RS)); if (s?.flats && here(s, floor(x / RS), floor(z / RS))) for (const [a, b, c, d, h] of s.flats) if (x > a && x < c && z > b && z < d) return h; return 0; }
+
 // ============================================================ streaming rooms
 // What is needed, not what is near: s.need counts the shut doors between you and a cell. 0: it can be seen and lights what you see, so it
 // comes first, and you wait for these when you arrive somewhere. 1: behind the next door, built quietly so the door can open any moment.
@@ -43,7 +46,7 @@ function needs() {
   const step = (s, k, n) => { const a = s.i + NEXT[k][0], b = s.j + NEXT[k][1], t = slotOf(a, b); if (a < i0 || b < j0 || a >= i0 + NX || b >= j0 + NZ || t.out || t.need <= s.need + n) return; t.need = s.need + n; if (n) q.push(t); else q.unshift(t); };
   while (q.length) { const s = q.shift(), { i, j } = s; if (s.out || s.need > ONWARD) continue; const b = crawlAt(i, j);
     for (let k = 0; k < 4; k++) { const ax = k > 1 ? 2 : 0, u = i + (k === 1), v = j + (k === 3); if (W.OPENS(ax ? W.edgeZ(u, v) : W.edgeX(u, v))) step(s, k, W.doorAt(ax, u, v) ? 1 : 0); }
-    if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) step(s, k >> 1, cam.inside ? 0 : 2); const air = cam.inside && ductAt(i, j); if (air) for (let k = 0; k < 4; k++) if (has(air, 0, k) || has(air, MOUTH, k)) step(s, k, 0); for (const { h, k } of hatchesAt(i, j)) if (!h.inner || cam.inside) step(s, k, 1); }
+    if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) step(s, k >> 1, cam.tunnel ? 0 : 2); const air = cam.inside && ductAt(i, j); if (air) for (let k = 0; k < 4; k++) if (has(air, 0, k) || has(air, MOUTH, k)) step(s, k, 0); for (const { h, k } of hatchesAt(i, j)) if (!h.inner) step(s, k, 1); }
   for (const cells of wanted.by.values()) for (const [i, j] of cells) if (loaded(i, j)) { const s = slotOf(i, j); if (s.need > ONWARD) s.need = ONWARD; }   // built quietly, after what you can see
   for (const s of slots) if (!s.ready && s.need <= ONWARD) request(s);
 }
@@ -68,13 +71,13 @@ const BLACK = new Uint8Array(VR * NX * VY * VR * NZ * 4); for (let k = 3; k < BL
 function shutOut(d0, i = null, j = 0) { const one = i !== null, [x, y, z] = one ? spot(i, j, d0) : [0, layer(d0) * VY, 0], [w, d] = one ? [VR, VR] : [VR * NX, VR * NZ]; G.dev.queue.writeTexture({ texture: G.vox, origin: [x, y, z] }, BLACK, { bytesPerRow: w * 4, rowsPerImage: VY }, [w, VY, d]); }
 function outside(s) {
   const at = spot(s.i, s.j, s.d), q = G.dev.queue, size = [VR, VY, VR]; q.writeTexture({ texture: G.vox, origin: at }, SKY, { bytesPerRow: VR * 4, rowsPerImage: VY }, size); for (const texture of [G.pA, G.pB]) q.writeTexture({ texture, origin: at }, DARK, { bytesPerRow: VR * 8, rowsPerImage: VY }, size);
-  Object.assign(s, { out: true, ready: true, glyphs: 0, lamp: null, spots: null, fungi: null, vox: null, base: null, field: null, wet: false, gloss: false, shape: null, holes: null, list: null }); resetDoors(s);
+  Object.assign(s, { out: true, ready: true, glyphs: 0, lamp: null, spots: null, flats: null, fungi: null, vox: null, base: null, field: null, wet: false, gloss: false, shape: null, holes: null, list: null }); resetDoors(s);
 }
 const follow = (x, at, half) => { const n = Math.floor(x / RS) - half; return Math.abs(x / RS - (at + half + .5)) > .62 ? n : at; };   // a little slack, so pacing up and down at a border loads nothing
 export function stream(max) {
   const n = follow(cam.x, grid.i0, NX >> 1), m = follow(cam.z, grid.j0, NZ >> 1);
   if (n !== grid.i0 || m !== grid.j0) { grid.i0 = n; grid.j0 = m; grid.sunRooms = true; fill(true); }
-  const at = `${floor(cam.x / RS)},${floor(cam.z / RS)},${deck.d},${n},${m},${!!cam.inside},${mod(cam.z, RS) < WELL.z1},${wanted.v}`; if (at !== grid.at) { grid.at = at; needs(); lookIn(); }
+  const at = `${floor(cam.x / RS)},${floor(cam.z / RS)},${deck.d},${n},${m},${!!cam.inside},${!!cam.tunnel},${mod(cam.z, RS) < WELL.z1},${wanted.v}`; if (at !== grid.at) { grid.at = at; needs(); lookIn(); }
   build();
   while (max-- > 0 && grid.inbox.length) {
     let at = 0; if (grid.inbox.length > 1) { const need = r => slotOf(r.i, r.j, r.d - deck.d)?.need ?? 9; grid.inbox.forEach((r, k) => { if (need(r) < need(grid.inbox[at])) at = k; }); }   // the most needed first
@@ -83,7 +86,7 @@ export function stream(max) {
     q.writeTexture({ texture: G.vox, origin: spot(r.i, r.j, r.d) }, r.vox, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     q.writeTexture({ texture: G.field, origin: [mod(r.i, NX) * FR, mod(r.j, NZ) * FR, layer(r.d)] }, r.field, { bytesPerRow: FR * 4 }, [FR, FR]);
     s.glyphs = Math.min(r.glyphs, MAXG); s.text = r.text; sendLetters(s, up);
-    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.high = r.high; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; s.list = r.objs; if (touched?.(r.i, r.j, r.d, r.e ?? edition)) { s.again = true; request(s); }   // built before the last repair
+    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.high = r.high; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.flats = r.flats; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; s.list = r.objs; if (touched?.(r.i, r.j, r.d, r.e ?? edition)) { s.again = true; request(s); }   // built before the last repair
     if (again) { markDirty(s); continue; } s.holes = onDeck(r.d, () => holesAt(r.i, r.j)); resetDoors(s); if (up) showRoom(s); else { if (loadRoom(s, r.objs)) markDirty(s); if (inSun(r.j)) grid.sunRooms = true; }
   }
 }
@@ -104,7 +107,7 @@ function others() {
   const { i0, j0 } = grid, own = deck.d, ci = floor(cam.x / RS), cj = floor(cam.z / RS), all = [], had = new Set(), near = { [-1]: [], 1: [] }, halls = [], tall = [];
   const within = (i, j) => i >= i0 && j >= j0 && i < i0 + NX && j < j0 + NZ && roomId(i, j) >= 0, want = (d, i, j, need, r) => { const k = `${d},${i},${j}`; if (d === own || had.has(k)) return; had.add(k); all.push([d, i, j, need, r]); };
   for (const s of slots) { const { i, j } = s; if (s.out || roomId(i, j) < 0) continue; const l = Math.hypot(i - ci, j - cj), r = deck.S.rooms[roomId(i, j)];
-    if (l < 2.6) for (const h of holesAt(i, j)) if (!h.hall && !!h.inner === !!cam.inside && (!h.lift || inShaft(i, j))) near[h.up ? 1 : -1].push([l, i, j]);
+    if (l < 2.6) for (const h of holesAt(i, j)) if (!h.hall && !cam.inside && (!h.lift || inShaft(i, j))) near[h.up ? 1 : -1].push([l, i, j]);
     if (r.tall > 1 && s.need <= ONWARD && !cam.inside) { halls.push([l, i, j, r, s.need]); if (r.tall > 2) tall.push([l, r.d]); } }
   // Where a hole and a room three decks high ask for different decks, the nearer one gets them.
   const first = a => a.length ? a.reduce((p, q) => q[0] < p[0] ? q : p) : [9, own - 1], [far, base] = first(tall), low = base === own && first(near[-1])[0] < far || base === own - 2 && first(near[1])[0] < far ? own - 1 : Math.max(base, own - 2); const step = (i, j, f) => NEXT.forEach(([u, v]) => { const a = i + u, b = j + v, t = u ? edge(0, i + (u > 0), j) : edge(1, i, j + (v > 0)); if (within(a, b)) f(a, b, t); });
@@ -160,12 +163,13 @@ export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
       const q = inside ? r : rectOf(ax, pl, base + o[0], base + o[1], o[2], o[3]); if (!q) continue;
       const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) visit(ax ? i : i + di, ax ? j + di : j, c, depth + 1, up);
     }
-    // Behind the walls: on through the crawlway while you are in it, and through hatches that stand open.
+    // Behind the walls: on through the crawlway while you are in it or look into its mouth, along an air duct from inside, and through hatches that stand open.
     const on = (k, a0, a1, y0, y1) => { const [u, v] = NEXT[k], ax = k > 1, at = ax ? cam.z : cam.x, pl = ((ax ? j : i) + (k & 1)) * RS, base = (ax ? i : j) * RS; if ((ax ? j - cj : i - ci) * (u + v) < 0) return; const q = Math.abs(at - pl) < .5 && depth === 0 ? r : rectOf(ax, pl, base + a0, base + a1, y0, y1); if (!q) return; const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) visit(i + u, j + v, c, depth + 1, up); };
-    if (cam.inside && !start) { const b = crawlAt(i, j); if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) on(k >> 1, ...LANE[k & 1], FLOOR, ROOF); const air = ductAt(i, j); if (air) for (let k = 0; k < 4; k++) if (has(air, 0, k) || has(air, MOUTH, k)) on(k, ...DUCT, DUCT_FLOOR, ROOF); }
+    if (!start && !up && (cam.tunnel || depth < 2)) { const b = crawlAt(i, j); if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) on(k >> 1, ...MOUTHS[k & 1]); }
+    if (cam.inside && !start) { const air = ductAt(i, j); if (air) for (let k = 0; k < 4; k++) if (has(air, 0, k) || has(air, MOUTH, k)) on(k, ...DUCT, DUCT_FLOOR, DUCT_ROOF); }
     if (deck.ajar.size) for (const { h, k } of hatchesAt(i, j)) if (!h.inner && deck.ajar.has(h.name)) on(k, ...HOLE);
     // Up and down through the holes in ceiling and floor.
-    if (s.holes) for (const h of s.holes) { const to = h.up ? 1 : -1; if (up * to < 0 || own + up + to < grid.low || own + up + to > grid.low + 2 || start || !!h.inner !== !!cam.inside || h.lift && !inShaft(i, j)) continue; const y = fl + (h.up ? 4 : 0), x = i * RS, z = j * RS, q = Math.abs(cam.y - y) < .35 && cam.x > x + h.x0 - .3 && cam.x < x + h.x1 + .3 && cam.z > z + h.z0 - .3 && cam.z < z + h.z1 + .3 ? r : outline([[x + h.x0, y, z + h.z0], [x + h.x1, y, z + h.z0], [x + h.x1, y, z + h.z1], [x + h.x0, y, z + h.z1]]); if (!q) continue; if (h.hall && !h.up && slotOf(i, j, up - 1)?.high) { const t = outline([[x + h.x0, y + 3.75, z + h.z0], [x + h.x1, y + 3.75, z + h.z0], [x + h.x1, y + 3.75, z + h.z1], [x + h.x0, y + 3.75, z + h.z1]]); if (t) for (const e of [0, 1]) { q[e] = Math.min(q[e], t[e]); q[e + 2] = Math.max(q[e + 2], t[e + 2]); } }   // pipes from below stand up through it
+    if (s.holes) for (const h of s.holes) { const to = h.up ? 1 : -1; if (up * to < 0 || own + up + to < grid.low || own + up + to > grid.low + 2 || start || cam.inside || h.lift && !inShaft(i, j)) continue; const y = fl + (h.up ? 4 : 0), x = i * RS, z = j * RS, q = Math.abs(cam.y - y) < .35 && cam.x > x + h.x0 - .3 && cam.x < x + h.x1 + .3 && cam.z > z + h.z0 - .3 && cam.z < z + h.z1 + .3 ? r : outline([[x + h.x0, y, z + h.z0], [x + h.x1, y, z + h.z0], [x + h.x1, y, z + h.z1], [x + h.x0, y, z + h.z1]]); if (!q) continue; if (h.hall && !h.up && slotOf(i, j, up - 1)?.high) { const t = outline([[x + h.x0, y + 3.75, z + h.z0], [x + h.x1, y + 3.75, z + h.z0], [x + h.x1, y + 3.75, z + h.z1], [x + h.x0, y + 3.75, z + h.z1]]); if (t) for (const e of [0, 1]) { q[e] = Math.min(q[e], t[e]); q[e + 2] = Math.max(q[e + 2], t[e + 2]); } }   // pipes from below stand up through it
       const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) visit(i, j, c, depth + 1, up + to); }
   };
   visit(ci, cj, rect, 0, 0);

@@ -16,15 +16,14 @@ const cutOf = (s, r) => !r.a && (r.s ?? 1) * (s.big ?? .12) >= .1 ? 1 : 0;      
 const N = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 // Where the plates of a cell go and how big they get. plane(k): how far wall k stands into the cell, in metres.
 // a, b: the corners of the plate, so that nothing else is put there. at: the middle of its face, n: the way it faces.
-// A sign's `over`: a crawlway crosses above the opening, on this side (1) or the far one (2), and the board goes on its box.
 export function place(signs, { plane }) {
   const all = signs.map(s => {
     const [paint, ink, side] = LOOK[s.kind], k = s.k, rear = s.kind === 'reverse', out = rear || s.kind === 'direction' || s.kind === 'tram', n = s.kind === 'direction' ? N[k] : N[k].map(v => -v), right = [n[1], -n[0]], ax = k < 2 ? 0 : 2;   // out: it hangs from the ceiling in front of an opening. n: the way it faces, right: for whoever reads it
     const big = s.big ?? .12, gap = big * .55, rows = s.rows, tw = rows.map(r => (r.a ? big * 1.35 : 0) + measure(r.t, cutOf(s, r)) * (r.s ?? 1) * big + (r.m ? big * .7 + measure(r.m) * (r.s ?? 1) * big * .8 : 0)), h = rows.reduce((q, r) => q + (r.s ?? 1) * big + gap, gap), room = s.room3 ?? 2.8, full = Math.max(...tw) + 2 * gap, fit = Math.min(1, room / full), w = Math.max(s.min ?? 0, full * fit), H = h * fit;
     // the middle of the plate on the wall, and how far out it is
-    const over = s.over, d = out ? rear ? over > 1 ? .002 : over ? INSET + .002 : .35 : over > 1 ? -INSET - .03 : over ? -.03 : .35 : plane(k) + .045, y0 = out ? over ? 2.785 : 3.12 - H : s.y - H / 2, u = s.u ?? 3, sgn = k & 1 ? -1 : 1, base = k & 1 ? 6 : 0, D = base + sgn * d, T = .03, face = s.kind === 'direction' ? D - sgn * T : D + sgn * T;
+    const d = out ? .35 : plane(k) + .045, y0 = out ? 3.12 - H : s.y - H / 2, u = s.u ?? 3, sgn = k & 1 ? -1 : 1, base = k & 1 ? 6 : 0, D = base + sgn * d, T = .03, face = s.kind === 'direction' ? D - sgn * T : D + sgn * T;
     const at = (a, y, e) => ax ? [a, y, e] : [e, y, a];
-    const p = at(u - w / 2, y0, Math.min(D, face)), q = at(u + w / 2, y0 + H, Math.max(D, face)); return { s, a: p, b: q, at: at(u, y0 + H / 2, face), n, ax, w, H, u, y0, D, face, fit, big, gap, hangs: out && !over && !rear, right, paint, ink, side };
+    const p = at(u - w / 2, y0, Math.min(D, face)), q = at(u + w / 2, y0 + H, Math.max(D, face)); return { s, a: p, b: q, at: at(u, y0 + H / 2, face), n, ax, w, H, u, y0, D, face, fit, big, gap, hangs: out && !rear, right, paint, ink, side };
   });
   // the two sides of a board are the same size
   for (const p of all) if (p.s.kind === 'reverse') { const q = all.find(q => q.s.kind === 'direction' && q.s.k === p.s.k); if (!q) continue; const w = Math.max(p.w, q.w), top = Math.max(p.y0 + p.H, q.y0 + q.H), low = Math.min(p.y0, q.y0); for (const e of [p, q]) { const c = e.ax ? 0 : 2; e.pad = (top - low - e.H) / 2; e.w = w; e.y0 = low; e.H = top - low; e.a[1] = low; e.b[1] = top; e.a[c] = e.u - w / 2; e.b[c] = e.u + w / 2; e.at[1] = (low + top) / 2; } }

@@ -1,7 +1,7 @@
-// Air ducts: up the rungs and through the fan of an air plant, along the duct, past a damper, over into a crawlway, and out by a grille.
+// Air ducts: up the rungs and through the fan of an air plant, along the duct, past a damper, and out by a grille.
 import { E, cam, st, deck, S, pass, hold, calm, put, visit, label, press } from './kit.js';
-import { ductAt, crawlAt } from '../../js/deck.js';
-import { NEXT, GRILLE, ductBoxes, crawlBoxes } from '../../js/crawl.js';
+import { ductAt } from '../../js/deck.js';
+import { NEXT, GRILLE } from '../../js/crawl.js';
 const DM = 3.875, r1 = v => +v.toFixed(1), at = () => [r1(cam.x / 6), r1(cam.z / 6), r1(cam.y)], find = (k, name) => E.live.find(o => o.k === k && o[k] === name);
 const spot = f => { const s = NEXT[f.k], e = f.k & 1 ? 5.9 : .14; return f.k < 2 ? [f.i * 6 + e - s[0] * .9, f.j * 6 + DM] : [f.i * 6 + DM, f.j * 6 + e - s[1] * .9]; };
 const ways = () => { label(); return E.travel.ways.map(w => w[0]); };
@@ -15,9 +15,6 @@ export const checks = {
       if (!end) { bad.push([f.name, 'no grille']); continue; } const way = []; for (let c = end; c; c = from.get(c.join())) way.unshift(c); let missing = 0; for (const [i, j] of way) { const x = i * 6 + DM, z = j * 6 + DM; for (let n = 0; n < 4; n++) { if (await to(x, z)) break; for (const w of ways()) if (/damper/.test(w) && !/Shut/.test(w)) press(w); await pass(1.2); } if (Math.hypot(x - cam.x, z - cam.z) > .4) { bad.push([f.name, 'stuck', at(), ways(), label()]); break; } if (!E.vis.some(v => v.s.i === i && v.s.j === j)) missing++; }
       far += way.length; const g = E.live.find(o => o.k === 'grille' && o.y > 3 && Math.hypot(o.x - cam.x, o.z - cam.z) < 1); if (g) g.jam = false; await pass(.2); const w = ways().find(w => /grille|Drop/.test(w)); press(w); await pass(4, () => !E.crawling() && Math.abs(cam.y - 1.9) < .1); await pass(.5); if (E.crawling() || Math.abs(cam.y - 1.9) > .1 || missing || g && g.y > .4) bad.push([f.name, 'drop', w, at(), missing, g && r1(g.y)]); }
     return { ok: !bad.length, cells: far, bad }; },
-  async joins() { // where a crawlway crosses, from the duct into it and back
-    calm(); const L = S().L, W = S().W, bad = []; let n = 0; for (const [a, b] of Object.entries(S().ducts.cells)) { const i = a % L, j = Math.floor(a / L) % W, d = Math.floor(a / L / W); if (d !== 1 || n > 3 || !(b & 15)) continue; const c = S().crawl.cells[a]; if (!c) continue; const hit = crawlBoxes(c, []).filter(([p]) => p[1] > 1).find(([p, q]) => ductBoxes(b).some(([r, s]) => [0, 1, 2].every(e => Math.min(q[e], s[e]) - Math.max(p[e], r[e]) > .4))); if (!hit) continue; n++; await visit(d, i, j); const h = S().crawl.hatches.find(h => h.d === d); await 0; const x = i * 6 + DM, z = j * 6 + DM; E.crawlTo(x, 3.53, z); await pass(.3); const [p, q] = hit, long = q[0] - p[0] > q[2] - p[2], m = long ? [DM, (p[2] + q[2]) / 2] : [(p[0] + q[0]) / 2, DM]; const g = await to(i * 6 + m[0], j * 6 + m[1]), y = cam.y, side = await to(i * 6 + (long ? 2.4 : m[0]), j * 6 + (long ? m[1] : 2.4)), low = cam.y; if (!g || !side || Math.abs(low - 3.45) > .05) bad.push([i, j, g, side, r1(y), r1(low), at()]); else if (!await to(i * 6 + m[0], j * 6 + m[1]) || !await to(x, z)) bad.push([i, j, 'back', at()]); }
-    return { ok: n > 0 && !bad.length, joins: n, bad }; },
   async look() { calm(); const f = S().ducts.fans[S().ducts.fans.length - 1]; await visit(f.d, f.i, f.j); await pass(.3); const [x, z] = spot(f), s = NEXT[f.k]; put(x - s[0] * 2 - s[1] * .8, z - s[1] * 2 - s[0] * .8, Math.atan2(s[0], -s[1]) + .1, .12); await pass(1); return { ok: true, said: label() }; },
   async inside() { calm(); const f = S().ducts.fans[S().ducts.fans.length - 1], r = await climb(f), s = NEXT[f.k]; cam.yaw = Math.atan2(s[0], -s[1]); cam.pitch = -.05; st.flash = true; await pass(.3); return r; },
 };

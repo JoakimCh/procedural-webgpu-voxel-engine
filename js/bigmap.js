@@ -13,7 +13,7 @@ const ask = () => { due ||= requestAnimationFrame(() => { due = 0; draw(); }); }
 const DARK = '#22302c', quiet = (D, i, j, r) => WAYS.has(r.type) ? INK.way : `color-mix(in srgb, ${ZONE_COLOURS[r.zone]} 32%, ${DARK})`;
 const open = () => menu.tab === 'map';
 function show() {
-  D.useShip(deck.S); D.useDeck(deck.d); for (const h of deck.ajar) D.deck.ajar.add(h); chosen = null; walls = !!cam.inside; view.focus(); size(); at = { x: cam.x, z: cam.z, u: Math.max(7, fit()) }; say(); ask();
+  D.useShip(deck.S); D.useDeck(deck.d); for (const h of deck.ajar) D.deck.ajar.add(h); chosen = null; walls = !!(cam.inside || cam.tunnel); view.focus(); size(); at = { x: cam.x, z: cam.z, u: Math.max(7, fit()) }; say(); ask();
 }
 function size() { const r = view.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1); view.width = Math.round(W * dpr); view.height = Math.round(H * dpr); }
 function turn(d) { d = clamp(d, 0, deck.S.D - 1); if (d === D.deck.d) return; D.useDeck(d); if (d === deck.d) for (const h of deck.ajar) D.deck.ajar.add(h); if (chosen && !(chosen.d <= d && chosen.d + (chosen.tall || 1) > d)) chosen = null; say(); ask(); }
@@ -32,7 +32,7 @@ function draw() {
 }
 function say() {
   const d = D.deck.d, r = chosen; $('mapT').textContent = `Deck ${deckName(d)}, ${deck.S.D - d} of ${deck.S.D} from the top`; $('mapUp').disabled = d >= deck.S.D - 1; $('mapDown').disabled = d <= 0; $('mapWalls').setAttribute('aria-pressed', walls);
-  const near = r && deck.S.crawl.hatches.filter(h => h.room === r.id); $('mapS').textContent = r ? `${title(r)}, ${r.code}. ${r.state[0].toUpperCase() + r.state.slice(1)}, ${r.lamps === 'on' ? 'lit' : r.lamps === 'off' ? 'dark' : 'emergency light'}${near.length ? `. Into the walls: ${near.map(h => `hatch ${h.name}${h.state === 'jammed' ? ' (jammed)' : ''}`).join(', ')}` : ''}.` : walls ? 'Orange: crawlways in the walls, paler where they cross over a corridor. White: crew hatch, blue: bot hatch, red: jammed, green: shaft to another deck.' : d === deck.d ? 'The arrow is you. Tap a room to read about it.' : `You are on deck ${deckName(deck.d)}. Tap a room to read about it.`;
+  const near = r && deck.S.crawl.hatches.filter(h => h.room === r.id); $('mapS').textContent = r ? `${title(r)}, ${r.code}. ${r.state[0].toUpperCase() + r.state.slice(1)}, ${r.lamps === 'on' ? 'lit' : r.lamps === 'off' ? 'dark' : 'emergency light'}${near.length ? `. Into the walls: ${near.map(h => `hatch ${h.name}${h.state === 'jammed' ? ' (jammed)' : ''}`).join(', ')}` : ''}.` : walls ? 'Orange: crawlways in the walls, paler where they cross the open floor. White: crew hatch, blue: bot hatch, red: jammed.' : d === deck.d ? 'The arrow is you. Tap a room to read about it.' : `You are on deck ${deckName(deck.d)}. Tap a room to read about it.`;
 }
 export function startMap() {
   view = $('mapV'); g = view.getContext('2d'); const M = $('map'), P = new Map(); let moved = 0;

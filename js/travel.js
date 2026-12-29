@@ -22,7 +22,7 @@ function ways() {
 let shown = '';
 export function showPlace() {
   const r = roomAt(...cellOf(cam)); if (!r) return; const w = st.bench || travel.busy ? [] : ways(), tip = repairTip() || crawlTip() || (climbing() ? climbTip() : inLift() ? liftTip() : [liftTip(), climbTip()].filter(Boolean).join('. ')) || tramTip(), key = r.id + '|' + deck.d + '|' + tip + '|' + w.map(x => x[0]); if (key === shown) return; shown = key;
-  const [a, b] = $('where').children; a.textContent = cam.inside ? 'Behind the walls' : title(r); const s = shaftAt(...cellOf(cam)); b.textContent = tip || `${r.code}, deck ${deckName(deck.d)}, ${r.state}${s?.stuck ? ', out of order' : ''}${r.lamps === 'on' ? '' : r.lamps === 'off' ? ', no power' : ', emergency light'}`;
+  const [a, b] = $('where').children; a.textContent = cam.inside || cam.tunnel ? 'Behind the walls' : title(r); const s = shaftAt(...cellOf(cam)); b.textContent = tip || `${r.code}, deck ${deckName(deck.d)}, ${r.state}${s?.stuck ? ', out of order' : ''}${r.lamps === 'on' ? '' : r.lamps === 'off' ? ', no power' : ', emergency light'}`;
   travel.ways = w; $('ways').replaceChildren(...w.map(([label, f]) => { const e = document.createElement('button'); e.textContent = label; e.onclick = f; return e; }));
 }
 

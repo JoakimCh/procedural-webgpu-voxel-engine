@@ -155,7 +155,7 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. Th
 | `js/deck.js` | the plan as the game reads it: what is on each side of a cell, routes, ways up and down |
 | `js/interior.js` | looks per room type, and the pieces of furniture |
 | `js/travel.js`, `js/climb.js` | lifts, tram and the ship panel; climbing by hand |
-| `js/crawlway.js` | moving about behind the walls: hatches, shafts, crawling |
+| `js/crawlway.js` | moving about behind the walls: hatches, crawling in the air ducts |
 | `js/body.js` | the player's body on foot: jumping, falling, crouching, what it stands on |
 | `js/shipmap.js` | the one painter of every map: the small one (`minimap.js`), the big one you open from it (`bigmap.js`) and the ship map page (`map.html`) |
 
@@ -190,7 +190,7 @@ Pipes, ducts and cable trays under the ceiling come from the plan (`lines` in `j
 
 ### Air ducts
 The large ducts are real spaces: `world.js` cuts them out of the voxels like the crawlways, and `drawDuct()` in `js/lines.js` puts the sheet metal round them. Beams, ceiling tiles, lamps, frames over openings and sign rods leave room for them, and pipes that cross dip under them.
-- In and out: rungs lead up to the fan in the wall of an air plant; where a crawlway crosses, the two join; grilles in the floor can be kicked out. A stretch without a way in is not planned large.
+- In and out: rungs lead up to the fan in the wall of an air plant; grilles in the floor can be kicked out. A stretch without a way in is not planned large.
 - The fan's button swings it aside if there is power and the motor works, otherwise it is cranked by hand. Dampers sit where a bulkhead can cut a duct off; stuck ones are forced open. A grille that is screwed shut needs the crowbar.
 - `js/crawlway.js` moves you, `ductAt()` and `airAt()` in `js/deck.js` say what is where. Checks: `tools/built.mjs` and `node tools/check.js duct`.
 
@@ -222,7 +222,7 @@ A shaft is empty from its lowest deck to its highest (`SHAFT` in `js/ship.js`, c
 - `tools/checks/lift.js` rides them, `tools/built.mjs` looks for anything in a shaft.
 
 ### Crawlways
-They run 3 m up inside the thick corridor walls, 1 m wide and 75 cm high, so they pass over the doors, and cross a corridor in a box under its ceiling. In the middle of some blank walls a shaft with rungs leads down to a hatch, or on to the next deck. `crawl()` in `js/crawl.js` finds the shortest ways from every hatch to a bot bay and keeps only those. It writes them as bits per corridor cell; `crawlBoxes()` turns the bits into boxes, and those same boxes are cut out of the voxels by `world.js`, painted by the maps and tried by `tools/built.mjs`.
+They run at floor level inside the thick corridor walls, 1 m wide and 1 m high, so robots on wheels need no ladders. At a doorway, and where the corridor goes on or crosses another, they come out of the wall through a yellow-edged opening, cross the open floor and go in again on the other side. Each deck has its own network. `crawl()` in `js/crawl.js` finds the shortest ways from every hatch to a bot bay and keeps only those; crossing open floor costs extra, so it stays rare. It writes them as bits per corridor cell; `crawlBoxes()` turns the bits into the open space, and builder, map, culling and robots all use that. For you they are ordinary space: crouch and walk in (`js/body.js`). A light in the roof marks every hatch from inside, where the room has power.
 
 A hatch is an ordinary object that opens: it slides up inside the wall (`rise` in `KINDS`), so nothing swings into the corridor. Jammed ones need the crowbar, or a push from inside. Room culling goes on through crawlways only while you are in one, and through a hatch only while it stands open.
 
@@ -247,7 +247,7 @@ Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in cluste
 - A sign with a wall (`k`) and `rows` is hung up in the ship exactly as planned; the maps read the same list. `js/plates.js` turns it into a plate in the room's mesh and one instance per letter, `js/font.js` is the lettering, in a plain cut for small text and a display cut for large (strokes turned into a distance field at start), `js/letters.js` draws it, one call per cell. Plates claim their place before shelves and pipes do. To add a kind: a `hangUp` in `signs.js` and a colour in `LOOK` in `plates.js`.
 - `from` keeps leisure rooms and shops off ships with too few people; small ships only get kiosks (`P.kiosks`), and long narrow versions of what they do need. Officers' cabins lie near the bridge, windowless bunkrooms far from it.
 - Every district has its own janitor's closet, waste, ventilation and heating rooms (`every`). Waste rooms stack where they can, for a trash chute.
-- `js/crawl.js`: crawlways inside the walls, under the floor below doorways, and between decks beside the shafts. Small hatches for maintenance bots, larger ones for crew, all connected to a bot bay.
+- `js/crawl.js`: crawlways inside the walls, at floor level, over the open floor of doorways and crossings. Small hatches for maintenance bots, larger ones for crew, all connected to a bot bay.
 - Air ducts (`P.ducts`): a duct that serves `CRAWL` rooms or more is a box under the ceiling with room for a person lying down (`ductBoxes()`). See [Air ducts](#air-ducts).
 - `room.lamps` is `on`, `emergency` (dim red, from the district's battery: ways out and large rooms) or `off`.
 - Checked on 200 ships of nine sizes: every room can be reached, one bridge and one reactor each. On samples of five sizes: every part of the power chain, every direction sign's route and distance, pod seats for everyone.
@@ -292,8 +292,8 @@ A board over the mouth says what is in there, and on its other side where to go 
 - Check: `node tools/check.js repair`.
 
 ### Errands
-`js/errands.js` is where robots go on purpose. An errand is a list of legs (drive there, climb, open or shut a hatch, charge) along places the plan says are open, so a robot always has a real position.
-- The cleaner is lower than the 75 cm crawlways. Every third room it looks for a hatch: it opens it, climbs the shaft, follows `tunnel()` (`js/crawl.js`) and comes out of another one. The gardener is too tall and takes the corridors.
+`js/errands.js` is where robots go on purpose. An errand is a list of legs (drive there, open or shut a hatch, charge) along places the plan says are open, so a robot always has a real position.
+- The cleaner is lower than the 1 m crawlways. Every third room it looks for a hatch: it opens it, drives in, follows `tunnel()` (`js/crawl.js`) and comes out of another one. The gardener is too tall and takes the corridors.
 - A battery lasts seven minutes (`LIFE`). Below a quarter the robot heads for a bot bay in the loaded window, on foot or through the walls, and reverses into a free dock.
 - It waits when you are in the way. In a tunnel it then backs out the way it came.
 - Check: `node tools/check.js errands`.
@@ -368,7 +368,7 @@ A tab is a button and a section in `index.html`, and `tab('name', { show, hide }
 
 How to run the tools is in the [README](../README.md#testing).
 
-- Checks: `tram`, `crawl` (hatches, crawlways, shafts), `body` (jump, crouch, action key), `climb`, `welder`, `roam` (is everything in view drawn?) and `bench`. A new one is a function in a file in `tools/checks`; `kit.js` there has the helpers.
+- Checks: `tram`, `crawl` (hatches, crawlways), `body` (jump, crouch, action key), `climb`, `welder`, `roam` (is everything in view drawn?) and `bench`. A new one is a function in a file in `tools/checks`; `kit.js` there has the helpers.
 - `device.mjs` makes sure the engine is in the only open tab. It closes other tabs only with `--close-tabs`; without it, it stops and says so.
 - On Linux, headless Chrome needs `--enable-features=Vulkan --use-angle=vulkan` to reach the GPU. `device.mjs` sets both.
 

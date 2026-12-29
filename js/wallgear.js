@@ -1,7 +1,7 @@
 // WHAT HANGS ON THE CORRIDOR WALLS BY PLAN: the junction boxes and district boards of the power grid (power.js), emergency points, and warnings
 // beside the doors to high voltage. A stretch of wall has two places for them, one at each end, clear of doors, hatches, ladders and signs.
 // They are fixed places like those in fittings.js, so the ship is built from them, the map shows them, and tools/built.mjs tries to reach them.
-import { NEXT, corridorWalls } from './crawl.js';
+import { NEXT, RUN, corridorWalls, has } from './crawl.js';
 import { DOOR, deckLetter } from './ship.js';
 export const POSTER = { w: 1.72, y0: 1.4, y1: 2 };                        // a plan of the deck, drawn by poster.js
 export const ENDS = [.8, 5.2];                                                // metres along the wall
@@ -18,7 +18,8 @@ export const roomFor = P => { const W4 = corridorWalls(P); return (x, z, d) => p
 // Adds the pieces to P.fittings and returns their labels, for signs.js.
 export function wallgear(P) {
   const { L, W, at } = P, taken = new Set(), labels = [];
-  const claim = (x, z, d, ok = () => true) => { const q = places(P.walls4, x, z, d).find(([k, e]) => ok(k) && !taken.has(at(x, z, d) * 8 + k * 2 + e)); if (q) taken.add(at(x, z, d) * 8 + q[0] * 2 + q[1]); return q; };
+  const claim = (x, z, d, ok = () => true) => { const b = P.crawl.cells[at(x, z, d)], q = places(P.walls4, x, z, d).find(([k, e]) => ok(k) && !taken.has(at(x, z, d) * 8 + k * 2 + e) && !has(b, RUN, k < 2 ? 2 + e : e));   // a crawlway comes out of the wall there
+    if (q) taken.add(at(x, z, d) * 8 + q[0] * 2 + q[1]); return q; };
   const put = (piece, x, z, d, [k, e], more) => { const v = k & 1 ? 6 - INTO : INTO, [a, b] = k < 2 ? [v, ENDS[e]] : [ENDS[e], v]; P.fittings.items.push({ d, i: x, j: z, x: x * 6 + a, z: z * 6 + b, q: FACING[k], piece, room: P.own(x, z, d), ...more }); };
   const label = (kind, x, z, d, [k, e], y, rows, what, more) => labels.push({ kind, x, z, d, k, rows, what, more: { y, u: ENDS[e], big: .075, room3: .74, ...more } });
   // What has to be somewhere comes first: the warnings at the doors, then the parts of the grid.

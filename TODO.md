@@ -9,7 +9,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Climbing creatures cast a shadow from the flashlight
 - [x] The mouse looks around after a click, without dragging
 - [x] Ladders: walk freely past them, get on with the action key, off by itself at the ends or with the key on a deck between. A jump off lands you on the deck just below
-- [ ] Crawlways for robots at floor level inside the corridor walls, without ladders. At a junction they come out, cross the floor and go in again. Air ducts stay as what people crawl through
+- [x] Crawlways for robots at floor level inside the corridor walls, without ladders. At a junction they come out, cross the floor and go in again. Air ducts stay as what people crawl through
 - [x] Danger labels on electrical parts, names at tram stops, emergency points
 - [x] Tall rooms open from deck to deck, with the galleries looking into them
 - [x] Comfort by rank: from bunkroom to captain's cabin, seen in space, materials, light, furniture and private bathrooms
@@ -27,6 +27,10 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] More materials (first: kiosks, traces of people and the rest build on them)
 - [x] Rust with scales and pits, moss with tufts, both finer up close
 - [x] Ceiling lamps shine down only
+- [x] Benches, tables, racks and sinks are in the light grid, so it is darker under them
+- [ ] A painted soft shadow under furniture that still seems to float
+- [x] Rats, cats, roaches and robots go over fallen wall panels, not through them
+- [ ] Graphics settings: each effect its own switch (corner shadows, painted shadows, close-up detail, rays, fog, mirrors, resolution); low, medium and high are presets
 - [ ] Finer detail up close, with the new materials: scratches, brushed metal, wood grain, threads in cloth; fading in near you so that distance costs nothing
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
 - [ ] Toilets and showers: stalls, urinals and shower cabins in the washrooms (they only have sinks and washing machines), small toilets near work: engineering, medical, offices, the bridge
@@ -52,7 +56,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] One menu with tabs (map, settings, ship, tests, controls), fullscreen, build number at the start and in the menu
 - [x] What you can do shows as a line of text; E or a fixed Use button does it
 - [x] A plate at every door, directions over crossings and along corridors, location codes, deck lists at lifts and stairs, hatch labels
-- [x] Crawlways behind the corridor walls, with hatches and shafts between decks
+- [x] Crawlways behind the corridor walls, with hatches
 - [x] Automatic check that the built ship is the planned ship
 - [x] One painter for every map, and a big map opened from the small one
 - [x] Space jumps, C crouches, E is the action key; buttons for touch

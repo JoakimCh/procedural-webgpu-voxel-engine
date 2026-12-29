@@ -5,10 +5,10 @@ import { ZONE_COLOURS, INSET, ARCH, GALLERY, BULKHEAD, HATCH } from './ship.js';
 import { SOLID, DOOR, WIN, GAP } from './deck.js';
 import { SHAFT as WELL, SHAFT_CAR } from './ship.js';
 import { TRAILS, sidesOf } from './trails.js';
-import { crawlBoxes, ductBoxes, has, RUN, SHAFT, UP, DOWN, DUCT } from './crawl.js';
+import { crawlBoxes, ductBoxes, has, RUN, LANE, DUCT } from './crawl.js';
 
 export const WAYS = new Set(['corridor', 'atrium', 'station', 'tram']);
-export const INK = { way: '#5b6f69', wall: '#17120e', window: '#8fd3ea', door: '#f3ede2', bulkhead: '#f08347', hatch: '#e86aa6', gallery: '#7fe0f5', climb: '#f3ede2', broken: '#ff5a3c', crawl: '#e0803f', box: 'rgba(224,128,63,.5)', shaft: '#6fd08c', crew: '#ffffff', bot: '#4fb3e0', duct: '#c9d2ce', grille: '#f2c53d', damper: '#b58cf0', fan: '#5fe3c0' };
+export const INK = { way: '#5b6f69', wall: '#17120e', window: '#8fd3ea', door: '#f3ede2', bulkhead: '#f08347', hatch: '#e86aa6', gallery: '#7fe0f5', climb: '#f3ede2', broken: '#ff5a3c', crawl: '#e0803f', box: 'rgba(224,128,63,.5)', crew: '#ffffff', bot: '#4fb3e0', duct: '#c9d2ce', grille: '#f2c53d', damper: '#b58cf0', fan: '#5fe3c0' };
 export const shade = (D, i, j, r) => WAYS.has(r.type) ? INK.way : ZONE_COLOURS[r.zone];
 const N4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 function each(D, [i0, j0, i1, j1], f) { for (let j = Math.max(0, j0); j < Math.min(D.deck.W, j1); j++) for (let i = Math.max(0, i0); i < Math.min(D.deck.L, i1); i++) { const r = D.roomAt(i, j); if (r) f(i, j, r); } }
@@ -38,11 +38,11 @@ export function paintClimbs(p, D, area) {
       p.fillStyle = INK.climb; for (const d of [-1, 1]) { p.beginPath(); p.moveTo(X + 2.1, Z + 4 + d * .3); p.lineTo(X + 3.9, Z + 4 + d * .3); p.lineTo(X + 3, Z + 4 + d * 1.4); p.fill(); } if (s.stuck) cross(X + 3, Z + 4); return; }
     for (const c of D.climbsAt(i, j)) { const [x, z] = c.at, side = c.wall < 2, long = c.kind === 'stairs' ? 3.4 : 1.4, out = c.wall & 1 ? -1.1 : 0; for (let e = 0; e <= 4; e++) { const o = -long / 2 + long * e / 4 - .12; side ? box(X + x + out, Z + z + o, 1.1, .24, INK.climb) : box(X + x + o, Z + z + out, .24, 1.1, INK.climb); } if (c.blocked) cross(X + x + (side ? out + .5 : 0), Z + z + (side ? 0 : out + .5)); } });
 }
-// The crawlways: the very boxes that are cut out of the walls. Paler where they cross a corridor under its ceiling. ajar: hatches that stand open.
+// The crawlways: the very boxes that are cut out of the walls. Paler where they cross the open floor of a doorway or a corridor. ajar: hatches that stand open.
 export function paintCrawl(p, D, area, full = true) {
   each(D, area, (i, j) => { const bits = D.crawlAt(i, j), X = i * 6, Z = j * 6; if (!bits) return;
-    crawlBoxes(bits, []).forEach(([a, b]) => { if (a[1] < 1) return; const over = [0, 1, 2, 3].some(k => has(bits, RUN, k) && !D.thick(i, j, k) && (k < 2 ? b[2] - a[2] : b[0] - a[0]) > 5 && (k < 2 ? a[0] : a[2]) === (k & 1 ? 4.75 : .25)); p.fillStyle = over ? INK.box : INK.crawl; p.fillRect(X + a[0], Z + a[2], b[0] - a[0], b[2] - a[2]); });
-    if (full) for (let k = 0; k < 4; k++) if (has(bits, SHAFT, k) && (has(bits, UP, k) || has(bits, DOWN, k))) { const m = k & 1 ? 5.25 : .75, [x, z] = k < 2 ? [m, 3] : [3, m]; p.fillStyle = INK.shaft; p.fillRect(X + x - .5, Z + z - .5, 1, 1); } });
+    crawlBoxes(bits, []).forEach(([a, b]) => { p.fillStyle = INK.crawl; p.fillRect(X + a[0], Z + a[2], b[0] - a[0], b[2] - a[2]); });
+    for (let k = 0; k < 4; k++) if (has(bits, RUN, k)) { const [u, v] = [[-1, 0], [1, 0], [0, -1], [0, 1]][k], way = !D.thick(i, j, k) ? [INSET, 6 - INSET] : D.passable(i, j, u, v) ? [2.25, 3.75] : null; if (!way) continue; const [a, b] = LANE[k & 1], [x, z, w, h] = k < 2 ? [a, way[0], b - a, way[1] - way[0]] : [way[0], a, way[1] - way[0], b - a]; p.fillStyle = INK.way; p.fillRect(X + x, Z + z, w, h); p.fillStyle = INK.box; p.fillRect(X + x, Z + z, w, h); } });
   if (full) each(D, area, (i, j, r) => { for (const { h, k, inner } of D.hatchesAt(i, j)) { if (!inner && r.type === 'corridor') continue; const e = inner ? k & 1 ? 4.55 : 1.45 : k & 1 ? 5.75 : .25, [x, z] = k < 2 ? [e, 3] : [3, e], s = h.kind === 'crew' ? .75 : .55; p.fillStyle = INK.wall; p.fillRect(i * 6 + x - s - .2, j * 6 + z - s - .2, 2 * s + .4, 2 * s + .4); p.fillStyle = h.state === 'jammed' && !D.deck.ajar.has(h.name) ? INK.broken : INK[h.kind]; p.fillRect(i * 6 + x - s, j * 6 + z - s, 2 * s, 2 * s); } });
 }
 // The air ducts large enough to crawl in, with their grilles, dampers and fans.

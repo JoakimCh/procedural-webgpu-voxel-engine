@@ -57,9 +57,9 @@ const rank = o => (o.errand ? 4 : 0) + (o.plan || o.way.length ? 2 : 0) - o.n * 
 function giveWay(o, vx, vz, dt) {
   o.shy = Math.max(0, (o.shy || 0) - dt); for (const b of bots) if (b !== o && b.alive) {
     const x = b.x - o.x, z = b.z - o.z, d = Math.hypot(x, z); if (d > 1.3 || (x * vx + z * vz) < d * .5 || o.shy) continue;
-    if (rank(o) > rank(b)) { if (b.shy && d < 1.15 && (o.held = (o.held || 0) + dt) < 5) return true; continue; }
-    o.shy = 6; o.plan = null; o.way = []; want(o.id); o.i = Math.floor(o.x / RS); o.j = Math.floor(o.z / RS); o.pi = Math.floor(b.x / RS); o.pj = Math.floor(b.z / RS); o.q = [[o.i * RS + 3, o.j * RS + 3]]; return true;
-  } o.held = 0; return false;
+    const lead = rank(o) > rank(b); if (lead && (o.held = (o.held || 0) + dt) < 5) { if (b.shy && d < 1.15) return true; continue; }   // after a while it is the one to turn round: the other may have nowhere to go
+    o.held = 0; o.shy = 6; o.plan = null; o.way = []; want(o.id); o.i = Math.floor(o.x / RS); o.j = Math.floor(o.z / RS); o.pi = Math.floor(b.x / RS); o.pj = Math.floor(b.z / RS); o.q = lead ? [] : [[o.i * RS + 3, o.j * RS + 3]]; return true;
+  } o.held = Math.max(0, (o.held || 0) - dt * .3); return false;
 }
 function move(o, dt) {
   o.brush = (o.brush + dt * 7) % (Math.PI * 2); o.awake = .5; if (o.k === 'gardener') water(o, dt);

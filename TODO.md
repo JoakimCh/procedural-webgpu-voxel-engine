@@ -5,6 +5,8 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 ## Next
 - [ ] Danger labels on electrical parts, names at tram stops, emergency points
 - [ ] Lifts that really move
+- [ ] One colour code for the sections: the same on door frames and trim, corridor walls, door plates, signs and maps
+- [ ] Coloured strips on the floor to follow, as in hospitals: from the main ways to sickbay, surgery, pharmacy and quarantine, along real routes
 - [ ] Tall rooms open from deck to deck, with the galleries looking into them
 - [ ] Air ducts you can enter: grilles, fire dampers, fans with a button to turn them aside
 - [ ] Robots that use their hatches and bot bays

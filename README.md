@@ -8,7 +8,7 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 - `js/world.js`: room generator (mesh, voxels, decay map, lamp). Pure maths, runs in a worker.
 - `js/shaders.js`: all WGSL. Order: shared, rooms, probes, fog, far view, materials, post.
 - `js/config.js`: quality levels and other tuning. `js/main.js`: start-up.
-- `js/rooms.js`: streaming and portal culling. `js/doors.js`: sliding doors. `js/game.js`: player, tour, orbs.
+- `js/rooms.js`: streaming and portal culling. `js/doors.js`: sliding doors. `js/bots.js`: maintenance robots. `js/game.js`: player, tour, orbs.
 - `js/frame.js`: the GPU passes of one frame. `js/gpu.js`: textures and pipelines. `js/light.js`: which light and far view to refresh.
 - `js/measure.js`: frame loop, adaptive resolution, benchmark, cost test. `js/controls.js`: input and buttons.
 - `js/state.js`, `js/maths.js`: shared state and helpers. The world's layout is defined once, in `world.js`; the shaders read it from there.
@@ -53,6 +53,18 @@ From an inner room 9.2, and 8.9 there without the window view. No single feature
 Build 6 (doors), high, 960x1688, 20 s benchmark: 75.8 fps, slowest 1% 16.8 ms, 99% of frames at 60 fps or better.
 Rooms 5.8, probes 2.5, bloom and output 2.0, far view 1.3, mirror 1.1, fog 0.4, GPU total 13.1 ms.
 Cost test baseline 8.8 (build 5: 9.0), flashlight 1.8, sun 0.5, every other single feature under 0.3.
+
+Build 7 (movable objects, fuller rooms), same phone and settings: 71.1 fps, slowest 1% 25.0 ms, 98% of frames at 60 fps or better. GPU 14.25 ms: rooms 6.20, probes 2.61, bloom 2.11, far view 1.75, mirror 1.12, fog 0.46. Cost test baseline 9.46 ms, flashlight 1.9 ms.
+
+## Memory
+
+Only 28 rooms exist at a time. Each has a fixed slot in buffers and textures that are allocated once, and a new room overwrites the slot of the one left behind. Measured over 300 columns (1,200 rooms): no new GPU buffers or textures, room data constant at 2.8 MB, JavaScript heap 2.5 to 2.8 MB. The one thing that grows is the list of objects somebody moved or opened, which is what makes them stay put. Opening everything in 40 columns added about 0.4 MB.
+
+Garbage matters as much as leaks: collecting it can cost a frame. Code that runs per object per step should compare numbers first and only then build arrays (`close` before `boxOf` in `js/objects.js`), and `sizeOf` returns shared objects.
+
+## Robots
+
+`js/bots.js`: two maintenance robots roam the loaded rooms, open doors, push light things and step aside for the player. A robot is an ordinary object of kind `robot`, so drawing, voxels, shadows and collisions come for free. It is never saved: one that is left behind disappears, and a new one starts in a room out of sight. The nearest robot's headlamp is traced by the light probes, so it costs nothing per pixel.
 
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:

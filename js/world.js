@@ -63,8 +63,9 @@ export function lampOf(i, j) {
 }
 
 // Distance to the nearest solid, stored in the alpha of empty voxels so light rays can leap over open space.
+const D = new Uint8Array(VR * VY * VR);
 export function distances(vox) {
-  const D = new Uint8Array(VR * VY * VR), at = (x, y, z) => x + VR * (y + VY * z);
+  const at = (x, y, z) => x + VR * (y + VY * z);
   for (let z = 0; z < VR; z++) for (let y = 0; y < VY; y++) for (let x = 0; x < VR; x++) { const o = at(x, y, z); D[o] = vox[o * 4 + 3] ? 0 : Math.min(20, x + 1, VR - x, y + 1, VY - y, z + 1, VR - z); }
   for (const s of [1, -1]) for (let c = 0; c < VR; c++) for (let b = 0; b < VY; b++) for (let a = 0; a < VR; a++) {
     const x = s > 0 ? a : VR - 1 - a, y = s > 0 ? b : VY - 1 - b, z = s > 0 ? c : VR - 1 - c, o = at(x, y, z); let m = D[o]; if (m < 2) continue; // m >= 2 means every neighbour is inside the room
@@ -115,7 +116,8 @@ export function genRoom(i, j) {
     return { m, box: (a, b, mt, c, bev = .012, o = {}) => box(...bb(a, b), mt, c, bev, o), tube: (p, ...a) => tube(p.map(m), ...a), stamp: (a, b, c) => stamp(...bb(a, b), c), solid: () => { const [a, b] = bb([-w / 2, .25, 0], [w / 2, .25 + h, d]); objs.push({ id: `${i},${j},${objs.length}`, k: 'block', x: i * RS + (a[0] + b[0]) / 2, y: .25, z: j * RS + (a[2] + b[2]) / 2, yaw: 0, hx: (b[0] - a[0]) / 2, hz: (b[2] - a[2]) / 2, h, tint: [1, 1, 1] }); } };
   };
   const pick = a => a[Math.floor(rnd() * a.length)], paintC = () => pick([[.6, .2, .08], [.16, .3, .42], [.62, .5, .12], [.34, .42, .36], [.5, .48, .44]]);
-  const bottle = (F, x, y, z) => { const h = .12 + .12 * rnd(), c = paintC(), w = .03 + .02 * rnd(); F.tube([[x, y, z], [x, y + h, z], [x, y + h + .02, z], [x, y + h + .05, z]], w, 7, MAT.paint, c); };
+  const lid = (p, w, c) => { const q = []; for (let k = 0; k < 7; k++) q.push([p[0] + Math.cos(k / 7 * 6.2832) * w, p[1], p[2] + S(k / 7 * 6.2832) * w]); poly(q, [0, 1, 0], MAT.paint, c); };
+  const bottle = (F, x, y, z) => { const h = .12 + .12 * rnd(), c = paintC(), w = .03 + .02 * rnd(); F.tube([[x, y, z], [x, y + h, z]], w, 7, MAT.paint, c); lid(F.m([x, y + h, z]), w, c.map(v => v * .8)); F.tube([[x, y + h, z], [x, y + h + .05, z]], w * .4, 6, MAT.paint, c); lid(F.m([x, y + h + .05, z]), w * .4, [.12, .12, .12]); };
   const clutter = (F, x0, x1, y, z0, z1, room) => { // things left on a surface
     let x = x0 + .05; while (x < x1 - .12) { const k = rnd(), w = .08 + .16 * rnd(), z = z0 + .04, d = Math.min(z1 - z0 - .06, .12 + .14 * rnd()); if (x + w > x1) break;
       if (k < .4) F.box([x, y, z], [x + w, y + Math.min(room, .08 + .16 * rnd()), z + d], pick([MAT.paint, MAT.wood, MAT.tread]), paintC(), .008, { skip: 'y-' });
@@ -204,7 +206,7 @@ export function genRoom(i, j) {
           for (let k = 0; k < 3; k++) wbox(m - .1 + k * .07, m - .07 + k * .07, 1.88, 1.91, .19, k === 1 ? MAT.glow : MAT.paint, k === 1 ? [.7, .3, .06] : black, 0); wbox(m + .09, m + .12, 1.68, 1.82, .21, MAT.paint, black, .006);
         } else if (f < .72 && fits(m - W2, m + W2, 1.5, 2.3, .34)) { // shelf
           const q = ax === 0 ? (s > 0 ? 1 : 3) : (s > 0 ? 0 : 2), o = map(m, 0, .05), F = { box: null }, g = p => q === 0 ? [o[0] + p[0], p[1], o[2] + p[2]] : q === 1 ? [o[0] + p[2], p[1], o[2] - p[0]] : q === 2 ? [o[0] - p[0], p[1], o[2] - p[2]] : [o[0] - p[2], p[1], o[2] + p[0]];
-          F.box = (a, b, mt, c, bev, op) => { const p = g(a), r = g(b); box(p.map((v, e) => Math.min(v, r[e])), p.map((v, e) => Math.max(v, r[e])), mt, c, bev, op); }; F.tube = (p, ...a) => tube(p.map(g), ...a);
+          F.box = (a, b, mt, c, bev, op) => { const p = g(a), r = g(b); box(p.map((v, e) => Math.min(v, r[e])), p.map((v, e) => Math.max(v, r[e])), mt, c, bev, op); }; F.tube = (p, ...a) => tube(p.map(g), ...a); F.m = g;
           F.box([-W2, 1.6, 0], [W2, 1.635, .27], T.wall === MAT.wood ? MAT.wood : MAT.tread, grey.map(x => x * 1.2), .008); for (const x of [-W2 + .06, W2 - .09]) { F.box([x, 1.42, 0], [x + .03, 1.6, .03], MAT.paint, black, 0); F.box([x, 1.57, .03], [x + .03, 1.6, .22], MAT.paint, black, 0); } clutter(F, -W2, W2, 1.635, .02, .25, .4);
         } else if (f < .88 && fits(m - .12, m + .2, .4, 3.7, .2)) { // two pipes with clamps
           for (const [d, r, c] of [[-.05, .035, [.75, .75, .75]], [.09, .05, grey]]) { wtube([[m + d, .3, .12], [m + d, 3.74, .12]], r, d < 0 ? MAT.rust : MAT.paint, c); for (const y of [.8, 1.9, 3.1]) wbox(m + d - r - .012, m + d + r + .012, y, y + .04, .12 + r + .012, MAT.paint, black, .005); }
@@ -314,15 +316,16 @@ export function instancedMeshes() {
 
 // ---- the far corridor table: 5 texels per room, enough to draw a room as a plain lit box
 export const FARN = 64;
-export function farTable(i0) {
-  const t = new Uint8Array(FARN * NZ * 5 * 4), avg = { 0: .44, 2: .22, 3: .5, 4: .2, 5: .36 };
-  for (let i = i0 - 28; i < i0 + 36; i++) for (let j = 0; j < NZ; j++) {
+const farT = new Uint8Array(FARN * NZ * 5 * 4), farHas = new Array(FARN).fill(NaN);
+export function farTable(i0) { // a ring: moving one room on only needs one new column
+  const t = farT, avg = { 0: .44, 2: .22, 3: .5, 4: .2, 5: .36 };
+  for (let i = i0 - 28; i < i0 + 36; i++) { const col = ((i % FARN) + FARN) % FARN; if (farHas[col] === i) continue; farHas[col] = i; for (let j = 0; j < NZ; j++) {
     const T = THEMES[themeOf(i, j)], L = lampOf(i, j), x = ((i % FARN) + FARN) % FARN, put = (k, a) => a.forEach((v, e) => t[(x + (j * 5 + k) * FARN) * 4 + e] = Math.max(0, Math.min(255, v)));
     let moss = 0, water = 0; for (const a of [1.5, 4.5]) for (const b of [1.5, 4.5]) { const d = decay(i * RS + a, j * RS + b); moss += d[1] / 4; water += d[0] / 4; }
     const tint = (c, m, dirt) => c.map(v => Math.sqrt(v * v * 1.7 * avg[m] * dirt) * 255), fl = tint(T.fc, T.floor, .8 - .3 * water), mo = [.085, .125, .02].map(v => Math.sqrt(v) * 255), mk = smooth(.3, .7, moss);
     const edge = ax => doorAt(ax, i, j) ? SHUT : ax ? edgeZ(i, j) : edgeX(i, j);
     put(0, [edge(0), edge(2), L.hx > .5 ? 1 : 0, 255]); put(1, [L.r * 8, L.g * 8, L.b * 8, 255]); put(2, [...tint(T.wc, T.wall, .75), 255]); put(3, [...fl.map((v, e) => v + (mo[e] - v) * mk), 255]); put(4, [...tint(T.trim, MAT.paint, .7), 255]);
-  }
+  } }
   return t;
 }
 

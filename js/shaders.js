@@ -27,6 +27,7 @@ struct U {
   res: vec4f,        // render size, reflection steps, lamp scale
   orbP: array<vec4f,4>, orbC: array<vec4f,4>,
   lamps: array<Lamp,${NX * NZ}>,
+  botP: vec4f, botD: vec4f, botC: vec4f,                // robot headlamp: position (w = on), direction, colour
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var sMat: sampler;
@@ -175,7 +176,9 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   // Parallax: slide the texture along the view by its own height. Off on low.
   if (Q > 0 && on(2) && near > 0. && !leaf) {
     let vt = vec2f(dot(V, T), dot(V, B)) / max(dot(V, N0), .25) * .011 * near;
-    for (var k = 0; k < 1 + Q; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, lod).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
+    // Read the height as blurred as the shift is long. Otherwise neighbouring pixels land in or jump over a groove, which draws dashes.
+    let hl = max(lod, log2(length(vt) * f32(textureDimensions(tMN).x) + 1.) + .5);
+    for (var k = 0; k < 1 + Q; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, hl).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
   }
   let ma = textureSample(tMA, sMat, uv, layer); let mn = textureSample(tMN, sLinW, uv, layer); let up = N0.y; let h = mn.b;
   // Rust and moss share one packed layer: colour ramp, normal, height. Skip it where decay and height rule both out.
@@ -200,7 +203,10 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   let N = normalize(T * nt.x + B * nt.y + N0 * sqrt(max(1. - dot(nt, nt), .08))); let ao = i.c.a * mix(.45, 1., cav);
 
   // Indirect + lamps + orbs: one probe lookup.
-  var P = Pr(vec3f(.4), N0 * .3, 1.); if (on(8)) { P = probe(i.w + N0 * select(.135, .03, leaf)); } var E = irr(P, N); if (leaf) { E = max(E, irr(P, -N) * .7); }
+  var P = Pr(vec3f(.4), N0 * .3, 1.); if (on(8)) { P = probe(i.w + N0 * select(.135, .03, leaf));
+    // In gaps narrower than a voxel every probe nearby is inside something solid, and the surface would turn black.
+    // Towards the eye there is always open space, so borrow the light from there, dimmed as a gap would be.
+    if (P.v < .2) { let g = probe(i.w + N0 * .1 + V * .4); let k = smoothstep(.02, .2, P.v); P = Pr(mix(g.c * .55, P.c, k), mix(g.d, P.d, k), max(g.v, P.v)); } } var E = irr(P, N); if (leaf) { E = max(E, irr(P, -N) * .7); }
   let nv = max(dot(N, V), 0.); let R = reflect(-V, N); let f0 = mix(.05, select(.05, .3, i.m == 2u) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5(1. - nv) * (1. - rough * .75);
   let dl = length(P.d); let Ld = P.d / max(dl, 1e-4);
   var dif = E * ao; var spec = P.c * clamp(dl, 0., 1.) * 4. * ggx(N, V, Ld, max(rough, .16), f0) * max(dot(N, Ld), 0.);
@@ -325,6 +331,8 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
     light(p, L.p.xyz + vec3f(j.x * L.h.x, -.02, j.y * L.h.y), L.c.rgb * u.res.w, 1., .15);
   }
   for (var k = 0; k < 4; k++) { if (u.orbP[k].w > 0.) { let j = hash3(s + u32(k + 20) * 7919u) * 2. - 1.; light(p, u.orbP[k].xyz + j * .07, u.orbC[k].rgb, 0., .06); } }
+
+  if (u.botP.w > 0.) { let j = hash3(s + 4111u) * 2. - 1.; let q = u.botP.xyz + j * .04; light(p, q, u.botC.rgb * (.03 + smoothstep(.55, .95, dot(normalize(p - q), u.botD.xyz))), 0., .1); }
 
   // Bounce: rays that read the grid's own light where they land. That feeds back, giving endless bounces.
   let j = hash3(s + 31337u); let w = 1. / f32(RAYS);

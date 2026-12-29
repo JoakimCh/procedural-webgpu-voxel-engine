@@ -6,6 +6,7 @@ import { cam, st, orbs, info, G, $, SLOTS } from './state.js';
 import { vis } from './rooms.js';
 import { frame } from './frame.js';
 import { objects } from './objects.js';
+import { resetBots } from './bots.js';
 import { simulate, tourStart, home } from './game.js';
 import { sync } from './controls.js';
 
@@ -34,7 +35,7 @@ export function hud() {
   $('gpu').replaceChildren(...(G.hasTime && g.length ? [...g.map(([k, v]) => row(k, v.toFixed(2) + ' ms', v / Math.max(tot, 1))), row('GPU total', tot.toFixed(2) + ' ms')] : [row('GPU timers', 'not offered by this browser')]));
 }
 export function benchStart() {
-  $('panel').close(); home(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], gpu: {}, n: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
+  $('panel').close(); home(); resetBots(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], gpu: {}, n: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
 }
 // Cost test: replay the same frames with one thing changed at a time. The baseline repeats to show the noise.
 // off: bits from the scene shader; n: samples; k: resolution scale; plain: no anisotropic filtering; pre: depth first
@@ -44,7 +45,7 @@ export async function costTest(frames = 80) {
   try {
     // Two frames stay queued: an idle phone GPU lowers its clock and every result would look slow.
     const base = []; for (const { name, off = 0, n = 4, k: res = 1, plain = false, pre = false, inner = false } of COSTS) {
-      $('note').textContent = `Cost test ${out.length + 1} of ${COSTS.length}: ${name.toLowerCase()}`; G.P = { ...(off || n !== 4 ? await G.build(n, off) : G.full), plain, depth: pre ? await G.buildDepth() : null }; st.scale = res; let wait = []; home(); if (inner) cam.z = RS + 3.1; tourStart(7); st.tour = true; st.t = 0; st.cost = { rooms: [] }; const c = st.cost;
+      $('note').textContent = `Cost test ${out.length + 1} of ${COSTS.length}: ${name.toLowerCase()}`; G.P = { ...(off || n !== 4 ? await G.build(n, off) : G.full), plain, depth: pre ? await G.buildDepth() : null }; st.scale = res; let wait = []; home(); resetBots(); if (inner) cam.z = RS + 3.1; tourStart(7); st.tour = true; st.t = 0; st.cost = { rooms: [] }; const c = st.cost;
       for (let k = 0; k < frames; k++) { if (k === Math.min(12, frames >> 1)) c.rooms.length = 0; simulate(1 / 20); frame(1 / 20); wait.push(d.queue.onSubmittedWorkDone()); if (wait.length > 2) await wait.shift(); await new Promise(r => requestAnimationFrame(r)); if (d !== G.dev) return; }
       await Promise.all(wait); await new Promise(r => setTimeout(r, 60)); const v = med(c.rooms); if (!off && res === 1 && n === 4 && !plain && !pre && !inner) base.push(v); out.push([name, v]);
     }

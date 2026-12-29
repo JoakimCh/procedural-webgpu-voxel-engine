@@ -1,0 +1,65 @@
+// Maintenance robots: they roam the loaded rooms, clean the floor, open doors, push things aside and light their way.
+// A robot is an object like a crate (js/objects.js), so drawing, voxels, shadows and collisions come for free.
+import * as W from './world.js';
+import { clamp, mod } from './maths.js';
+import { cam, grid, slotOf, st } from './state.js';
+import { live, shove, addLive, removeLive } from './objects.js';
+import { vis } from './rooms.js';
+
+const { RS, NX, NZ } = W, COUNT = 2, PACE = .75, BODY = .5;   // BODY: how close its middle may come to the player's
+const wrap = a => mod(a + Math.PI, Math.PI * 2) - Math.PI, turnTo = (a, b, k) => a + clamp(wrap(b - a), -k, k);
+export const bots = [];
+let spawned = 0;
+export function resetBots() { for (const o of bots) if (o.alive) removeLive(o); bots.length = 0; spawned = 0; }
+
+const exits = (i, j) => [[1, 0, 0, i + 1, j], [-1, 0, 0, i, j], [0, 1, 2, i, j + 1], [0, -1, 2, i, j]].filter(([a, b, ax, ei, ej]) => { // open ways on, staying where the world is loaded
+  const t = ax ? W.edgeZ(ei, ej) : W.edgeX(ei, ej); return (t === W.DOOR || t === W.ARCH) && i + a > grid.i0 && i + a < grid.i0 + NX - 1 && j + b >= 0 && j + b < NZ; });
+
+function spawn(o) { // the first one starts next door to the player, later ones out of sight
+  const ci = Math.floor(cam.x / RS), cj = clamp(Math.floor(cam.z / RS), 0, NZ - 1), first = spawned === 0, places = [];
+  if (first) for (const [a, b] of exits(ci, cj)) places.push([ci + a, cj + b]);
+  else for (let i = grid.i0 + 1; i < grid.i0 + NX - 1; i++) for (let j = 0; j < NZ; j++) if ((i !== ci || j !== cj) && !vis.some(v => v.s.i === i && v.s.j === j)) places.push([i, j]);
+  const free = places.filter(([i, j]) => slotOf(i, j).ready && slotOf(i, j).i === i && !live.some(q => Math.abs(q.x - i * RS - 3) < .8 && Math.abs(q.z - j * RS - 3) < .8)); if (!free.length) return;
+  const [i, j] = free[Math.floor(W.H(spawned, 7, 5) * free.length)]; spawned++;
+  let home = [i * RS + 3, j * RS + 3], least = 9; for (let a = .5; a < 6; a++) for (let b = .5; b < 6; b++) { const d = W.decay(i * RS + a, j * RS + b), w = d[1] + d[2]; if (w < least) { least = w; home = [i * RS + a, j * RS + b]; } } // keep its paint readable
+  Object.assign(o, { x: i * RS + 3, y: .25, z: j * RS + 3, yaw: 0, head: 0, brush: 0, home, i, j, pi: i, pj: j, q: [], wait: 0, stuck: 0, fails: 0, vx: 0, vz: 0, vy: 0, t: 0, open: 0 }); addLive(o);
+}
+
+function step(o, ax, d) { // one axis; never into the player
+  if (!d) return true; const x = o.x + (ax ? 0 : d), z = o.z + (ax ? d : 0), dx = Math.abs(x - cam.x), dz = Math.abs(z - cam.z); if (dx < BODY && dz < BODY && (ax ? dz < Math.abs(o.z - cam.z) : dx < Math.abs(o.x - cam.x))) return false; return shove(o, ax, d);
+}
+
+function move(o, dt) {
+  o.brush = (o.brush + dt * 7) % (Math.PI * 2); o.awake = .5;
+  const px = cam.x - o.x, pz = cam.z - o.z, pd = Math.hypot(px, pz), seen = pd < 3.2;
+  const look = seen ? clamp(wrap(Math.atan2(px, pz) - o.yaw), -1.9, 1.9) : .55 * Math.sin(st.t * .9 + o.n * 2); o.head += (look - o.head) * Math.min(1, dt * 4);
+  if (o.wait > 0) { o.wait -= dt; o.yaw += dt * .9 * Math.sin(st.t * .7); return; }                             // scrubbing one spot
+  if (!o.q.length) {
+    const all = exits(o.i, o.j); let ways = all.filter(e => o.i + e[0] !== o.pi || o.j + e[1] !== o.pj); if (!ways.length) ways = all; if (!ways.length) { o.wait = 2; return; }
+    const e = ways[Math.floor(W.H(o.i, o.j, 60 + o.n, o.turns = (o.turns || 0) + 1) * ways.length)]; o.pi = o.i; o.pj = o.j; o.i += e[0]; o.j += e[1];
+    const dx = e[3] * RS + (e[2] ? 3 : .125), dz = e[4] * RS + (e[2] ? .125 : 3); o.q = [[dx - e[0] * .7, dz - e[1] * .7], [dx + e[0] * .7, dz + e[1] * .7], [o.i * RS + 3 + W.H(o.i, o.turns, 61) * .8 - .4, o.j * RS + 3 + W.H(o.j, o.turns, 62) * .8 - .4]];
+  }
+  const [tx, tz] = o.q[0], ex = tx - o.x, ez = tz - o.z, d = Math.hypot(ex, ez);
+  if (d < .12) { o.q.shift(); o.stuck = 0; o.fails = 0; if (!o.q.length && W.H(o.i, o.j, 63, o.turns) < .45) o.wait = 3; return; }
+  let vx = ex / d, vz = ez / d; if (pd < 1.3 && vx * px + vz * pz > 0) { const s = vx * pz - vz * px > 0 ? 1 : -1, k = (1.3 - pd) * 1.6; vx += vz * s * k; vz -= ex / d * s * k; const l = Math.hypot(vx, vz); vx /= l; vz /= l; } // step aside for the player
+  const want = Math.atan2(vx, vz); o.yaw = turnTo(o.yaw, want, dt * 2.6); const go = Math.min(PACE * dt, d) * Math.max(0, Math.cos(wrap(want - o.yaw))) ** 2, x = o.x, z = o.z;
+  step(o, 0, vx * go); step(o, 2, vz * go);
+  if (go > PACE * dt * .5 && Math.hypot(o.x - x, o.z - z) < go * .3) { // blocked: wait a moment, then go somewhere else
+    if ((o.stuck += dt) > 2) { o.stuck = 0; o.fails++; o.q = [[Math.floor(o.x / RS) * RS + 3, clamp(Math.floor(o.z / RS), 0, NZ - 1) * RS + 3]]; o.i = Math.floor(o.x / RS); o.j = clamp(Math.floor(o.z / RS), 0, NZ - 1); o.pi = o.pj = 1e9; if (o.fails > 3 && !vis.some(v => v.s === slotOf(o.i, o.j))) removeLive(o); }
+  } else o.stuck = Math.max(0, o.stuck - dt);
+}
+
+export function moveBots(dt) {
+  while (bots.length < COUNT) bots.push({ id: `bot${bots.length}`, n: bots.length, k: 'robot', tint: [1, 1, 1], alive: false });
+  for (const o of bots) {
+    if (o.alive && (o.x < (grid.i0 + 1) * RS || o.x > (grid.i0 + NX - 1) * RS)) removeLive(o);                   // left behind: a new one turns up ahead
+    if (!o.alive) spawn(o); else if (slotOf(Math.floor(o.x / RS), clamp(Math.floor(o.z / RS), 0, NZ - 1)).ready) move(o, dt);
+  }
+}
+
+// The nearest robot's headlamp, as [position, on, direction, 0, colour, 0], for the probes.
+export function headlamp(out, at) {
+  let b = null, bd = 16; for (const o of bots) if (o.alive) { const d = Math.hypot(o.x - cam.x, o.z - cam.z); if (d < bd) { bd = d; b = o; } }
+  if (!b) { out.fill(0, at, at + 12); return null; } const a = b.yaw + b.head, s = Math.sin(a), c = Math.cos(a), k = Math.min(1, (16 - bd) / 3); // fades with distance instead of popping
+  out.set([b.x + s * .42, b.y + .62, b.z + c * .42, 1, s * .97, -.24, c * .97, 0, 9 * k, 7.4 * k, 4.8 * k, 0], at); return b;
+}

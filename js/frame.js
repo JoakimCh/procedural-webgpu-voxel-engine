@@ -6,7 +6,8 @@ import { stream, cull, vis } from './rooms.js';
 import { resize } from './gpu.js';
 import { SUN, pano, panoStep, panoFade, stir, probeUnits } from './light.js';
 import { doors, doorsSeen, placeDoors, drawDoor } from './doors.js';
-import { live, objects, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
+import { live, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
+import { headlamp } from './bots.js';
 
 const { RS, VR, VY, NX } = W;
 
@@ -22,7 +23,8 @@ export function frame(dt, boot = false) {
   const fade = panoFade(dt); U.set([grid.i0 * RS, NX * RS, st.frame % 65536, st.view, pano.a[0], pano.a[1], fade, 1, G.w, G.h, G.Qs.refl, st.lamps], 72);
   orbs.forEach((o, k) => { U.set([...o.p, o.on], 84 + k * 4); U.set([...o.c, 0], 100 + k * 4); });
   slots.forEach((s, k) => { if (!s.lamp || !s.ready) { U.fill(0, 116 + k * 12, 128 + k * 12); return; } const l = s.lamp, f = l.flicker ? (Math.sin(st.t * 9 + k) + Math.sin(st.t * 23.7) > .9 ? .35 : 1) : 1; U.set([l.x, l.y, l.z, 0, l.r * f, l.g * f, l.b * f, 0, l.hx, l.hz, 0, 0], 116 + k * 12); rooms.set([s.i * RS, 0, s.j * RS, f, 1, 0, 0, 0], k * W.INST); });
-  const q = G.dev.queue; q.writeBuffer(G.ub, 0, U);
+  const bot = headlamp(U, 116 + SLOTS * 12), q = G.dev.queue; q.writeBuffer(G.ub, 0, U);
+  if (bot) for (const s of slots) if (Math.abs(s.i * RS + 3 - bot.x) < 6.5 && Math.abs(s.j * RS + 3 - bot.z) < 6.5) for (let y = 0; y < 4; y++) s.age[y] = Math.min(s.age[y], 6); // its light moves: keep history short nearby
   const mirror = !(G.P.off & 4) && vis.some(({ s }) => s.wet || (G.Qs.Q > 0 && s.gloss));
   // The mirror pass uses the same camera, reflected in the floor plane y = 0.25.
   if (mirror) { UM.set(U); for (let r = 0; r < 4; r++) { UM[12 + r] = vp[12 + r] + vp[4 + r] * .5; UM[4 + r] = -vp[4 + r]; } UM[33] = .5 - e[1]; for (const k of [37, 41, 45]) UM[k] = -U[k]; UM[75] = 5; q.writeBuffer(G.ubM, 0, UM); }
@@ -33,7 +35,7 @@ export function frame(dt, boot = false) {
   const depthPass = (view, pipe, list, ds, os, w) => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list, ds, os); p.end(); };
 
   if (grid.sunDirty && !grid.pending.size && !grid.inbox.length && (boot || st.frame & 1)) { grid.sunDirty = false; depthPass(G.sun, G.pSun, slots.map((s, id) => ({ s, id })).filter(x => x.s.ready && x.s.j > 1), doors.filter(d => d.has && d.j > 1), live.filter(o => o.z > (W.NZ - 2) * RS - .4), tw(7, 'Sun shadow')); } // only when rooms stream in or a door by the windows moves
-  if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i) + near.map(d => d.k + ':' + d.s) + objects.version; if (k !== G.lastFlash) { G.lastFlash = k; depthPass(G.flash, G.pFlash, vis, near, things, tw(0, 'Flashlight shadow')); } }
+  if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i) + near.map(d => d.k + ':' + d.s) + things.map(o => [o.id, o.x.toFixed(3), o.y.toFixed(3), o.z.toFixed(3), o.t, (o.head || 0).toFixed(2)]); if (k !== G.lastFlash) { G.lastFlash = k; depthPass(G.flash, G.pFlash, vis, near, things, tw(0, 'Flashlight shadow')); } }
 
   if (orbs.some(o => o.on && Math.hypot(...o.v) > .15)) stir(3); // moving light: keep history short
   // Background work shares one budget: it eases off when a frame ran late, and light and far view take turns.

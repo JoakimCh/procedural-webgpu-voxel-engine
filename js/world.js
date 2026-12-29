@@ -7,7 +7,7 @@ import { SURF } from './surfaces.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 import { SHAFT as WELL } from './ship.js';
 import { THEMES, lookOf, makePieces } from './interior.js';
-import { deck, hallAt, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, ductAt, airAt, trailsAt, INSET, useShip, useDeck, plan } from './deck.js';
+import { deck, hallAt, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, ductAt, airAt, fitsAt, railsAt, trailsAt, INSET, useShip, useDeck, plan } from './deck.js';
 import { LIMITS } from './ship.js';
 export { STRIDE, MAXV, MAXI };
 export const INST = 9;       // floats per instance: xyz, lamp flicker, cos, sin, decay-map offset xz, tint (rgba8, 127 = 1)
@@ -57,6 +57,7 @@ export function coat(q) { const T = THEMES[lookOf(q).t], k = q.state === 'burnt'
 import { hang, place, SECTION } from './plates.js';
 import { TRAILS, LANE_W, laneAt, sidesOf } from './trails.js';
 import { drawLines, drawDuct, COLOURS } from './lines.js';
+import { RAIL, STAND } from './fittings.js';
 import { crawlBoxes, has, RUN, LINK, SHAFT, UP, DOWN, HOLE, ductBoxes, DUCT, DUCT_FLOOR, ROOF, MOUTH, GRILLE } from './crawl.js';
 const lengthwise = (q, i, j) => q.type === 'lift' || q.type === 'corridor' ? !thick(i, j, 0) || !thick(i, j, 1) : H(q.id, 5) < .5;   // which way ribs, pipes, ducts and lamps run, the same all through a room
 export function lampOf(i, j) {
@@ -161,6 +162,15 @@ export function genRoom(i, j) {
   const tints = { locker: T.trim.map(x => x * .7 + .55), cabinet: T.trim.map(x => x * .7 + .6), drawers: T.trim.map(x => x * .6 + .65) }, full = look.full ?? .85, noWall = [types.x0 === GAP, types.x1 === GAP, types.z0 === GAP, types.z1 === GAP];
   const got = k => { const n = must.indexOf(k); if (n >= 0) must.splice(n, 1); };
   const YAW = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  for (const f of fitsAt(i, j)) { // what the plan gives a fixed place, see fittings.js
+    const [w, d, h, make] = pieces[f.piece], F = frame(f.x - i * RS, f.z - j * RS, f.q, w, d, h); make(F); const one = (k, a, y, b, turn, c) => { const p = F.m([a, 0, b]); obj(k, p[0], p[2], y, YAW[f.q] + turn, c); }, worn = f.whole ? [1, 1, 1] : [.62, .58, .54];
+    if (f.piece === 'dock' && f.bot) one(f.bot === 'robot' ? 'parkedRobot' : 'parkedGardener', 0, .265, .39, 0, worn); if (f.piece === 'stand') one('openRobot', 0, STAND.top + .01, .33, Math.PI / 2, [.8, .76, .72]);
+    if (f.lamp) { const at = (a, y, b) => [a, y, b]; F.tube([at(.1, 3.72, .3), at(.1, 2.75, .3), at(0, 2.6, .35)], .025, 7, MAT.paint, metal); F.tube([at(0, 2.5, .35), at(0, 2.6, .35)], .26, 16, MAT.paint, [.68, .7, .68]); F.box([-.12, 2.49, .23], [.12, 2.502, .47], q0.lamps === 'on' ? MAT.glow : MAT.paint, q0.lamps === 'on' ? [.8, .85, .8] : [.3, .3, .3], 0); }
+  }
+  for (const r of railsAt(i, j)) { // the rail of an arm (js/railarm.js), hung from the ceiling
+    const c0 = (r.ax ? j : i) * RS, a = Math.max(r.a, c0) - c0, b = Math.min(r.b, c0 + RS) - c0, m = r.at - (r.ax ? i : j) * RS; if (b <= a || m < 0 || m > RS) continue; const bar = (u, v, w, y0, y1, c, bev = .006) => box(r.ax ? [m - w, y0, u] : [u, y0, m - w], r.ax ? [m + w, y1, v] : [v, y1, m + w], MAT.paint, c, bev), yellow = [.7, .53, .1];
+    bar(a, b, RAIL.wide, RAIL.y0, RAIL.y0 + .025, yellow); bar(a, b, .02, RAIL.y0 + .02, RAIL.y1, yellow.map(v => v * .8), 0); bar(a, b, RAIL.wide, RAIL.y1 - .02, RAIL.y1, yellow); for (let u = a + .3; u < b; u += 1.35) { bar(u - .012, u + .012, .012, RAIL.y1, 3.76, metal, 0); bar(u - .05, u + .05, .09, RAIL.y1, RAIL.y1 + .02, metal, .004); } if (r.a >= c0) bar(a - .03, a + .03, .1, RAIL.y0 - .05, RAIL.y1 + .02, [.6, .14, .07]); if (r.b <= c0 + RS) bar(b - .03, b + .03, .1, RAIL.y0 - .05, RAIL.y1 + .02, [.6, .14, .07]);
+  }
   for (let n = 0; n < 4 && !hall?.down; n++) {   // nothing stands on a walkway
     const cx = n & 1, cz = n >> 1, freeX = noWall[cx], freeZ = noWall[2 + cz], X = freeX ? (cx ? 5.4 : .6) : cx ? nx1 - .12 : nx0 + .12, Z = freeZ ? (cz ? 5.4 : .6) : cz ? nz1 - .12 : nz0 + .12, sx = cx ? -1 : 1, sz = cz ? -1 : 1;
     if (narrow && !deep[cx] && !deep[2 + cz]) continue;            // the corner of a crossing is solid
@@ -246,19 +256,19 @@ export function genRoom(i, j) {
       if (y0 < .3 && y1 > 3) {
         wbox(a0, a1, .25, .39, .1, MAT.paint, dark, .015); if (a1 - a0 < .7) continue;
         if (open) { wbox(G0 - .01, G1 + .01, high ? 2.48 : 1.415, y1 - .115, .045, T.wall, T.wc, .018); if (high) wbox(G0 - .01, G1 + .01, .425, 1.385, .07, T.wall, T.wc.map((x, e) => x * .55 + T.trim[e] * .2), .018); continue; }
-        const fits = clear;
+        const fits = clear, roof = through(ax + (s < 0 ? 1 : 0)) && (a0 + a1) / 2 > DUCT[0] - .25 && (a0 + a1) / 2 < DUCT[1] + .25 ? DUCT_FLOOR - .05 : 3.74;   // how far up a pipe on this wall can go
         const wtube = (pts, r, m, c) => tube(pts.map(p => map(...p)), r, 7, m, c), m = (a0 + a1) / 2, f = rnd(), W2 = Math.min(.4, (a1 - a0) / 2 - .1), grey = T.trim.map(x => x * .4 + .22), black = [.1, .1, .1];
         if (f < .25 && fits(m - W2, m + W2, 2.55, 3.05, .2)) { // vent
           wbox(m - W2, m + W2, 2.55, 3.05, .075, MAT.paint, grey, .015); wbox(m - W2 + .05, m + W2 - .05, 2.6, 3.0, .08, MAT.paint, [.04, .04, .04], 0); for (let k = 0; k < 7; k++) wbox(m - W2 + .05, m + W2 - .05, 2.615 + k * .055, 2.645 + k * .055, .1, MAT.paint, grey, .005);
         } else if (f < .5 && fits(m - .22, m + .22, 1.45, 2.1, .25)) { // junction box, conduit up to the ceiling
-          wbox(m - .18, m + .18, 1.5, 2.02, .17, MAT.paint, grey, .015); wbox(m - .15, m + .15, 1.54, 1.98, .18, MAT.paint, grey.map(x => x * 1.2), .008); wtube([[m - .08, 2, .1], [m - .08, 3.74, .1]], .02, MAT.paint, black); wtube([[m + .07, 2, .1], [m + .07, 3.2, .1], [m + .07, 3.3, .1], [a1 - .05, 3.32, .1]], .014, MAT.paint, black);
+          wbox(m - .18, m + .18, 1.5, 2.02, .17, MAT.paint, grey, .015); wbox(m - .15, m + .15, 1.54, 1.98, .18, MAT.paint, grey.map(x => x * 1.2), .008); wtube([[m - .08, 2, .1], [m - .08, roof, .1]], .02, MAT.paint, black); wtube([[m + .07, 2, .1], [m + .07, 3.2, .1], [m + .07, 3.3, .1], [a1 - .05, 3.32, .1]], .014, MAT.paint, black);
           for (let k = 0; k < 3; k++) wbox(m - .1 + k * .07, m - .07 + k * .07, 1.88, 1.91, .19, k === 1 ? MAT.glow : MAT.paint, k === 1 ? [.7, .3, .06] : black, 0); wbox(m + .09, m + .12, 1.68, 1.82, .21, MAT.paint, black, .006);
         } else if (f < .72 && fits(m - W2, m + W2, 1.5, 2.3, .34)) { // shelf
           const q = ax === 0 ? (s > 0 ? 1 : 3) : (s > 0 ? 0 : 2), o = map(m, 0, .05), F = { box: null }, g = p => q === 0 ? [o[0] + p[0], p[1], o[2] + p[2]] : q === 1 ? [o[0] + p[2], p[1], o[2] - p[0]] : q === 2 ? [o[0] - p[0], p[1], o[2] - p[2]] : [o[0] - p[2], p[1], o[2] + p[0]];
           F.box = (a, b, mt, c, bev, op) => { const p = g(a), r = g(b); box(p.map((v, e) => Math.min(v, r[e])), p.map((v, e) => Math.max(v, r[e])), mt, c, bev, op); }; F.tube = (p, ...a) => tube(p.map(g), ...a); F.m = g;
           F.box([-W2, 1.6, 0], [W2, 1.635, .27], T.wall === MAT.wood ? MAT.wood : MAT.tread, grey.map(x => x * 1.2), .008); for (const x of [-W2 + .06, W2 - .09]) { F.box([x, 1.42, 0], [x + .03, 1.6, .03], MAT.paint, black, 0); F.box([x, 1.57, .03], [x + .03, 1.6, .22], MAT.paint, black, 0); } clutter(F, -W2, W2, 1.635, .02, .25, .4);
         } else if (f < .88 && has2.length && fits(m - .12, m + .2, .4, 3.7, .2)) { // two pipes with clamps
-          for (const [d, r, c] of [[-.05, .035, [.75, .75, .75]], [.09, .05, has2.length ? COLOURS[has2[0]] : grey]]) { wtube([[m + d, .3, .12], [m + d, 3.74, .12]], r, d < 0 ? MAT.rust : MAT.paint, c); for (const y of [.8, 1.9, 3.1]) wbox(m + d - r - .012, m + d + r + .012, y, y + .04, .12 + r + .012, MAT.paint, black, .005); }
+          for (const [d, r, c] of [[-.05, .035, [.75, .75, .75]], [.09, .05, has2.length ? COLOURS[has2[0]] : grey]]) { wtube([[m + d, .3, .12], [m + d, roof, .12]], r, d < 0 ? MAT.rust : MAT.paint, c); for (const y of [.8, 1.9, 3.1]) wbox(m + d - r - .012, m + d + r + .012, y, y + .04, .12 + r + .012, MAT.paint, black, .005); }
         } else if (fits(m - .2, m + .2, 1.75, 2.1, .15)) { wbox(m - .2, m + .2, 1.8, 2.05, .06, MAT.paint, black, .008); wbox(m - .16, m + .16, 1.9, 1.96, .065, MAT.glow, [.08, .3, .26], 0); } // sign
         if (T.wall !== MAT.wood && T.wall !== MAT.tile) into(3, () => { for (let k = 0; k < cnt; k++) for (const e of [.09, w - .09]) for (const y of [.52, 1.27, 1.53, 3.5]) { if (y > y1) continue; const a = a0 + k * w + e; wbox(a - .013, a + .013, y - .013, y + .013, y < 1.4 ? .08 : .055, MAT.paint, grey, 0); } }); // bolts
       }
@@ -351,7 +361,7 @@ export function genRoom(i, j) {
     bx(f(0, 1.3, 4.45), f(.1, 1.62, 4.68), P, [.62, .5, .1], .012); bx(f(.1, 1.36, 4.52), f(.125, 1.44, 4.61), P, [.55, .08, .05], .008); bx(f(.1, 1.5, 4.53), f(.112, 1.55, 4.6), q0.live && !q.broken ? MAT.glow : P, q0.live && !q.broken ? [.1, .6, .2] : [.1, .1, .1], 0); tube([f(.05, 1.62, 4.56), f(.05, 3.2, 4.56)], .014, 5, P, [.1, .1, .1]); }
   drawDuct(air, narrow ? [X0, X1, Z0, Z1] : [types.x0 === GAP ? 0 : .25, types.x1 === GAP ? 6 : xEnd, types.z0 === GAP ? 0 : .25, types.z1 === GAP ? 6 : zEnd], { box, into });
   const lines = lineSet, drawn = lines ? drawLines(lines, narrow ? [X0, X1, Z0, Z1] : [types.x0 === GAP ? 0 : .25, types.x1 === GAP ? 6 : xEnd, types.z0 === GAP ? 0 : .25, types.z1 === GAP ? 6 : zEnd], { box, tube, into, rnd, shaft: !!shaftAt(i, j), open: !!hall?.up, leak: lines.leak, duct: air }) : [];
-  if (!hall?.up && !(air & 15)) for (let k = 0; k < 2; k++) { const rx = () => narrow ? INSET + .3 + rnd() * (5.4 - 2 * INSET) : .6 + rnd() * 4.8, a = [rx(), 3.6, NZ0 + .05 + rnd() * .3], b = [rx(), 3.6, NZ1 - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); into(3, () => as(SURF.plastic, () => tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35))); }
+  if (!hall?.up && !(air & 15) && !railsAt(i, j).length) for (let k = 0; k < 2; k++) { const rx = () => narrow ? INSET + .3 + rnd() * (5.4 - 2 * INSET) : .6 + rnd() * 4.8, a = [rx(), 3.6, NZ0 + .05 + rnd() * .3], b = [rx(), 3.6, NZ1 - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); into(3, () => as(SURF.plastic, () => tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35))); }
 
   { // tiles between the ribs
     const low = across ? X0 : Z0, side = across ? NZ0 : NX0, end = across ? X1 : Z1, wide = across ? NZ1 : NX1, bays = [low, 1.08, 2.43, 3.93, 5.28, end].map(v => Math.min(end, Math.max(low, v))), span = wide;

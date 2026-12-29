@@ -13,6 +13,7 @@ import { piece, flush, KIND } from './debris.js';
 import { onImpact } from './impact.js';
 import { SURF } from './surfaces.js';
 import { showFans } from './crawlway.js';
+import { showArms } from './railarm.js';
 import { BALL, BOX, WING, SHADE, part, limb, quat, clearBodies, sendBodies } from './bodies.js';
 
 const { RS } = W, MANY = 46, FAR = 15, FLOOR = .25;
@@ -204,7 +205,7 @@ export function moveLife(dt) {
     if (c.K.how === 'crawl') crawl(c, h); else if (c.kind === 'moth') moth(c, h); else (c.kind === 'rat' ? rat : cat)(c, h);
   }
 }
-export function showLife() { clearBodies(); showFans(); for (const c of life) { if (c.far > FAR + 4 || c.s < .03 && c.far > 9) continue; const i = Math.floor(c.p[0] / RS), j = Math.floor(c.p[2] / RS); if (vis.some(v => v.s.i === i && v.s.j === j)) LOOK[c.kind](c, c.far); } sendBodies(); }
+export function showLife() { clearBodies(); showFans(); showArms(); for (const c of life) { if (c.far > FAR + 4 || c.s < .03 && c.far > 9) continue; const i = Math.floor(c.p[0] / RS), j = Math.floor(c.p[2] / RS); if (vis.some(v => v.s.i === i && v.s.j === j)) LOOK[c.kind](c, c.far); } sendBodies(); }
 export const welding = () => life.find(c => c.heat && c.far < 12) || null;    // its arc lights the room, see headlamp() in bots.js
 
 // The welder stops a bullet like any other machine.

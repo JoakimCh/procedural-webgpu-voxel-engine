@@ -33,7 +33,7 @@ Notes for whoever changes the engine or builds a game on it. Numbers and their h
 | `js/props.js`, `js/objects.js` | things that can be pushed or opened: the catalogue and the behaviour |
 | `js/game.js`, `js/body.js`, `js/climb.js`, `js/crawlway.js` | the player and the tour, the body on foot, ladders and stairs, behind the walls |
 | `js/travel.js`, `js/tram.js`, `js/lift.js` | the place label and its buttons, the tram that drives, the lifts |
-| `js/bots.js`, `js/life.js`, `js/bodies.js` | robots, animals and the welder, and how they are drawn |
+| `js/bots.js`, `js/life.js`, `js/railarm.js`, `js/bodies.js` | robots, animals and the welder, the arms on rails, and how they are drawn |
 | `js/controls.js`, `js/action.js`, `js/menu.js` | input, the one action that E and the Use button do, the menu |
 | `js/minimap.js`, `js/bigmap.js`, `js/shipmap.js` | the small and the big map, and the painter both share with `map.html` |
 | `js/font.js`, `js/plates.js`, `js/letters.js` | the ship's lettering, the plates it is on, and drawing it |
@@ -104,7 +104,7 @@ newDeck()        js/deck.js: every question about the plan has one function here
 3. **Ask `js/deck.js`.** Builder, game and maps do not read the raw plan where a question exists. If it does not, add it to `newDeck()`.
 4. **Nothing virtual.** No teleporting, no doors painted on walls, no space that is larger inside. What moves between two places travels the way between them.
 5. **Same options, same ship.** Planner and builder use only their seeded random numbers (`rnd`, `H`), never `Math.random()`. That is for things that move, such as animals and sparks.
-6. **The way stays open.** Every room must be reachable, also by climbing alone, without power. The planner takes rubble away again where it would cut a room off, and whatever is stuck can be forced.
+6. **The way stays open.** Every room must be reachable, also by climbing alone, without power, and every part of a deck on foot from its corridors. The planner takes rubble away again where it would cut a room off, and whatever is stuck can be forced.
 7. **The plan is not changed by playing.** What the player opens, breaks or moves is kept apart, by the object's `id`. The exception is `js/power.js`: change a `fault` and call `settle(P)`.
 
 Loose things may be left to the builder: which cupboard stands in which corner, crates, plants, rust. They follow the plan's room type, `state`, `comfort` and damp, and keep clear of what was planned. Give a piece a fixed place in the plan as soon as something else depends on it.
@@ -142,7 +142,7 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. Th
 |---|---|
 | `js/ship.js` | the planner: rooms, corridors, lifts, stairs, ladders, tram, wear, damp. Same options, same ship |
 | `js/lines.js` | pipes, ducts and cable trays, drawn as planned |
-| `js/power.js`, `js/crawl.js`, `js/signs.js` | electrical systems, bot ways and big ducts, room codes and signs |
+| `js/power.js`, `js/crawl.js`, `js/signs.js`, `js/fittings.js` | electrical systems, bot ways and big ducts, room codes and signs, what has a fixed place |
 | `js/deck.js` | the plan as the game reads it: what is on each side of a cell, routes, ways up and down |
 | `js/interior.js` | looks per room type, and the pieces of furniture |
 | `js/travel.js`, `js/climb.js` | lifts, tram and the ship panel; climbing by hand |
@@ -264,6 +264,12 @@ Crates, drums, stools, lockers, cabinets and drawers (`js/props.js` is the catal
 `js/bots.js`: two maintenance robots roam the loaded rooms, open doors, push light things and step aside for the player. A robot is an ordinary object of kind `robot`, so drawing, voxels, shadows and collisions come for free. It is never saved: one that is left behind disappears, and a new one starts in a room out of sight. The nearest robot's headlamp is traced by the light probes, so it costs nothing per pixel. The rooms it lights get a small fixed share of the probe updates (`s.bot`).
 
 The gardener is the second one: it looks for the greener rooms and waters what grows there.
+
+### Bot bays, surgeries and the arm on a rail
+- `js/fittings.js` plans what needs a fixed place (`P.fittings.items`: charging docks, shelves of parts, the repair stand, the operating table) and the rails above them (`P.fittings.rails`). A bay lies along a corridor (`front` in `ROOMS`), so one part of its long wall has the door and another a hatch into the crawlways.
+- `js/world.js` builds the pieces (`fitsAt()`) and the rail (`railsAt()`), which hangs below all ducts and pipes. `js/railarm.js` moves the arm: one carriage, mast and joint for both kinds, with its own hand and its own list of work in `WORK`. To add a third kind, plan a rail with a new `kind`, give it a `WORK` entry and a hand in `showArms()`.
+- An arm drives only with its mast drawn in, stops and looks at you when you are within reach, and hangs limp without power or when its rail is stuck. The first of each kind on a ship always works. Its arc, or the lamp over the table, takes the one slot for a moving light.
+- Checks: `tools/built.mjs` (each piece in its room, a way to it, nothing in the arm's path) and `node tools/check.js bay`.
 
 ## Life
 

@@ -20,6 +20,10 @@ export const KINDS = {
   drawers: { hx: .31, hz: .27, h: 1.02, push: 0, col: [.4, .4, .4], open: 'drawers', parts: [{ mesh: 'chest' }, { mesh: 'drawer', at: [0, .06, 0], slide: .36 }, { mesh: 'drawer', at: [0, .37, 0], slide: .3, delay: .15 }, { mesh: 'drawer', at: [0, .68, 0], slide: .22, delay: .3 }] },
   robot: { hx: .24, hz: .24, h: .76, push: .4, bot: true, col: [.5, .3, .12], parts: [{ mesh: 'botBody' }, { mesh: 'botBrush', at: [0, .02, .27], spin: 'brush' }, { mesh: 'botHead', at: [0, .47, -.02], spin: 'head' }] },
   gardener: { hx: .24, hz: .24, h: .95, push: .4, bot: true, col: [.2, .4, .2], parts: [{ mesh: 'gardenBody' }, { mesh: 'gardenArm', at: [0, .5, .04], spin: 'arm' }] },
+  // robots that stand still in a bot bay, in a dock or taken apart on the stand
+  parkedRobot: { hx: .24, hz: .24, h: .76, push: .3, col: [.5, .3, .12], parts: [{ mesh: 'botBody' }, { mesh: 'botBrush', at: [0, .02, .27] }, { mesh: 'botHead', at: [0, .47, -.02] }] },
+  parkedGardener: { hx: .24, hz: .24, h: .95, push: .3, col: [.2, .4, .2], parts: [{ mesh: 'gardenBody' }, { mesh: 'gardenArm', at: [0, .5, .04] }] },
+  openRobot: { hx: .24, hz: .24, h: .45, push: 0, col: [.5, .3, .12], parts: [{ mesh: 'botBody' }] },
   mirror: { hx: .4, hz: .03, h: 1.2, push: 0, cells: false, col: [.3, .3, .3], pane: { w: .7, h: 1.1, y: .6, z: .012, mirror: true }, parts: [{ mesh: 'mirror' }] }, // origin at the middle of its lower edge, back to the wall
   tank: { hx: .62, hz: .27, h: 1.42, push: 0, col: [.3, .3, .3], glow: [.05, .3, .34], pane: { w: 1.16, h: .56, y: 1.06, z: .245, tough: 4 }, tank: { w: 1.16, h: .56, d: .44, y: .78, z: .235 }, parts: [{ mesh: 'tank' }] },
   tram: { hx: 1.2, hz: 2.3, h: 2.6, push: 0, tone: .55, col: [.34, .2, .1], solids: [ // see tram.js

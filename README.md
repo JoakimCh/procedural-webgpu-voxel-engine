@@ -14,7 +14,7 @@ It runs on phones and tablets as well as on a PC. A Galaxy A26 at high quality h
 - Light that bounces, traced through voxels, with puddles that reflect and rooms that go dark when their power fails.
 - Doors, lifts, stairs, ladders, a tram that drives, crawlways behind the walls and air ducts to crawl through.
 - Signs that lead the way, and a map of every deck.
-- Robots at work and small animals.
+- Robots at work, bays where an arm on a rail repairs them, and small animals.
 - Lockers to open, crates to push, glass, mirrors and aquariums to break.
 
 ## Run it

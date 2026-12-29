@@ -15,6 +15,7 @@ import { raycast } from './raycast.js';
 import { addMark, clearMarks, marksInfo } from './marks.js';
 import { addDebris, clearDebris, debrisInfo } from './debris.js';
 import { breakGlass, clearPanes, glassInfo } from './glass.js';
+import { hitWater, waterInfo } from './water.js';
 import { playHit, soundInfo } from './sound.js';
 import { hand, hold, useTool } from './tools.js';
 import { defineSurface, SURFACES } from './surfaces.js';
@@ -25,7 +26,7 @@ import { loop, costTest, resetClock, wake } from './measure.js';
 import { controls, setView, sync } from './controls.js';
 
 // Who answers a hit. A game adds its own listeners the same way.
-onImpact(breakGlass); onImpact(addMark); onImpact(addDebris); onImpact(playHit); onImpact(e => { if (e.at?.o) push(e.at.o, e.d.map(x => x * e.power * 1.1)); });
+onImpact(breakGlass); onImpact(hitWater); onImpact(addMark); onImpact(addDebris); onImpact(playHit); onImpact(e => { if (e.at?.o) push(e.at.o, e.d.map(x => x * e.power * 1.1)); });
 
 const progress = x => $('bar').style.width = Math.round(x * 100) + '%';
 function fail(title, text) { st.run = false; $('boot').hidden = false; $('boot').classList.add('bad'); $('bootT').textContent = title; $('bootS').textContent = text; }
@@ -49,4 +50,4 @@ export async function boot(keep = {}) {
   G.canvas = $('view'); home(); if (keep.x != null) { Object.assign(cam, { x: keep.x, z: clamp(keep.z, .6, 23.4), yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(restart); startWorker(); st.cap = store.get('deck-cap') !== '0';
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };
+globalThis.engine = { cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };

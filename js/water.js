@@ -1,0 +1,46 @@
+// Aquariums: water that leaks, sloshes and ends up on the floor.
+// The inside of a tank is not geometry. It is worked out per pixel behind the front glass (fsTank in shaders.js): refraction,
+// surface, gravel, weeds, fish. All the CPU keeps is one number per tank, the water level, and the holes shot in the glass.
+import { RS, FR, NX, NZ } from './world.js';
+import { FX } from './config.js';
+import { mod, clamp } from './maths.js';
+import { KINDS } from './props.js';
+import { cam, st, slots, slotOf, G } from './state.js';
+import { live } from './objects.js';
+import { piece, flush, landing, KIND } from './debris.js';
+import { playOwn } from './sound.js';
+
+const MAX = 6, FL = 12, data = new Float32Array(MAX * FL), known = new Map(), MOUTH = .0011;   // MOUTH: square metres a hole lets through (a lot, or it would take minutes)
+export const waterInfo = { tanks: 0, spilled: 0, leaking: 0 };
+const spills = new Map();   // tank id -> { x, z, n: which way it runs, litres }
+const rnd = (a, b) => a + (b - a) * Math.random(), stateOf = o => { let w = known.get(o.id); if (!w) known.set(o.id, w = { level: 1, slosh: 0, holes: [], owed: 0, gone: false, heard: 0 }); return w; };
+
+export function hitWater(e) { // listens to impacts, after the glass has cracked
+  const p = e.at?.pane, T = p && KINDS[p.o.k].tank; if (!T) return; const w = stateOf(p.o), d = [e.p[0] - p.f.c[0], e.p[1] - p.f.c[1], e.p[2] - p.f.c[2]], u = d[0] * p.f.r[0] + d[2] * p.f.r[2];
+  w.slosh = Math.min(1, w.slosh + .35 * e.power); if (p.gone) w.gone = true; else if (e.damage === 'bullet' && w.holes.length < 6) w.holes.push([u, (e.p[1] - p.o.y - T.y) / T.h]);
+}
+const lowest = w => w.gone ? .03 : Math.min(1, ...w.holes.map(h => h[1]));
+export function moveWater(dt) {
+  waterInfo.leaking = 0; for (const o of live) { const T = KINDS[o.k].tank, w = T && known.get(o.id); if (!w) continue; w.slosh *= Math.exp(-dt * 1.1); const end = Math.max(.03, lowest(w)); if (w.level <= end + .001) continue;
+    waterInfo.leaking++; const f = [Math.sin(o.yaw), Math.cos(o.yaw)], r = [f[1], -f[0]], area = T.w * T.d, was = w.level; let flow = 0; w.slosh = Math.max(w.slosh, .12);
+    const jets = w.gone ? Array.from({ length: 5 }, () => [rnd(-.45, .45) * T.w, rnd(.05, .9) * w.level]) : w.holes; for (const [u, v] of jets) { const head = (w.level - v) * T.h; if (head <= 0) continue; const speed = w.gone ? rnd(.5, 1.9) : Math.sqrt(19.6 * head) * .75; flow += w.gone ? .012 : MOUTH * speed;
+      w.owed += dt * (w.gone ? 26 : 42) * share(); while (w.owed >= 1) { w.owed--; const at = [o.x + r[0] * u + f[0] * (T.z + .02), o.y + T.y + v * T.h, o.z + r[1] * u + f[1] * (T.z + .02)], k = w.gone ? .35 : .05, V = [f[0] * speed + rnd(-k, k), rnd(-k, k), f[1] * speed + rnd(-k, k)]; const e = Math.random() * dt; at.forEach((x, a) => at[a] = x + V[a] * e); at[1] -= 4.9 * e * e; V[1] -= 9.8 * e;   // as if it left some time during this frame, or a jet would come in bunches
+        piece(KIND.drop, at, V, [.62, .74, .76], w.gone ? rnd(.012, .03) : rnd(.005, .008), 1.1, landing(at, V, 1.1)); } } flush();
+    w.level = Math.max(end, w.level - flow * dt / area / T.h); const s = spill(o, T, f); s.litres += (was - w.level) * area * T.h * 1000; waterInfo.spilled += (was - w.level) * area * T.h * 1000; w.heard -= dt; if (w.heard < 0) { w.heard = w.gone ? .3 : .55; playOwn('pour', w.gone ? .8 : .28, [o.x, .3, o.z]); }
+    if (s.litres > s.drawn * 1.06 + .3) { s.drawn = s.litres; for (const q of slots) if (q.ready && Math.abs(q.i * RS + 3 - s.x) < 5 && Math.abs(q.j * RS + 3 - s.z) < 5) wet(q, s); } }
+}
+const share = () => FX.share[G.Qs.Q];
+function spill(o, T, f) { let s = spills.get(o.id); if (!s) spills.set(o.id, s = { x: o.x + f[0] * (T.z + .55), z: o.z + f[1] * (T.z + .55), i: Math.floor(o.x / RS), j: Math.floor(o.z / RS), litres: 0, drawn: 0 }); return s; }
+// A puddle is written into the decay map the floors already read, so it reflects, darkens and soaks like every other one.
+function wet(q, s) {
+  if (q.i !== s.i || q.j !== s.j || !q.field) return; const r = Math.min(1.75, .2 * Math.sqrt(s.litres)), F = q.field; for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) { const dx = q.i * RS + (x + .5) / 8 - s.x, dz = q.j * RS + (z + .5) / 8 - s.z, d = Math.hypot(dx, dz) + .22 * Math.sin(dx * 4.1 + 1) * Math.sin(dz * 3.7) * r, k = clamp((r - d) / .35, 0, 1), o = (x + z * FR) * 4; if (k > 0) F[o] = Math.max(F[o], 215 * k); }
+  q.wet = true; G.dev.queue.writeTexture({ texture: G.field, origin: [mod(q.i, NX) * FR, q.j * FR] }, F, { bytesPerRow: FR * 4 }, [FR, FR]);
+}
+export function wetRoom(q) { for (const s of spills.values()) if (s.drawn) wet(q, s); }   // a room came back: so do its puddles
+export const wetAt = (x, z) => { const q = slotOf(Math.floor(x / RS), clamp(Math.floor(z / RS), 0, NZ - 1)); return q.field && q.i === Math.floor(x / RS) ? q.field[(Math.floor((x - q.i * RS) * 8) + Math.floor((z - q.j * RS) * 8) * FR) * 4] / 255 : 0; };
+
+export function drawTanks(p, vis) {
+  if (!G.pTank) return; let n = 0; for (const o of live) { const T = KINDS[o.k].tank; if (!T || n >= MAX || !vis.some(v => v.s.i === Math.floor(o.x / RS) && v.s.j === Math.floor(o.z / RS))) continue; const f = [Math.sin(o.yaw), Math.cos(o.yaw)]; if ((cam.x - o.x) * f[0] + (cam.z - o.z) * f[1] < T.z) continue;
+    const w = stateOf(o), k = n++ * FL; data[k] = o.x; data[k + 1] = o.y + T.y; data[k + 2] = o.z; data[k + 3] = w.level; data[k + 4] = f[1]; data[k + 5] = f[0]; data[k + 6] = w.slosh; data[k + 7] = (o.x * 7.3 + o.z * 3.1) % 1; data[k + 8] = T.w; data[k + 9] = T.h; data[k + 10] = T.d; data[k + 11] = T.z; }
+  waterInfo.tanks = n; if (!n) return; G.dev.queue.writeBuffer(G.tanks, 0, data, 0, n * FL); p.setPipeline(G.pTank); p.setVertexBuffer(0, G.tanks); p.draw(4, n);
+}

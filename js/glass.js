@@ -46,7 +46,7 @@ function release(s, e, all) { // let go: nearest the hit first
 export function breakGlass(e) { // listens to impacts
   const s = e.at?.pane; if (!s || !s.o.alive) return; const d = e.p.map((x, k) => x - s.f.c[k]), hu = d[0] * s.f.r[0] + d[2] * s.f.r[2], hv = d[1];
   s.cracks++; if (s.cracks === 1) { s.hit = [hu, hv]; s.bits = shatter(s.f.P, hu, hv, Math.random() * 1e9); dress(s); if (e.damage === 'bullet') s.bits.forEach(p => { if (p.ring === 1) { p.v = p.S[0].map(() => 0); p.v = s.f.n.map(x => x * rnd(.6, 1.6) + rnd(-.4, .4)); p.born = st.t % 1e4; p.land = landing(e.p.map((x, k) => x + s.f.n[k] * .02), p.v, 3); } }); }
-  if (s.cracks >= (e.damage === 'bullet' ? 3 : 1)) { if (!s.gone) glassInfo.broken++; s.gone = true; s.hit = [hu, hv]; release(s, e, true); }
+  if (s.cracks >= (e.damage === 'bullet' ? s.f.P.tough ?? 3 : 1)) { if (!s.gone) glassInfo.broken++; s.gone = true; s.hit = [hu, hv]; release(s, e, true); }
   known.set(s.o.id, s); write(s.id, s);
 }
 const spots = o => KINDS[o.k].pane && Math.hypot(o.x - cam.x, o.z - cam.z);

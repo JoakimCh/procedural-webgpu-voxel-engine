@@ -62,7 +62,7 @@ export async function setup(progress) {
     step(G.build(4, 0)), step(G.build(1, 0, 'mirror')),
     shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: G.Qs.rays }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat), comp(mMip),
     post('first', 'rgba16float'), post('down', 'rgba16float'), post('upp', 'rgba16float', { color: one, alpha: one }), post('outp', G.fmt)]); G.P = G.full; G.debug = null; G.pProbeBot = null;
-  G.pMark = G.pBits = G.pHeld = G.pPane = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
+  G.pMark = G.pBits = G.pHeld = G.pPane = G.pTank = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
   { const dev = G.dev; dev.createComputePipelineAsync({ layout: pl(sceneL, probeL), compute: { module: mProbe, entryPoint: 'main', constants: { RAYS: G.Qs.rays, BOTS: 1 } } }).then(p => { if (G.dev === dev) G.pProbeBot = p; }).catch(e => console.error(e.message)); } // start-up does not wait for it
   const bg = (p, i, ...r) => G.dev.createBindGroup({ layout: p.getBindGroupLayout ? p.getBindGroupLayout(i) : p, entries: r.map((resource, binding) => ({ binding, resource })) }); G.bg = bg;
   G.bgProbe = bg(probeL, 0, G.sA.createView(), G.sB.createView(), { buffer: G.units }); G.bgFog = bg(fogL, 0, G.fog.createView()); G.bgPano = G.pano.map(p => bg(G.pPano, 0, { buffer: G.panoU }, p.createView()));
@@ -79,22 +79,23 @@ export async function setup(progress) {
 // Everything hits need. Start-up does not wait for it, and a scene without marks, pieces or a tool never touches it.
 async function hits(module, vtx, layout, sceneL) {
   const dev = G.dev, F = GPUShaderStage.FRAGMENT, N = 128, mips = 8, add = 'add', depth = { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' }, multisample = { count: 4 };
-  G.panes = buf(FX.panes * FX.paneVerts * 64, BU.VERTEX | BU.COPY_DST); const paneL = G.paneL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: {} }, { binding: 1, visibility: F, sampler: {} }] });
+  G.tanks = buf(6 * 48, BU.VERTEX | BU.COPY_DST); G.panes = buf(FX.panes * FX.paneVerts * 64, BU.VERTEX | BU.COPY_DST); const paneL = G.paneL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: {} }, { binding: 1, visibility: F, sampler: {} }] });
   G.ubR = buf(2400, BU.UNIFORM | BU.COPY_DST); G.bgRefl = G.makeRefl(G.ubR); G.reflKey = ''; G.bgPane = dev.createBindGroup({ layout: paneL, entries: [{ binding: 0, resource: G.mir0.createView() }, { binding: 1, resource: G.sLin }] });
   G.markV = buf(FX.marks * FX.verts * 36, BU.VERTEX | BU.COPY_DST); G.bits = buf(FX.bits * 48, BU.VERTEX | BU.COPY_DST);
   const t = tex([N, N, MARKS.length], 'rgba8unorm', TU.TEXTURE_BINDING | TU.STORAGE_BINDING, { mipLevelCount: mips }), view = l => t.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 }), markL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: { viewDimension: '2d-array' } }, { binding: 1, visibility: F, sampler: {} }] });
   G.bgMark = dev.createBindGroup({ layout: markL, entries: [{ binding: 0, resource: t.createView({ dimension: '2d-array' }) }, { binding: 1, resource: G.sLinM = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) }] });
   const f32 = (stepMode, arrayStride, ...a) => { let offset = 0; return [{ arrayStride, stepMode, attributes: a.map((format, shaderLocation) => { const r = { shaderLocation, offset, format }; offset += format === 'unorm8x4' ? 4 : +format.slice(-1) * 4; return r; }) }]; };
-  const pipe = (vs, fs, l, buffers, blend, o = {}) => dev.createRenderPipelineAsync({ layout: l, vertex: { module, entryPoint: vs, buffers }, fragment: { module, entryPoint: fs, targets: [{ format: 'rgb10a2unorm', blend: blend ? { color: { operation: add, ...blend }, alpha: { operation: add, srcFactor: 'zero', dstFactor: 'one' } } : undefined }], constants: fs === 'fs' ? { Q: G.Qs.Q, OFF: 512 } : {} }, primitive: { topology: vs === 'vsBit' ? 'triangle-strip' : 'triangle-list', cullMode: o.cull || 'none' }, depthStencil: { ...depth, ...o.depth }, multisample });
+  const pipe = (vs, fs, l, buffers, blend, o = {}) => dev.createRenderPipelineAsync({ layout: l, vertex: { module, entryPoint: vs, buffers }, fragment: { module, entryPoint: fs, targets: [{ format: 'rgb10a2unorm', blend: blend ? { color: { operation: add, ...blend }, alpha: { operation: add, srcFactor: 'zero', dstFactor: 'one' } } : undefined }], constants: fs === 'fs' ? { Q: G.Qs.Q, OFF: 512 } : fs === 'fsTank' ? { Q: G.Qs.Q } : {} }, primitive: { topology: vs === 'vsBit' || vs === 'vsTank' ? 'triangle-strip' : 'triangle-list', cullMode: o.cull || 'none' }, depthStencil: { ...depth, ...o.depth }, multisample });
   const art = await shader('marks', S.MARKART), pArt = await dev.createComputePipelineAsync({ layout: 'auto', compute: { module: art, entryPoint: 'main' } }); if (dev !== G.dev) return;
   const enc = dev.createCommandEncoder(), p = enc.beginComputePass(), group = (q, ...r) => dev.createBindGroup({ layout: q.getBindGroupLayout(0), entries: r.map((resource, binding) => ({ binding, resource })) });
   p.setPipeline(pArt); p.setBindGroup(0, group(pArt, view(0))); p.dispatchWorkgroups(N / 8, N / 8, MARKS.length); p.setPipeline(G.pMip); for (let l = 1; l < mips; l++) { p.setBindGroup(0, group(G.pMip, view(l - 1), view(l))); const n = Math.ceil((N >> l) / 8); p.dispatchWorkgroups(n, n, MARKS.length); } p.end(); dev.queue.submit([enc.finish()]);
-  const [a, b, c, e] = await Promise.all([
+  const [a, b, c, e, f] = await Promise.all([
     pipe('vsMark', 'fsMark', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, markL] }), f32('vertex', 36, 'float32x3', 'float32x3', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthBias: -2, depthBiasSlopeScale: -1 } }),
     pipe('vsBit', 'fsBit', layout, f32('instance', 48, 'float32x4', 'float32x4', 'unorm8x4', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }),
     pipe('vsHeld', 'fs', layout, vtx, null, { cull: 'back', depth: { depthWriteEnabled: true } }),
-    pipe('vsPane', 'fsPane', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, paneL] }), f32('vertex', 64, 'float32x4', 'float32x4', 'float32x4', 'float32x4'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthWriteEnabled: true } })]);
-  if (dev === G.dev) { G.pMark = a; G.pBits = b; G.pHeld = c; G.pPane = e; }
+    pipe('vsPane', 'fsPane', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, paneL] }), f32('vertex', 64, 'float32x4', 'float32x4', 'float32x4', 'float32x4'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthWriteEnabled: true } }),
+    pipe('vsTank', 'fsTank', layout, f32('instance', 48, 'float32x4', 'float32x4', 'float32x4'), null, { depth: { depthWriteEnabled: true } })]);
+  if (dev === G.dev) { G.pMark = a; G.pBits = b; G.pHeld = c; G.pPane = e; G.pTank = f; }
 }
 
 // The picture a mirror shows. Made when a mirror first comes into view, let go when none has been for a while.

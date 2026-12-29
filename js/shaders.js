@@ -298,17 +298,20 @@ fn fall(p: vec3f, v: vec3f, t: f32) -> vec3f { return p + v * t - vec3f(0., 4.9 
   } else if (kind == 4u) { let s = i.s.x * (1. - age * .5); let k = i.s.z * 6.; w = p + (r * (q.x * cos(k) - q.y * sin(k)) + up * (q.x * sin(k) + q.y * cos(k))) * s; }
   else if (kind == 2u) {                                 // spark: a streak along its path
     p = fall(p, i.v.xyz, t); let v = i.v.xyz - vec3f(0., 9.8 * t, 0.); let e = u.cam.xyz - p; w = p + normalize(cross(v, e)) * q.x * i.s.x * max(1., length(e) * .35) + v * .005 * (q.y - 1.); c *= (1. - age) * 2.5;
+  } else if (kind == 3u && t < land) {                   // a drop in the air is a short streak, so a jet looks like one
+    p = fall(p, i.v.xyz, t); let v = i.v.xyz - vec3f(0., 9.8 * t, 0.); w = p + normalize(cross(v, u.cam.xyz - p)) * q.x * i.s.x + v * .02 * q.y;
   } else {                                               // chip or drop: flies, hops once, lies still, shrinks away
     p = fall(p, i.v.xyz, min(t, land)); var turn = i.s.z * 40. + min(t, land) * (8. + 30. * i.s.z); if (t > land) { let vy = (9.8 * land - i.v.y) * .28; let h = clamp(t - land, 0., vy * .204); p += vec3f(i.v.x * .3 * h, vy * h - 4.9 * h * h + .004, i.v.z * .3 * h); turn += h * 14.; }
     let s = i.s.x * smoothstep(1., .85, age); let ax = normalize(vec3f(sin(turn), .4 + cos(turn), sin(i.s.z * 50.))); let x = normalize(cross(ax, vec3f(.31, .2, .93))); let y = cross(ax, x);
     if (kind == 3u) { w = p + (r * q.x * .5 + up * q.y) * s; } else { w = p + (x * q.x * (.6 + .4 * i.s.z) + y * q.y) * s + ax * q.x * q.y * s * .45; }
   }
   let o = u.vp * vec4f(w, 1.); if (kind == 2u || kind == 4u) { return BO(o, vec4f(encode(c * 3.).rgb * select(1., .8 - .6 * age, kind == 4u), 0.), vec3f(q, select(0., 1., kind == 4u)), kind, p); }
-  return BO(o, vec4f(c * select(1., 1.6, kind == 3u), a), vec3f(q, select(0., 1., kind == 1u)), kind, p);
+  return BO(o, vec4f(c * select(1., 1.6, kind == 3u), a), vec3f(q, select(0., 1., kind == 1u || kind == 3u)), kind, p);
 }
 @fragment fn fsBit(i: BO) -> @location(0) vec4f {
   let r = 1. - dot(i.q.xy, i.q.xy) * i.q.z; if (r <= 0.) { discard; } let k = r * r; if (i.kind == 2u || i.kind == 4u) { return i.c * k; }
-  let e = small(i.w, normalize(vec3f(0., 1., 0.) + normalize(u.cam.xyz - i.w)), 1.); let a = i.c.a * k; return vec4f(encode(fog(i.c.rgb * e, i.w, i.pos.xy)).rgb * a, a);
+  let e = small(i.w, normalize(vec3f(0., 1., 0.) + normalize(u.cam.xyz - i.w)), 1.); if (i.kind == 3u) { let g = smoothstep(.35, 0., length(i.q.xy - vec2f(-.35, .3))); let a = smoothstep(0., .25, r) * (.22 + .4 * i.q.x * i.q.x + .5 * g); return vec4f(encode(fog(i.c.rgb * e * (.8 + 1.8 * g), i.w, i.pos.xy)).rgb * a, a); }   // water: clear in the middle, a glint on one side
+  let a = i.c.a * k; return vec4f(encode(fog(i.c.rgb * e, i.w, i.pos.xy)).rgb * a, a);
 }
 
 // Glass and mirrors: pieces that hang in place, fall, or lie where they landed.
@@ -338,6 +341,55 @@ fn turn(p: vec3f, ax: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); 
   }
   let a = max(fr, max(.05, edge * .7)); return vec4f(encode(fog(mix(c, e * vec3f(.75, .9, .86), edge), i.w, i.pos.xy)).rgb * a, a);
 }
+
+// An aquarium. One quad behind the front glass; what is inside is worked out along the ray, in tank space: x right, y up from the gravel, z towards the glass.
+struct TO { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) w: vec3f, @location(2) @interpolate(flat, either) a: vec4f, @location(3) @interpolate(flat, either) t: vec4f, @location(4) @interpolate(flat, either) s: vec4f };
+@vertex fn vsTank(@builtin(vertex_index) id: u32, @location(0) a: vec4f, @location(1) t: vec4f, @location(2) s: vec4f) -> TO {
+  let q = vec2f(f32(id & 1u) - .5, f32(id >> 1u)); let p = vec3f(q.x * s.x, q.y * s.y, s.w); let w = a.xyz + spin(p, vec4f(t.xy, 0., 0.)); return TO(u.vp * vec4f(w, 1.), vec3f(p.xy, 0.), w, a, t, s);
+}
+fn n1(x: f32) -> f32 { return fract(sin(x * 91.7) * 4375.5); }
+fn n2(p: vec2f) -> f32 { let i = floor(p); var f = fract(p); f = f * f * (3. - 2. * f); let a = i.x + i.y * 57.; return mix(mix(n1(a), n1(a + 1.), f.x), mix(n1(a + 57.), n1(a + 58.), f.x), f.y); }
+fn caustic(p: vec2f, t: f32) -> f32 { let q = p * 9.; let a = sin(q.x * 1.7 + t * 1.1 + 1.6 * sin(q.y * 1.3 + t * .7)); let b = sin(q.y * 1.9 - t * .9 + 1.7 * sin(q.x * 1.1 - t * .8)); let c = 1. - abs(a + b) * .5; return c * c * c * c * 2.2; }
+@fragment fn fsTank(i: TO) -> @location(0) vec4f {
+  let size = i.s.xyz; let W = size.x * .5; let D = size.z; let time = u.cam.w; let seed = i.t.w; let lamp = u.res.w * .6 + .4;
+  let ray = normalize(i.w - u.cam.xyz); var d = vec3f(i.t.x * ray.x - i.t.y * ray.z, ray.y, i.t.y * ray.x + i.t.x * ray.z); var o = vec3f(i.p.xy, 0.);   // z from 0 at the glass to -D at the back
+  let level = i.a.w * size.y * .94; let sl = i.t.z; let wave = sl * .02 * sin(o.x * 9. - time * 7.) + (.0015 + sl * .006) * sin(o.x * 31. + time * 3.1);
+  var inWater = o.y < level + wave; var tr = vec3f(1.); var c = vec3f(0.); if (inWater) { d = normalize(refract(d, vec3f(0., 0., 1.), .752)); }
+  if (abs(o.y - level - wave) < .003 && i.a.w > .04) { c += vec3f(.35, .5, .5) * .5; tr *= .5; }                   // the bright line where water meets glass
+  let detail = Q > 0; let fishes = 3 + Q * 2; let weeds = 2 + Q;
+  for (var k = 0; k < 3; k++) {
+    let tz = select((-D - o.z) / d.z, -o.z / d.z, d.z > 0.); let tx = select(-W - o.x, W - o.x, d.x > 0.) / d.x; let ty = select(-o.y, size.y - o.y, d.y > 0.) / d.y;
+    let ts = select(1e3, (level - o.y) / d.y, (level - o.y) * d.y > 1e-5); let tm = min(min(tx, ty), min(tz, ts)); let q = o + d * tm;
+    // Flat things on planes at fixed depths, nearest first when looking in.
+    for (var f = 0; f < fishes + weeds; f++) { let back = d.z < 0.; let g = select(fishes + weeds - 1 - f, f, back); let z = -D * (f32(g) + .7) / (f32(fishes + weeds) + .6); let t = (z - o.z) / d.z; if (t <= 0. || t >= tm) { continue; } let p = o + d * t; let h = n1(f32(g) + seed * 17.); let ab = select(vec3f(1.), exp(-t * vec3f(2.2, .7, .5)), inWater);
+      if (g % 2 == 1 && g / 2 < weeds) {               // weeds: a few swaying strands per plane
+        let x = p.x + sin(p.y * 7. + time * (.7 + h * .4) + h * 6.) * .03 * p.y / size.y * 3.; let cell = floor(x * 11. + h * 9.); let r = n1(cell + f32(g) * 13.); let top = min(size.y * (.25 + .6 * r), level + .02 + .05 * r); let wd = .02 * (1. - p.y / top) * (1. + .5 * sin(p.y * 60. + r * 9.));
+        if (r > .45 && p.y < top && abs(fract(x * 11. + h * 9.) - .5) / 11. < wd) { let y = p.y / size.y; return tankOut(c + tr * ab * mix(vec3f(.02, .07, .02), vec3f(.1, .32, .05), y) * (.5 + 1.6 * y) * lamp, i); }
+      } else {                                         // robot fish: a body, a tail and one light
+        let dir = select(-1., 1., h > .5); let sp = .05 + .09 * fract(h * 7.); let run = W + .15; let lie = smoothstep(.1, .05, level); let x0 = mix((fract(time * sp * dir + h * 5.) * 2. - 1.) * run, (fract(h * 23.) - .5) * W * 1.6, lie); let y0 = min(size.y * (.25 + .5 * fract(h * 11.)) + .02 * sin(time * 1.3 + h * 9.), level - .045);
+        let low = lie; var e = vec2f((p.x - x0) * dir, p.y - max(y0, .03)); let ln = .055 + .03 * fract(h * 3.); e.y += sin(e.x * 22. - time * (7. + 9. * low)) * .008 * smoothstep(.3, -1., e.x / ln);
+        let b = length(e * vec2f(1., 2.3 + low)) - ln; let tail = max(abs(e.y) - (-(e.x + ln * .8)) * .75, max(-(e.x + ln * 1.55), e.x + ln * .7));
+        if (min(b, tail) < 0.) { let up = e.y / ln * 2.3; var col = mix(vec3f(.75, .28, .05), vec3f(.12, .3, .45), step(.5, fract(h * 5.))) * (.35 + .75 * clamp(up + .4, 0., 1.)); col = mix(col, vec3f(.5, .5, .48), step(abs(fract(e.x / ln * 2.5) - .5), .06) * .8); let eye = length(e - vec2f(ln * .55, ln * .1)); if (eye < ln * .14) { col = vec3f(.3, 2.6, 2.2); } else if (tail < b) { col *= .6; } return tankOut(c + tr * ab * col * lamp * 1.3, i); }
+      } }
+    if (inWater) {
+      let ab = exp(-tm * vec3f(2.2, .7, .5)); c += tr * (1. - ab) * vec3f(.01, .085, .1) * (.6 + o.y / size.y) * lamp; if (Q > 0) { let r = max(caustic(vec2f(o.x + d.x * tm * .4, 1.) * .7, time * .6), 0.); c += tr * r * vec3f(.012, .03, .03) * smoothstep(0., size.y, o.y) * lamp; } tr *= ab;
+    }
+    if (ts <= min(tx, min(ty, tz))) {                    // the surface, from above or below
+      let n = normalize(vec3f((.02 + sl * .22) * cos(q.x * 26. - time * 6.) + .02 * sin(q.z * 40. + time * 2.), 1., (.03 + sl * .15) * sin(q.z * 33. + time * 4. + q.x * 12.))); let nn = select(n, -n, d.y > 0.);
+      let fr = .02 + .98 * p5(1. - abs(dot(d, n))); let thru = refract(d, nn, select(.752, 1.33, d.y > 0.));
+      if (d.y > 0. && dot(thru, thru) < .5) { d = reflect(d, nn); o = q - vec3f(0., .001, 0.); if (d.y > -.02) { d.y = -.02; } } else if (d.y > 0.) { c += tr * vec3f(.7, .95, .9) * lamp * (.6 + fr); break; } else { c += tr * fr * vec3f(.5, .7, .7) * lamp; tr *= 1. - fr; d = normalize(thru); o = q - vec3f(0., .001, 0.); inWater = true; }
+      continue;
+    }
+    var col = vec3f(0.); let ca = select(0., caustic(q.xz * 1.3 + vec2f(q.y, 0.), time) * smoothstep(.04, .2, level), inWater && (detail || d.y < 0.)); let fall = .35 + .65 * q.y / size.y;
+    if (ty <= min(tx, tz)) { if (d.y > 0.) { col = vec3f(.9, 1.2, 1.1) * smoothstep(D * .5, D * .2, abs(q.z + D * .5)) + .05; } else { let g = n2(q.xz * 90.); col = mix(vec3f(.16, .13, .1), vec3f(.5, .45, .36), g * g) * (.55 + .7 * ca) * (.6 + .6 * n2(q.xz * 14.)); } }
+    else if (tz < tx) { if (d.z > 0.) { col = vec3f(.03, .06, .065); } else { let g = n2(q.xy * vec2f(12., 20.)); col = mix(vec3f(.03, .1, .12), vec3f(.06, .2, .22), g) * fall * 1.5 + vec3f(.05, .09, .08) * ca * fall; } }
+    else { col = vec3f(.05, .1, .11) * fall * (1. + ca); }
+    c += tr * col * lamp; break;
+  }
+  if (Q > 0 && inWater && i.a.w > .3) { for (var k = 0; k < 2; k++) { let h = n1(f32(k) + seed * 31.); let bx = (h - .5) * size.x * .8; let y = fract(time * .35 + h) * level; let b = vec2f(i.p.x - bx - sin(y * 40. + time * 3.) * .006, i.p.y - y); let cell = length(vec2f(b.x, (fract(b.y * 14.) - .5) / 14.)); if (cell < .005 + .003 * h && i.p.y < level) { c += vec3f(.25, .4, .4) * smoothstep(.002, .006, cell) * lamp; } } }
+  return tankOut(c, i);
+}
+fn tankOut(c: vec3f, i: TO) -> vec4f { return vec4f(encode(fog(c * 1.25 + flash(i.w, false).rgb * vec3f(.03, .05, .05), i.w, i.pos.xy)).rgb, 1.); }
 
 @fragment fn fsNone() -> @location(0) vec4f { return vec4f(0.); }   // depth-first test
 

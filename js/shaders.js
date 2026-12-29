@@ -55,6 +55,7 @@ struct U {
 @group(0) @binding(13) var tFog: texture_3d<f32>;
 @group(0) @binding(14) var tPano: texture_2d<f32>;      // space, all round
 @group(0) @binding(17) var sLinW: sampler;              // trilinear, wraps
+@group(0) @binding(18) var tMF: texture_2d_array<f32>;   // close up: normal.xy, how light, roughness, all .5 where nothing changes
 @group(0) @binding(15) var tMirror: texture_2d<f32>;    // the rooms, mirrored in the floor plane
 @group(0) @binding(16) var tRooms: texture_2d<f32>;     // far corridor table of the whole deck, 5 texels per cell
 
@@ -198,7 +199,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   var uv = i.uv; let near = clamp(1.6 - dist * .3, 0., 1.);
 
   let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = H4(textureSample(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y))); let vc = H4(i.c);
-  let lod = max(.5 * log2(max(dot(gx, gx), dot(gy, gy))) + f32(textureNumLevels(tMA) - 1u), 0.);
+  let span = .5 * log2(max(dot(gx, gx), dot(gy, gy))); let lod = max(span + f32(textureNumLevels(tMA) - 1u), 0.);
   // Parallax: slide the texture along the view by its own height. Off on low.
   if (Q > 0 && on(2) && near > 0. && !leaf) {
     let vt = vec2f(f32(dot(V, T)), f32(dot(V, B))) / max(f32(dot(V, N0)), .25) * .011 * near;
@@ -214,7 +215,6 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   let worn = on(1) && !leaf && !glow; let fine = near > 0. && on(2); let cl = max(lod - .45, 0.); let ruv = uv * .73 + .31;
   if (worn && rs > -.36 && i.m < 3u) { rn = H4(textureSampleLevel(tMA, sLinW, ruv, 6, cl)); if (fine) { rn += (H4(textureSampleLevel(tMA, sLinW, ruv * 3.7, 6, cl + 1.9)) - .5) * H4(.8, .8, .4, .7) * H(near); } }
   if (worn && ms > -.45) { mo = H4(textureSampleLevel(tMN, sLinW, ruv, 6, cl)); if (fine) { mo += (H4(textureSampleLevel(tMN, sLinW, ruv * 3.1, 6, cl + 1.6)) - .5) * H4(.8, .8, .4, .2) * H(near); } }
-  var micro = H2(0.); if (Q > 0 && on(2) && near > 0.) { micro = H2((textureSampleLevel(tMN, sLinW, uv * 5.3, 5, lod + 2.4).xy - .5) * near); }
 
   // Decay, blended along the height map so it settles into gaps and creeps over edges.
   var alb = ma.rgb * ma.rgb * vc.rgb * vc.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1.; var cav = mn.a;
@@ -227,9 +227,12 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   // Moss: dark between the tufts, light at the tips. Tall tufts reach furthest, so its edge is ragged.
   let mk = select(smoothstep(.0, .16, ms + (mo.b - .5) * .75), 0., leaf || glow || top < -.5); let tip = clamp(mo.b, 0., 1.);
   let mg = mix(mix(H3(.018, .03, .007), H3(.075, .115, .018), smoothstep(.1, .55, tip)), mix(H3(.12, .17, .025), H3(.2, .2, .05), mo.a), smoothstep(.5, .95, tip)); alb = mix(alb, mg, mk); rough = mix(rough, .95, mk); nt = mix(nt, (mo.xy * 2. - 1.) * 1.25, mk); cav = mix(cav, .3 + .7 * tip, mk);
+  // Close up: scratches, brush strokes, fibres, threads, grains. A picture of its own per material, 38 cm wide, that fades in within a few metres.
+  var micro = H2(0.); if (Q > 0 && on(2) && near > 0. && !leaf && !glow) { let l = select(select(layer, 1u, rk > .5), 6u, mk > .5); let k = H(near); let d = H4(textureSampleLevel(tMF, sLinW, uv * 5.3, l, max(span + 1.95 + f32(textureNumLevels(tMF) - 1u), 0.))) - .5;
+    micro = d.xy * 2. * k; alb *= 1. + 1.5 * d.z * k; rough = clamp(rough + d.a * .8 * k, .05, 1.); }
   var wet = H(0.); if (top > .9 && wy < .27) { wet = smoothstep(.0, .2, F.r * 1.25 - .34 - h * .22) * (1. - mk * .7); }
   let damp = clamp(F.r * 1.6, 0., 1.) * H(select(.25, 1., top > .6)); alb *= 1. - .45 * max(damp * .7, wet); rough = mix(rough, rough * .55, damp * (1. - mk));
-  rough = mix(rough, .03, wet); nt += micro * 1.2; nt *= 1. - smoothstep(.0, .55, wet); cav = mix(cav, 1., wet);
+  rough = mix(rough, .03, wet); nt += micro; nt *= 1. - smoothstep(.0, .55, wet); cav = mix(cav, 1., wet);
   if (wet > .01) { let q = i.w.xz; let t = u.cam.w; nt += wet * .012 * H2(vec2f(sin(q.x * 9. + t * 1.3 + sin(q.y * 5. + t)), sin(q.y * 11. - t * 1.1 + sin(q.x * 6. - t * .7))) * clamp(3. / dist, 0., 1.)); }
   if (leaf) { alb = vc.rgb * vc.rgb * 1.6; rough = .5; nt = H2(0.); cav = 1.; }
   let N = normalize(T * L(nt.x) + B * L(nt.y) + N0 * L(sqrt(max(1. - dot(nt, nt), .08)))); let Nh = H3(N); let ao = vc.a * mix(.45, 1., cav);
@@ -663,6 +666,31 @@ fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres,
   }
 }
 // Heights go into a texture first. Slope and hollows need eight neighbours each, and working those out again took ten times as long to compile.
+// The close-up pictures: p in 0..1 = 38 cm, tiles. Ordered as the layers of the others, with rust in 1 and moss in 6.
+fn vn2(p: vec2f, per: vec2i, s: u32) -> f32 { let i = vec2i(floor(p)); var f = fract(p); f = f * f * (3. - 2. * f); let a = (i % per + per) % per; let b = (a + 1) % per; return mix(mix(h2(a, s), h2(vec2i(b.x, a.y), s), f.x), mix(h2(vec2i(a.x, b.y), s), h2(b, s), f.x), f.y); }
+fn scratch(p: vec2f, per: i32, s: u32, w: f32, share: f32) -> f32 { // thin lines at any angle, deepest in the middle. w: half their width, in parts of p
+  let q = p * f32(per); let c = vec2i(floor(q)); var v = 0.;
+  for (var k = 0; k < 9; k++) { let o = c + vec2i(k % 3, k / 3) - 1; let i = (o % per + per) % per; if (h2(i, s + 3u) > share) { continue; }
+    let a = h2(i, s) * 6.2832; let d = q - vec2f(o) - vec2f(h2(i, s + 1u), h2(i, s + 2u)); let e = vec2f(cos(a), sin(a)); let l = .25 + .7 * h2(i, s + 4u); let t = clamp(dot(d, e) / l, -1., 1.);
+    let side = dot(d, vec2f(-e.y, e.x)) + .05 * t * t * (h2(i, s + 5u) - .5) * 4.; v = max(v, smoothstep(1., .35, abs(side) / (w * f32(per))) * (1. - t * t) * (.4 + .6 * h2(i, s + 6u))); } return v; }
+fn close(m: u32, p: vec2f) -> f32 {
+  switch m {
+    case 0u: { return .6 + .10 * (vn(p * 150., 150, 1u) - .5) + .05 * (vn(p * 330., 330, 2u) - .5) - .42 * scratch(p, 4, 10u, .0011, .75) - .26 * scratch(p, 11, 20u, .0008, .55) - .3 * smoothstep(.2, .08, cell(p, 15, 30u).x) * step(.8, cell(p, 15, 30u).y); }
+    case 1u: { let c = cell(p, 74, 5u); return .35 + .4 * fb(p, 30, 1u) + .3 * (1. - c.x) * c.y; }
+    case 2u: { return .5 + .22 * (vn2(vec2f(p.x * 6., p.y * 360.), vec2i(6, 360), 1u) - .5) + .16 * (vn2(vec2f(p.x * 17., p.y * 190.), vec2i(17, 190), 2u) - .5) - .36 * scratch(p, 6, 10u, .001, .7) - .2 * scratch(p, 14, 20u, .0008, .6); }
+    case 3u: { let w = p + .012 * vec2f(vn(p * 14., 14, 1u), vn(p * 14., 14, 2u)); let cr = smoothstep(.012, .0, abs(vn(w * 9., 9, 3u) - .5) ) * .16; return .6 - cr - .3 * scratch(p, 5, 10u, .0007, .4) - .4 * smoothstep(.22, .1, cell(p, 34, 5u).x) * step(.86, cell(p, 34, 5u).y); }
+    case 4u: { let x = p.x + .006 * vn(p * 5., 5, 9u); let f = vn2(vec2f(x * 330., p.y * 7.), vec2i(330, 7), 1u); let g = vn2(vec2f(x * 120., p.y * 4.), vec2i(120, 4), 2u); let pore = smoothstep(.72, .86, vn2(vec2f(x * 210., p.y * 16.), vec2i(210, 16), 3u)); return .5 + .3 * (f - .5) + .3 * (g - .5) - .4 * pore; }
+    case 5u: { let c = cell(p, 96, 5u); let b = cell(p, 27, 8u); return .5 + .3 * (1. - c.x) * c.y + .16 * (fb(p, 40, 1u) - .5) - .55 * smoothstep(.34, .14, b.x) * step(.72, b.y); }
+    case 6u: { let q = p + .01 * vec2f(vn(p * 40., 40, 1u), vn(p * 40., 40, 2u)); let a = cell(q, 60, 3u); return .2 + .6 * sqrt(max(1. - a.x * a.x * 1.4, 0.)) * (.6 + .4 * a.y) + .25 * (vn(p * 300., 300, 4u) - .5); }
+    default: { let q = p * 190.; let c = vec2i(floor(q)); let f = fract(q) - .5; let over = ((c.x + c.y) & 1) == 0; let a = select(f.yx, f.xy, over); return .25 + .5 * (1. - 3.6 * a.y * a.y) * (1. - 1.2 * a.x * a.x) + .14 * sin((a.x + a.y * .5) * 19.) * .5 + .2 * h2(select(vec2i(c.x, 1), vec2i(2, c.y), over), 9u) - .1 + .16 * (vn(p * 60., 60, 3u) - .5); }
+  }
+}
+@compute @workgroup_size(8, 8) fn closeHeights(@builtin(global_invocation_id) id: vec3u) { textureStore(oH, id.xy, id.z, vec4f(close(id.z, (vec2f(id.xy) + .5) / f32(textureDimensions(oH).x)))); }
+@compute @workgroup_size(8, 8) fn closeUp(@builtin(global_invocation_id) id: vec3u) {
+  let n = f32(textureDimensions(oA).x); let m = id.z; let h = near(id, 0, 0); let g = vec2f(near(id, 1, 0) - near(id, -1, 0), near(id, 0, 1) - near(id, 0, -1)) * n * .5;
+  let deep = array<f32, 8>(.0030, .0034, .0022, .0026, .0022, .0036, .0060, .0040)[m]; let light = array<f32, 8>(-.55, .5, .35, .4, .7, .6, .8, .6)[m]; let dull = array<f32, 8>(-.7, 0., -.6, -.7, -.3, 0., 0., 0.)[m];   // height of 1 in tiles; do hollows look dark (> 0) or pale; how much duller they are
+  let mean = array<f32, 8>(.58, .62, .5, .59, .46, .6, .6, .55)[m]; let nn = normalize(vec3f(-g * deep, 1.)); textureStore(oA, id.xy, m, clamp(vec4f(nn.xy * .5 + .5, .5 + (h - mean) * light, .5 + (h - mean) * dull), vec4f(0.), vec4f(1.)));
+}
 @compute @workgroup_size(8, 8) fn heights(@builtin(global_invocation_id) id: vec3u) { textureStore(oH, id.xy, id.z, vec4f(height(id.z, (vec2f(id.xy) + .5) / f32(textureDimensions(oH).x)))); }
 fn near(id: vec3u, x: i32, y: i32) -> f32 { let n = i32(textureDimensions(tH).x); return textureLoad(tH, (vec2i(id.xy) + vec2i(x, y) + n) % n, id.z, 0).r; }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {

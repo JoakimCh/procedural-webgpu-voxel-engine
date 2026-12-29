@@ -7,8 +7,9 @@ async function room(t, n) { calm(); st.flash = false; document.head.append(hide)
 const aim = (p, x, z, y = 1.65) => { put(x, z, Math.atan2(p[0] - x, z - p[2]), Math.atan2(p[1] - y, Math.hypot(p[0] - x, p[2] - z))); };
 const done = async o => { await settle(60); return { ok: true, ...o }; };
 // Try many rooms, look where find() says, and keep the best lit place: find returns [score, target, camera x, z] or nothing.
-async function best(type, step, find) { let b = null; for (let n = 0; n < 14; n++) { const q = await room(type, n * step), f = find(q); if (f) for (const c of f) { const v = c[0] * Math.min(q.l, 6); if (!(b?.v > v) && !E.solid(c[2], 1.65, c[3]) && !E.solid(c[2], .3, c[3])) b = { v, n: n * step, c }; } } if (!b) return { ok: false, why: 'no such place' }; const q = await room(type, b.n); aim(b.c[1], b.c[2], b.c[3]); return done({ score: +b.v.toFixed(2), room: q.r.id }); }
+async function best(type, step, find) { let b = null; for (let n = 0; n < 14; n++) { const q = await room(type, n * step), f = find(q); if (f) for (const c of f) { const v = c[0] * Math.min(q.l, 6); if (!(b?.v > v) && !E.solid(c[2], 1.65, c[3]) && !E.solid(c[2], .3, c[3])) b = { v, n: n * step, c }; } } if (!b) return { ok: false, why: 'no such place' }; const q = await room(type, b.n); aim(b.c[1], b.c[2], b.c[3], b.c[4]); if (b.c[4]) cam.y = b.c[4]; return done({ score: +b.v.toFixed(2), room: q.r.id }); }
 const walls = q => { const L = []; for (let x = 1.7; x < 4.4; x += .4) for (let z = 1.7; z < 4.4; z += .4) for (const d of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const a = [q.x + x, 1.2, q.z + z], h = E.raycast(a, [d[0], 0, d[1]], 2); if (h && h.t > .5 && h.t < 1.3) L.push({ a, h, d }); } return L; };
+const upClose = (t, n) => best(t, n, q => walls(q).map(({ h, d }) => [1 - .5 * E.W.decay(h.p[0], h.p[2])[2], [h.p[0] + d[1] * .15, 1.5, h.p[2] + d[0] * .15], h.p[0] - d[0] * .5, h.p[2] - d[2] * .5]));
 const patch = k => best('corridor', 23, q => walls(q).map(({ a, h, d }) => [E.W.decay(h.p[0], h.p[2])[k], [h.p[0] + d[1] * .4, .55, h.p[2] + d[0] * .4], a[0], a[2]]));
 export const checks = {
   ceiling: () => best('corridor', 37, q => [[1, [q.x + 1.7, 3.8, q.z + 1.7], q.x + 3.4, q.z + 3.8]]),
@@ -17,5 +18,9 @@ export const checks = {
   // Under a bench, found as a block of its height; and where a crawlway crosses a corridor, a doorway, and runs on behind the wall.
   bench: () => best('garden', 1, q => live.filter(o => o.k === 'block' && Math.abs(o.h - .46) < .02 && Math.abs(o.x - q.x - q.r.w * 3) < q.r.w * 3 && Math.abs(o.z - q.z - q.r.h * 3) < q.r.h * 3).flatMap(o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [1, [o.x, .4, o.z], o.x + a * 1.9 + b * .5, o.z + b * 1.9 + a * .5]))),
   crossing: () => best('corridor', 11, q => { const D = E.deck.S, b = D.crawl.cells[q.r.x + D.L * (q.r.z + D.W * q.r.d)] || 0, out = []; for (let k = 0; k < 4; k++) if (b >> k & 1 && E.edgeOpen(q.r.x, q.r.z, k)) { const m = k & 1 ? 5.25 : .75; for (const e of [1, 5]) out.push([1, k < 2 ? [q.x + m, .6, q.z + e] : [q.x + e, .6, q.z + m], ...(k < 2 ? [q.x + 3, q.z + 6 - e * .4 - 1.4] : [q.x + 6 - e * .4 - 1.4, q.z + 3])]); } return out; }),
+  // Every material from half a metre away: walls, the plate floor, a blanket.
+  paint: () => upClose('corridor', 23), wood: () => upClose('mess', 1), tiles: () => upClose('washroom', 3), concrete: () => upClose('storage', 3),
+  steel: () => best('corridor', 23, q => [[Math.min(1, 1.2 - E.W.decay(q.x + 3, q.z + 2.4)[2]), [q.x + 3, .25, q.z + 2.4], q.x + 3, q.z + 3.4, .9]]),
+  cloth: () => best('cabin', 5, q => live.filter(o => o.k === 'bunkbed' || o.k === 'block' && Math.abs(o.h - 1.75) < .02).filter(o => Math.abs(o.x - q.x - 3) < 3 && Math.abs(o.z - q.z - 3) < 3).flatMap(o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [1, [o.x, .75, o.z], o.x + a * .9, o.z + b * .9, 1.25]))),
   rust: () => patch(2), moss: () => patch(1),
 };

@@ -114,7 +114,7 @@ Some panels are missing (`recess` in `js/world.js`). The room lists them as `spo
 Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.
 
 ### Not built yet, although it is in the plan
-- The tram and lifts move the player at once instead of driving, and the tram tunnel has no service doors.
+- The tram and lifts move the player at once instead of driving. The tram tunnel itself is real: rails, and service doors at most some 25 m apart.
 - Crawlways and large ducts cannot be entered. About two thirds of the planned crawlways run in 25 cm room walls, where nobody fits: the planner has to route them through thick walls, or thicken the walls it uses.
 - Tall rooms are not open from deck to deck.
 

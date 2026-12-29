@@ -8,7 +8,7 @@ import { TRAILS, sidesOf } from './trails.js';
 import { crawlBoxes, ductBoxes, has, RUN, SHAFT, UP, DOWN, DUCT } from './crawl.js';
 
 export const WAYS = new Set(['corridor', 'atrium', 'station', 'tram']);
-export const INK = { way: '#5b6f69', wall: '#17120e', window: '#8fd3ea', door: '#f3ede2', bulkhead: '#f08347', hatch: '#e86aa6', gallery: '#7fe0f5', climb: '#f3ede2', broken: '#ff5a3c', crawl: '#e0803f', box: 'rgba(224,128,63,.5)', shaft: '#6fd08c', crew: '#ffffff', bot: '#4fb3e0', duct: '#c9d2ce', grille: '#17120e', damper: '#ff8a3c', fan: '#ffd23f' };
+export const INK = { way: '#5b6f69', wall: '#17120e', window: '#8fd3ea', door: '#f3ede2', bulkhead: '#f08347', hatch: '#e86aa6', gallery: '#7fe0f5', climb: '#f3ede2', broken: '#ff5a3c', crawl: '#e0803f', box: 'rgba(224,128,63,.5)', shaft: '#6fd08c', crew: '#ffffff', bot: '#4fb3e0', duct: '#c9d2ce', grille: '#f2c53d', damper: '#b58cf0', fan: '#5fe3c0' };
 export const shade = (D, i, j, r) => WAYS.has(r.type) ? INK.way : ZONE_COLOURS[r.zone];
 const N4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 function each(D, [i0, j0, i1, j1], f) { for (let j = Math.max(0, j0); j < Math.min(D.deck.W, j1); j++) for (let i = Math.max(0, i0); i < Math.min(D.deck.L, i1); i++) { const r = D.roomAt(i, j); if (r) f(i, j, r); } }

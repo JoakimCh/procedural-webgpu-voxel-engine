@@ -29,10 +29,10 @@ await new Promise(r => srv.listen(0, '127.0.0.1', r)); const port = srv.address(
 async function finish(code) { for (const f of undo.reverse()) try { await f(); } catch { } srv.close(); process.exit(code); } process.on('SIGINT', () => finish(1)); process.on('SIGTERM', () => finish(1));
 
 // ---- one page on one device
-async function connect(ws) { const s = new WebSocket(ws); await new Promise((ok, no) => { s.onopen = ok; s.onerror = () => no(new Error('no answer from the browser')); }); let id = 0; const open = new Map(), errors = [];
+async function connect(ws, page = true) { const s = new WebSocket(ws); await new Promise((ok, no) => { s.onopen = ok; s.onerror = () => no(new Error('no answer from the browser')); }); let id = 0; const open = new Map(), errors = [];
   s.onmessage = e => { const m = JSON.parse(e.data); open.get(m.id)?.(m); open.delete(m.id); if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 200)); }; s.onclose = () => { for (const f of open.values()) f({ error: { message: 'the browser closed the page' } }); };
-  const send = (method, params = {}) => new Promise((ok, no) => { open.set(++id, m => m.error ? no(new Error(m.error.message)) : ok(m.result)); s.send(JSON.stringify({ id, method, params })); }); await send('Runtime.enable');
-  return { errors, send, ev: async x => { const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.slice(0, 300) || r.exceptionDetails.text); return r.result.value; } }; }
+  const send = (method, params = {}) => new Promise((ok, no) => { open.set(++id, m => m.error ? no(new Error(m.error.message)) : ok(m.result)); s.send(JSON.stringify({ id, method, params })); }); if (page) await send('Runtime.enable');
+  return { errors, send, close: () => s.close(), ev: async x => { const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.slice(0, 300) || r.exceptionDetails.text); return r.result.value; } }; }
 async function pages(p) { return (await (await fetch(`http://127.0.0.1:${p}/json/list`)).json()).filter(t => t.type === 'page'); }
 async function tab(d) { // the only tab, empty
   let p; if (d.kind === 'pc') {
@@ -46,10 +46,9 @@ async function tab(d) { // the only tab, empty
   }
   let old; for (let k = 0; ; k++) try { old = await pages(p); break; } catch (e) { if (k > 20) throw new Error('Chrome does not answer: is it open, with USB debugging allowed?'); await wait(300); }
   if (d.kind !== 'pc' && !opt['close-tabs'] && old.some(t => !/^(about:blank|chrome:|chrome-native:|http:\/\/localhost)/.test(t.url))) throw new Error(`${old.length} tabs are open in Chrome. Close them, or add --close-tabs`);
-  let t; if (d.kind === 'pc') t = await (await fetch(`http://127.0.0.1:${p}/json/new?about:blank`, { method: 'PUT' })).json();
-  else { // Chrome on Android opens no tabs over this door, so Android is asked to. The mark tells it from an older one
-    const mark = `http://localhost:${port}/README.md?${Date.now()}`; await run('adb', '-s', d.serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', mark, '-p', 'com.android.chrome'); for (let k = 0; k < 40 && !t; k++) { await wait(250); t = (await pages(p)).find(t => t.url === mark); } if (!t) throw new Error('Chrome did not open the page'); }
-  for (const o of await pages(p)) if (o.id !== t.id) await fetch(`http://127.0.0.1:${p}/json/close/${o.id}`); await wait(500); const n = (await pages(p)).length; if (n !== 1) throw new Error(`${n} tabs are open, should be one`); await fetch(`http://127.0.0.1:${p}/json/activate/${t.id}`); return t.webSocketDebuggerUrl;
+  // Asked over the browser's own WebSocket, because Chrome on Android answers /json/new with "Could not create new page"
+  const b = await connect((await (await fetch(`http://127.0.0.1:${p}/json/version`)).json()).webSocketDebuggerUrl, false), { targetId } = await b.send('Target.createTarget', { url: 'about:blank' }); b.close(); let t; for (let k = 0; k < 40 && !t; k++) { t = (await pages(p)).find(t => t.id === targetId); if (!t) await wait(100); } if (!t) throw new Error('Chrome did not open a tab');
+  for (const o of await pages(p)) if (o.id !== t.id) await fetch(`http://127.0.0.1:${p}/json/close/${o.id}`); let n; for (let k = 0; k < 20 && (n = (await pages(p)).length) !== 1; k++) await wait(150); if (n !== 1) throw new Error(`${n} tabs are open, should be one`); await fetch(`http://127.0.0.1:${p}/json/activate/${t.id}`); return t.webSocketDebuggerUrl;
 }
 async function test(d) {
   const rows = [], [file, some] = what.split(':'), say = (n, r) => { rows.push([n, r]); const { ok, ...rest } = r; console.log(`${d.kind.padEnd(7)} ${ok ? 'ok  ' : 'FAIL'} ${n}  ${Object.entries(rest).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ')}`); };

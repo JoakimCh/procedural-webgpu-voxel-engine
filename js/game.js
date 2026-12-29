@@ -11,6 +11,7 @@ import { KINDS } from './props.js';
 import { moveBots } from './bots.js';
 import { moveLife } from './life.js';
 import { moveClimb, letGo } from './climb.js';
+import { moveCrawl, leave } from './crawlway.js';
 import { moveTram } from './tram.js';
 import { moveWater } from './water.js';
 import { moveTools } from './tools.js';
@@ -45,7 +46,7 @@ export function simulate(dt) {
   let v; if (st.tour) v = tourStep(dt); else {
     let x = input.mx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), z = input.mz + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } const s = keys.ShiftLeft ? 4.6 : 2.6, c = Math.cos(cam.yaw), n = Math.sin(cam.yaw); v = [(c * x + n * z) * s, (n * x - c * z) * s];
   }
-  if (!moveClimb(dt, v, st.tour ? 0 : Math.max(-1, Math.min(1, input.mz + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0))))) stroll(dt, v);
+  if (!moveCrawl(dt, v) && !moveClimb(dt, v, st.tour ? 0 : Math.max(-1, Math.min(1, input.mz + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0))))) stroll(dt, v);
   moveOrbs(dt);
 }
 function stroll(dt, v) {
@@ -63,5 +64,5 @@ export function throwOrb() {
   const c = [[9, 2.2, .7], [.8, 4.2, 8.5], [6.5, 1.1, 6], [1.6, 8, 2.6]][orbN % 4], o = orbs[orbN++ % 4], B = basis(cam.yaw, cam.pitch), p = add([cam.x, cam.y - .15, cam.z], B.f, .3); o.on = 1; o.p = solid(...p) ? [cam.x, cam.y - .15, cam.z] : p; o.v = add([cam.vx, 1.4, cam.vz], B.f, 5.5); o.c = c; stir(5);
 }
 // Stand in a cell. Facing its window, if it has one.
-export function stand(i, j, yaw = viewFrom(i, j) ?? 0) { letGo(); Object.assign(cam, { x: i * RS + 3.1, z: j * RS + 3.1, y: EYE, yaw, pitch: -.06, vx: 0, vz: 0 }); }
+export function stand(i, j, yaw = viewFrom(i, j) ?? 0) { letGo(); leave(); Object.assign(cam, { x: i * RS + 3.1, z: j * RS + 3.1, y: EYE, yaw, pitch: -.06, vx: 0, vz: 0 }); }
 export function home() { const s = start(); if (s.d === deck.d) stand(s.i, s.j); else stand(...cellOf(cam)); }   // where a visit starts, on the deck that is loaded

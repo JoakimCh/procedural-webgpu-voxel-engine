@@ -25,6 +25,7 @@ import { defineSurface, SURFACES } from './surfaces.js';
 import { bots, resetBots } from './bots.js';
 import { life, moveLife, birth, resetLife, SPECIES } from './life.js';
 import { bodiesInfo } from './bodies.js';
+import { crawling, freed } from './crawlway.js';
 import { climbing } from './climb.js';
 import { tram, go as driveTo, tramWays, tramTip, aboard } from './tram.js';
 import { frame } from './frame.js';
@@ -33,7 +34,7 @@ import { loop, costTest, resetClock, wake } from './measure.js';
 import { controls, setView, sync } from './controls.js';
 
 // Who answers a hit. A game adds its own listeners the same way.
-onImpact(breakGlass); onImpact(hitWater); onImpact(addMark); onImpact(addDebris); onImpact(playHit); onImpact(e => { if (e.at?.o) push(e.at.o, e.d.map(x => x * e.power * 1.1)); });
+onImpact(breakGlass); onImpact(hitWater); onImpact(addMark); onImpact(addDebris); onImpact(playHit); onImpact(freed); onImpact(e => { if (e.at?.o) push(e.at.o, e.d.map(x => x * e.power * 1.1)); });
 
 const progress = x => $('bar').style.width = Math.round(x * 100) + '%';
 function fail(title, text) { st.run = false; $('boot').hidden = false; $('boot').classList.add('bad'); $('bootT').textContent = title; $('bootS').textContent = text; }
@@ -69,4 +70,4 @@ export async function boot(keep = {}) {
   G.canvas = $('view'); startWorker(); await loadShip(keep.ship ?? savedShip()); goDeck(clamp(keep.d ?? startOf().d, 0, deck.S.D - 1)); home(); if (keep.x != null && roomId(Math.floor(keep.x / 6), Math.floor(keep.z / 6)) >= 0) { Object.assign(cam, { x: keep.x, z: keep.z, yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(restart); shipPanel(); st.cap = store.get('deck-cap') !== '0'; st.animals = store.get('deck-animals') !== '0'; startMini();
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };
+globalThis.engine = { crawling, tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };

@@ -2,7 +2,8 @@
 import * as W from './world.js';
 import { mod } from './maths.js';
 import { cam, G, grid, slots, slotOf } from './state.js';
-import { deck, plan, roomId, useShip, useDeck } from './deck.js';
+import { deck, plan, roomId, useShip, useDeck, crawlAt, hatchesAt } from './deck.js';
+import { has, LINK, NEXT, LANE, FLOOR, ROOF, HOLE } from './crawl.js';
 import { resetDoors, doorGap } from './doors.js';
 import { wetRoom } from './water.js';
 import { shapeOf } from './raycast.js';
@@ -75,6 +76,10 @@ export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
       const q = inside ? r : rectOf(ax, pl, base + o[0], base + o[1], o[2], o[3]); if (!q) continue;
       const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) go(ax ? i : i + di, ax ? j + di : j, c, depth + 1);
     }
+    // Behind the walls: on through the crawlway while you are in it, and through hatches that stand open.
+    const on = (k, a0, a1, y0, y1) => { const [u, v] = NEXT[k], ax = k > 1, at = ax ? cam.z : cam.x, pl = ((ax ? j : i) + (k & 1)) * RS, base = (ax ? i : j) * RS; if ((ax ? j - cj : i - ci) * (u + v) < 0) return; const q = Math.abs(at - pl) < .5 && depth === 0 ? r : rectOf(ax, pl, base + a0, base + a1, y0, y1); if (!q) return; const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) go(i + u, j + v, c, depth + 1); };
+    if (cam.inside && !start) { const b = crawlAt(i, j); if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) on(k >> 1, ...LANE[k & 1], FLOOR, ROOF); }
+    if (deck.ajar.size) for (const { h, k } of hatchesAt(i, j)) if (!h.inner && deck.ajar.has(h.name)) on(k, ...HOLE);
   };
   go(ci, cj, rect, 0);
   for (const v of out) { const x = v.s.i * RS + 3, z = v.s.j * RS + 3; v.d = Math.hypot(Math.max(Math.abs(cam.x - x) - 3, 0), Math.max(Math.abs(cam.z - z) - 3, 0)); }

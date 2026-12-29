@@ -32,7 +32,7 @@ let tick = 0; const steps = [];
 // The screen's refresh time: a low percentile, because a busy GPU only ever makes steps longer.
 const refresh = () => { if (steps.length < 30) return { ms: 1000 / 60, skip: 1 }; const ms = [...steps].sort((a, b) => a - b)[steps.length >> 3]; return { ms, skip: Math.max(1, Math.floor(1000 / ms / 60 + .1)) }; };
 export function hud() {
-  const n = objects.near, label = n ? (n.open ? 'Close ' : 'Open ') + ({ locker: 'locker', cabinet: 'cabinet', drawers: 'drawers' })[n.k] : ''; $('bUse').hidden = !n; if (n && $('bUse').textContent !== label) $('bUse').textContent = label;
+  const n = objects.near, label = n ? (n.open ? 'Close ' : 'Open ') + ({ locker: 'locker', cabinet: 'cabinet', drawers: 'drawers', hatch: 'hatch' })[n.k] : ''; $('bUse').hidden = !n || !!n.jam; if (n && !n.jam && $('bUse').textContent !== label) $('bUse').textContent = label;
   showPlace(); $('fps').textContent = Math.round(1000 / ema); $('ms').textContent = ema.toFixed(1) + ' ms'; if (!$('panel').open) return;
   const g = Object.entries(info.gpu), tot = g.reduce((a, b) => a + b[1], 0), row = (a, b, w) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); if (w != null) { const i = document.createElement('i'); i.style.width = clamp(w * 100, 1, 100) + '%'; r.append(i); } return r; };
   $('stats').replaceChildren(row('Resolution', `${G.w} × ${G.h}`), row('Rooms drawn', `${vis.length} of ${SLOTS}`), row('Triangles', Math.round(info.tris / 100) / 10 + 'k'), row('Scene draw calls', String(info.draws)), row('Probes updated per frame', (info.units * 2304).toLocaleString('en')));

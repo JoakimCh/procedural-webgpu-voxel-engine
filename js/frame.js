@@ -79,7 +79,7 @@ export function frame(dt, boot = false) {
       if (main && held) { p.setPipeline(G.pHeld); p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); const [a, n] = G.meshes.props[held.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + a, SLOTS * W.MAXV, HELD); }   // nearest, so first
       if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, near, things, lod); } const t = drawRooms(p, list, ds, os, lod, P.main);
       if (main) { drawBodies(p); drawMarks(p, vis); drawTanks(p, vis); drawPanes(p, vis, glass); }
-      orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); p.setPipeline(P.sky); p.draw(3); if (main) drawDebris(p); p.end(); return t;
+      orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); if (!cam.inside) { p.setPipeline(P.sky); p.draw(3); } if (main) drawDebris(p); p.end(); return t;
     };
     if (mirror) scene(G.pMirror, G.bgMirror, { view: G.vMir, storeOp: 'store' }, G.vMz, tw(6, 'Floor mirror'), 5);
     if (glass) scene(G.pMirror, G.bgRefl, { view: G.vRefl, storeOp: 'store' }, G.vReflZ, tw(8, 'Mirror'), .5, reflRooms, reflDoors, reflThings, [...glass.rect, G.reflT[0].width, G.reflT[0].height]);

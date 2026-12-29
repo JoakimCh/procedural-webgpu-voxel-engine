@@ -28,6 +28,7 @@ export const KINDS = {
       { a: [s < 0 ? -1.2 : 1.12, 0, -.7], b: [s < 0 ? -1.12 : 1.2, 2.2, .7], door: true }, { a: [-1.2, 0, s < 0 ? -2.3 : 2.2], b: [1.2, 1.05, s < 0 ? -2.2 : 2.3] }, { a: [-.34, 0, s < 0 ? -2.2 : 1.96], b: [.34, 1, s < 0 ? -1.96 : 2.2] },
       { a: [s < 0 ? -1.1 : .68, 0, -2.0], b: [s < 0 ? -.68 : 1.1, .48, -.78] }, { a: [s < 0 ? -1.1 : .68, 0, .78], b: [s < 0 ? -.68 : 1.1, .48, 2.0] }])],
     parts: [{ mesh: 'tram' }, ...[-1, 1].flatMap(s => [-1, 1].map(e => ({ mesh: s < 0 ? 'tramDoorL' : 'tramDoorR', at: [s * 1.215, 0, e * .35], slide: e * .66 }))), { mesh: 'tramLamps', lit: true }, { mesh: 'tramDark', lit: false }] },
+  hatch: { hx: .5, hz: .05, h: 1, push: 0, tone: .8, col: [.4, .3, .15], open: 'hatch', solids: [{ a: [-.5, 0, -.2], b: [.5, 1, .03], door: true }], parts: [{ mesh: 'hatch', at: [-.48, 0, .01], turn: -1.75 }] }, // into the crawlways, see crawlway.js
   block: { push: 0, cells: false, parts: [] }, // stands in for static furniture the player must not walk through
 };
 for (const K of Object.values(KINDS)) K.turned = { hx: K.hz, hz: K.hx, h: K.h };
@@ -105,6 +106,8 @@ export function propMeshes({ box, tube, poly, count, as }) {
     for (let k = 0; k < 5; k++) box([-.09, .15 + k * .04, -.212], [.09, .17 + k * .04, -.195], P, dark, .003); box([-.13, .24, -.27], [.13, .37, -.2], P, [.3, .34, .36], .02); for (const x of [-.08, .08]) tube([[x, .36, -.235], [x, .45, -.225]], .016, 7, P, grey);
     for (const s of [-1, 1]) { tube([[s * .16, .33, .02], [s * .2, .3, .1], [s * .17, .25, .2], [s * .1, .2, .25]], .013, 6, P, grey); }
     tube([[0, .42, -.02], [0, .48, -.02]], .045, 10, P, grey); });
+  make('hatch', () => { const c = [.62, .5, .2]; box([.0, .02, -.03], [.96, .98, .012], P, c, .012); for (const [x0, x1, y0, y1] of [[.03, .93, .05, .12], [.03, .93, .88, .95], [.03, .1, .12, .88], [.86, .93, .12, .88]]) box([x0, y0, .01], [x1, y1, .03], P, c.map(v => v * .8), .006); for (let k = 0; k < 5; k++) box([.24, .56 + k * .05, .008], [.72, .585 + k * .05, .022], P, dark, .003);
+    box([.74, .4, .01], [.84, .52, .045], P, grey, .008); tube([[.79, .46, .045], [.79, .46, .07]], .016, 8, P, dark); tube([[.73, .46, .07], [.86, .46, .07]], .013, 7, P, [.6, .12, .06]); for (const y of [.18, .78]) tube([[0, y, .01], [0, y + .1, .01]], .018, 8, P, dark); });
   // The tram: x across, z along the track. No glass is left in it.
   const coat = [.62, .3, .1], cream = [.66, .62, .5], both = f => { for (const s of [-1, 1]) f(s); }, span = (a, b) => a < b ? [a, b] : [b, a], X = (s, a, b, y0, y1, z0, z1, m, c, bev = .008) => { const [u, v] = span(s * a, s * b), [p, q] = span(z0, z1); box([u, y0, p], [v, y1, q], m, c, bev); };
   make('tram', () => {

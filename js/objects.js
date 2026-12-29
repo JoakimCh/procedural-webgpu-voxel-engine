@@ -22,7 +22,7 @@ export function dropAll() { for (const o of live) o.alive = false; live.length =
 export const forget = () => saved.clear();   // another ship
 export function loadRoom(s, list) { // returns true when the voxels from the worker no longer match
   let changed = false; const put = o => { o.alive = true; o.cells = null; live.push(o); };
-  for (const o of list) { if (saved.has(o.id)) { changed = true; continue; } put({ ...o, home: o.home || [o.x, o.z], t: 0, open: 0, vx: 0, vz: 0, vy: 0 }); }
+  for (const o of list) { if (saved.has(o.id)) { changed = true; continue; } put({ ...o, home: o.home || [o.x, o.z], t: o.open || 0, open: o.open || 0, vx: 0, vz: 0, vy: 0 }); }
   for (const o of saved.values()) if (!o.alive && o.d === deck.d && roomI(o) === s.i && roomJ(o) === s.j) { changed = true; put(o); }
   for (const o of live) { if (o.cells === null) { o.cells = keyOf(o); o.on = slotsOf(o); } else if (o.on.includes(s) && o.cells) changed = true; } // the last case: a neighbour's object reaches in here
   objects.version++; return changed;
@@ -106,12 +106,13 @@ export function moveObjects(dt) {
 
 // ============================================================ opening
 function nearest() { // what the player faces, within reach
-  let best = null, bd = REACH; const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+  if (cam.inside) return null; let best = null, bd = REACH; const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
   for (const o of live) { if (!KINDS[o.k].open) continue; const dx = o.x - cam.x, dz = o.z - cam.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / d > .72 && dx * Math.sin(o.yaw) + dz * Math.cos(o.yaw) < 0) { bd = d; best = o; } } return best;
 }
-export function toggle(o) { if (!o) return false; o.open = o.open ? 0 : 1; saved.set(o.id, o); return true; }
+objects.keep = o => saved.set(o.id, o);
+export function toggle(o) { if (!o || o.jam) return false; o.open = o.open ? 0 : 1; saved.set(o.id, o); return true; }
 export function tapped(e, d) { // the openable object a ray from the eye meets first
-  let best = null, bt = REACH + .4; for (const o of live) { if (KINDS[o.k].solids) continue; const b = boxOf(o); let t0 = 0, t1 = bt; for (let a = 0; a < 3; a++) { const i = 1 / (d[a] || 1e-6), p = (b[a] - e[a]) * i, q = (b[a + 3] - e[a]) * i; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } if (t0 < t1 && t0 < bt) { bt = t0; best = o; } }
+  let best = null, bt = REACH + .4; for (const o of live) { if (KINDS[o.k].solids && !KINDS[o.k].open) continue; const b = boxOf(o); let t0 = 0, t1 = bt; for (let a = 0; a < 3; a++) { const i = 1 / (d[a] || 1e-6), p = (b[a] - e[a]) * i, q = (b[a + 3] - e[a]) * i; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } if (t0 < t1 && t0 < bt) { bt = t0; best = o; } }
   return best && KINDS[best.k].open ? best : null;
 }
 

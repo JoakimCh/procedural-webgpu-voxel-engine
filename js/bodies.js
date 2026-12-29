@@ -48,6 +48,9 @@ export function sendBodies() { // sorted by shape, once a frame
   if (!n || !G.bodies) return; count.fill(0); for (let k = 0; k < n; k++) count[kind[k]]++; let s = 0; for (let k = 0; k < KINDS; k++) { first[k] = s; s += count[k]; } const at = [...first];
   for (let k = 0; k < n; k++) { const o = k * FL, w = at[kind[k]]++ * FL; for (let e = 0; e < 11; e++) sorted[w + e] = F[o + e]; sortedC[w + 11] = C[o + 11]; } G.dev.queue.writeBuffer(G.bodies, 0, sorted, 0, n * FL);
 }
+// The parts the flashlight can reach, as a text that changes when one moves: its shadow map is only drawn again when something in it did.
+export function bodiesNear(p, f) { let c = 0, sum = 0; for (let k = 0; k < n; k++) { if (kind[k] === SHADE) continue; const o = k * FL, x = F[o] - p[0], y = F[o + 1] - p[1], z = F[o + 2] - p[2], d = Math.hypot(x, y, z); if (d > 14 || x * f[0] + y * f[1] + z * f[2] < d * .75) continue; c++; sum += (x + p[0]) * 3.1 + (y + p[1]) * 7.3 + (z + p[2]) * 5.7; } return '|' + c + ',' + sum.toFixed(2); }
+export function drawBodiesFlat(p) { if (!n || !G.pBodyFlash) return; p.setVertexBuffer(0, G.shapeV); p.setVertexBuffer(1, G.bodies); p.setPipeline(G.pBodyFlash); for (let k = 0; k < SHADE; k++) if (count[k]) p.draw(S.range[k][1], count[k], S.range[k][0], first[k]); }   // into the flashlight's shadow map
 export function drawBodies(p) {
   bodiesInfo.tris = 0; if (!n || !G.pBody) return; p.setVertexBuffer(0, G.shapeV); p.setVertexBuffer(1, G.bodies); p.setPipeline(G.pBody);
   for (let k = 0; k < KINDS; k++) if (count[k]) { if (k === SHADE) p.setPipeline(G.pShade); p.draw(S.range[k][1], count[k], S.range[k][0], first[k]); bodiesInfo.tris += S.range[k][1] / 3 * count[k]; }

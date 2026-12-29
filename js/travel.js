@@ -1,7 +1,7 @@
 // Getting about the ship: the label that says where you are, lifts, stairs and trams, and the panel for loading another ship.
 import { cam, st, $, store } from './state.js';
 import { deck, deckName, roomAt, shaftAt } from './deck.js';
-import { climbTip, climbing } from './climb.js';
+import { climbTip, climbWays, climbing } from './climb.js';
 import { crawlWays, crawlTip } from './crawlway.js';
 import { repairWays, repairTip } from './repair.js';
 import { tramWays, tramTip } from './tram.js';
@@ -13,11 +13,11 @@ import { stand, cellOf } from './game.js';
 export const travel = { busy: false, go: null, cross: null, load: null, ways: [] };   // go(deck, place), cross(up) and load(options) are filled in by main.js
 const title = r => { const n = r.kind || r.name; return n[0].toUpperCase() + n.slice(1); };
 
-// What a button can do from here, as [label, action]: call a lift, choose a deck or a stop. Ladders and stairs are climbed, see climb.js.
+// What a button can do from here, as [label, action]: call a lift, choose a deck or a stop. Stairs are just walked into, see climb.js.
 function ways() {
-  if (cam.inside) return crawlWays();
+  if (cam.inside) return crawlWays(); if (climbing()) return climbWays();
   const l = liftWays(); if (l.length) return l;
-  const t = tramWays(); if (t.length) return t; const r = repairWays(); return r.length ? r : crawlWays();
+  const t = tramWays(); if (t.length) return t; const r = repairWays(); if (r.length) return r; const c = climbWays(); return c.length ? c : crawlWays();
 }
 let shown = '';
 export function showPlace() {

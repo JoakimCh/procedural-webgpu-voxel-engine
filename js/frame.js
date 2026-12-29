@@ -1,6 +1,6 @@
 // One frame: uniforms, then every GPU pass in order.
 import * as W from './world.js';
-import { drawBodies } from './bodies.js';
+import { drawBodies, drawBodiesFlat, bodiesNear } from './bodies.js';
 import { showLife } from './life.js';
 import { add, basis, viewProj, mod, clamp } from './maths.js';
 import { cam, st, orbs, slots, slotOf, listOf, pages, solid, info, G, grid, RING, SLOTS } from './state.js';
@@ -54,7 +54,7 @@ export function frame(dt, boot = false) {
 
   const enc = G.dev.createCommandEncoder(), used = [], tw = (n, name) => { if (!G.hasTime) return; used.push([n, name]); return { querySet: G.qs, beginningOfPassWriteIndex: n * 2, endOfPassWriteIndex: n * 2 + 1 }; };
   const drawRooms = (p, list, ds, os, lod = 9, pipes = null) => { let cur = null; const pick = j => { const want = pipes && pipes[(st.flash ? 0 : 1) + (j ? 0 : 2)]; if (want && want !== cur) p.setPipeline(cur = want); }; p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); let t = 0; for (const { id, s, d } of list) { const n = d > lod ? s.nFar : s.ni; if (!n) continue; pick(inSun(s.j)); p.drawIndexed(n, 1, id * W.MAXI, id * W.MAXV, id); t += n / 3; } for (const d of ds) { pick(inSun(d.j) || inSun(d.j - 1)); t += drawDoor(p, d); } for (const o of os) { pick(o.z > deck.hull[1] - 12.4); t += drawObject(p, o); } return t; };
-  const depthPass = (view, pipe, list, ds, os, w, depthLoadOp = 'clear') => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp, depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list, ds, os); p.end(); };
+  const depthPass = (view, pipe, list, ds, os, w, depthLoadOp = 'clear', more = null) => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp, depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list, ds, os); more?.(p); p.end(); };
 
   // Sun shadow in two layers. Everything at rest is drawn once and kept; while something moves, that picture is copied and only the moving things are drawn on top.
   if ((grid.sunDirty || grid.sunRooms) && settled() && (boot || st.frame & 1)) {
@@ -64,13 +64,13 @@ export function frame(dt, boot = false) {
     enc.copyTextureToTexture({ texture: G.sunBase }, { texture: G.sun }, [2048, 256]);
     depthPass(G.sun, G.pSun, [], D.filter(swings), O.filter(moves), w && (full ? { querySet: G.qs, endOfPassWriteIndex: 15 } : w), 'load');
   }
-  if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i) + near.map(d => d.k + ':' + d.s) + things.map(o => [o.id, o.x.toFixed(3), o.y.toFixed(3), o.z.toFixed(3), o.t, (o.head || 0).toFixed(2)]); if (k !== G.lastFlash) { G.lastFlash = k; depthPass(G.flash, G.pFlash, vis, near, things, tw(0, 'Flashlight shadow')); } }
+  if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i) + near.map(d => d.k + ':' + d.s) + things.map(o => [o.id, o.x.toFixed(3), o.y.toFixed(3), o.z.toFixed(3), o.t, (o.head || 0).toFixed(2)]) + bodiesNear(fp, FB.f); if (k !== G.lastFlash) { G.lastFlash = k; depthPass(G.flash, G.pFlash, vis, near, things, tw(0, 'Flashlight shadow'), 'clear', drawBodiesFlat); } }
 
   if (orbs.some(o => o.on && Math.hypot(...o.v) > .15)) stir(3); // moving light: keep history short
   // Background work shares one budget: it eases off when a frame ran late.
   const pace = boot || st.cost ? 1 : G.pace;
   const units = probeUnits(Math.max(4, Math.round(G.Qs.units * pace))); info.units = units.length; if (units.length) {
-    units.forEach(([s, y], k) => unitsF.set([s.i * VR, y * 4 + (s.d - deck.d) * VY, s.j * VR, Math.max(1 / (s.age[y]++ + 1), s.lamp.flicker || s.bot > st.frame ? .14 : .03)], k * 4)); q.writeBuffer(G.units, 0, unitsF, 0, units.length * 4);
+    units.forEach(([s, y], k) => unitsF.set([s.i * VR, y * 4 + (s.d - deck.d) * VY, s.j * VR, (s.turn[y] = (s.turn[y] + 1) % 4096) + Math.min(.999, Math.max(1 / (s.age[y]++ + 1), s.lamp.flicker || s.bot > st.frame ? .14 : .012))], k * 4)); q.writeBuffer(G.units, 0, unitsF, 0, units.length * 4);
     const p = enc.beginComputePass({ timestampWrites: tw(1, 'Light probes') }); p.setPipeline(st.bot && G.pProbeBot || G.pProbe); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgProbe); p.dispatchWorkgroups(VR / 4, units.length, VR / 4); p.end();
     units.forEach(([s, y], k) => { for (const [a, b] of [[G.sA, G.pA], [G.sB, G.pB]]) enc.copyTextureToTexture({ texture: a, origin: [0, k * 4, 0] }, { texture: b, origin: [mod(s.i, NX) * VR, mod(s.d, 3) * VY + y * 4, mod(s.j, NZ) * VR] }, [VR, 4, VR]); });
   }

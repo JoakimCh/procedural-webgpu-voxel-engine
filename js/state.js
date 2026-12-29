@@ -16,7 +16,7 @@ export const st = { flash: false, lamps: 1, lampT: 1, view: 0, tour: true, scale
 export const orbs = [0, 1, 2, 3].map(() => ({ on: 0, p: [0, 0, 0], v: [0, 0, 0], c: [0, 0, 0] }));
 // A slot holds one built cell and keeps its place in the GPU's buffers (id) for good. slots: this deck's, by place in the ring; sides: those on
 // other decks, by how far up that deck is, same order, null where there is none. When you cross to another deck they only change lists.
-export const pages = Array.from({ length: SLOTS }, (_, id) => ({ id, d: 0, i: 1e9, j: 1e9, ready: false, out: false, need: 9, ni: 0, vox: null, lamp: null, age: [0, 0, 0, 0] }));
+export const pages = Array.from({ length: SLOTS }, (_, id) => ({ id, d: 0, i: 1e9, j: 1e9, ready: false, out: false, need: 9, ni: 0, vox: null, lamp: null, age: [0, 0, 0, 0], turn: [0, 0, 0, 0] }));
 
 export const slots = pages.slice(0, RING), spare = pages.slice(RING), sides = Object.fromEntries([-2, -1, 1, 2].map(up => [up, Array(RING).fill(null)])), UPS = [-2, -1, 1, 2];
 export const ringOf = (i, j) => mod(i, NX) + mod(j, NZ) * NX, listOf = up => up ? sides[up] : slots, slotOf = (i, j, up = 0) => listOf(up)?.[ringOf(i, j)];

@@ -7,10 +7,12 @@ import { KINDS, eachSolid } from './props.js';
 import { travel } from './travel.js';
 
 const DECK = .25, TALL = 1.7, LOW = .95, LOOK = EYE - DECK, PEER = .8, R = .24, UP = 3.9, G = 9.8;   // LOOK, PEER: eyes above the feet, standing and crouched. UP: jumps .78 m high
-export const body = { y: DECK, vy: 0, duck: 0, down: false, want: false, air: false, dip: 0 };      // y: the feet. want: asked to crouch, down: crouched, duck: how far down, 0 to 1
+export const body = { y: DECK, vy: 0, duck: 0, down: false, want: false, air: false, dip: 0, aside: null };      // y: the feet. want: asked to crouch, down: crouched, duck: how far down, 0 to 1
 let mine = EYE;
 export const carry = dy => { body.y += dy; mine += dy; };                   // whoever moves the player up or down with their feet where they are: a deck change
-export function fall() { Object.assign(body, { y: cam.y - LOOK, vy: 0, duck: 0, dip: 0, down: false, want: false, air: true }); mine = cam.y; input.jump = 0; }   // let go in mid-air
+export function fall(aside = null) { Object.assign(body, { aside, y: cam.y - LOOK, vy: 0, duck: 0, dip: 0, down: false, want: false, air: true }); mine = cam.y; input.jump = 0; }   // let go in mid-air. aside: [x, z], the place to come down at
+// Falling beside a ladder: the way to go this moment, once clear of the opening above and before the one below. Null when there is none.
+export function aside() { const a = body.aside; if (!a) return null; if (!body.air) { body.aside = null; return null; } if (body.y < .2 || body.y + TALL > 3.75) return [0, 0]; const x = a[0] - cam.x, z = a[1] - cam.z, l = Math.hypot(x, z); return l < .05 ? [0, 0] : [x / l * 2.8, z / l * 2.8]; }
 export const height = () => body.down ? LOW : TALL;
 export const bodyBox = (x, z) => [x - R, body.y + .05, z - R, x + R, body.y + height(), z + R];
 export function crouch(on = !body.want) { body.want = on; }

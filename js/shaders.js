@@ -138,6 +138,9 @@ fn place(v: VI) -> vec3f {
 }`;
 export const DEPTH = COMMON + VERTEX + /* wgsl */`
 @vertex fn vsFlash(v: VI) -> @builtin(position) vec4f { return u.flashVP * vec4f(place(v), 1.); }
+// A part of a creature, see bodies.js. The same turn as in vsBody.
+struct BP { @location(0) p: vec3f, @location(2) a: vec4f, @location(3) q: vec4f, @location(4) s: vec3f };
+@vertex fn vsFlashBody(i: BP) -> @builtin(position) vec4f { let k = mix(1., i.a.w, i.p.y * .5 + .5); let l = i.p * i.s * vec3f(k, 1., k); return u.flashVP * vec4f(i.a.xyz + l + 2. * cross(i.q.xyz, cross(i.q.xyz, l) + i.q.w * l), 1.); }
 @vertex fn vsSun(v: VI) -> @builtin(position) vec4f {
   let p = place(v); let t = (u.hull.y - p.z) / u.sunD.z; let q = p.xy + u.sunD.xy * t;
   return vec4f((q.x - u.grid.x) / GRID.x * 2. - 1., 1. - q.y * .5, (u.hull.y - p.z) / SUNR, 1.);
@@ -512,24 +515,28 @@ override RAYS: i32 = 4;
 override BOTS: i32 = 0;                                 // 1: also a robot's headlamp. A variant of its own, so views without one pay nothing
 @group(1) @binding(0) var oA: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(1) var oB: texture_storage_3d<rgba16float, write>;
-@group(1) @binding(2) var<uniform> units: array<vec4f, 64>;   // voxel origin of each 24x4x24 block, blend weight
+@group(1) @binding(2) var<uniform> units: array<vec4f, 64>;   // voxel origin of each 24x4x24 block, its turn + blend weight
 var<private> c0: vec3f; var<private> d1: vec3f;
 fn add(e: vec3f, l: vec3f) { c0 += e; d1 += l * lum(e); }
 fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
   let v = q - p; let r2 = dot(v, v); let l = v / sqrt(r2); let e = col * mix(1., max(l.y, 0.) + .06, face) / (12.566 * (r2 + near));
   if (max(e.r, max(e.g, e.b)) < .0008) { return; } if (!blocked(p, q)) { add(e, l); }
 }
+// Random numbers in turn: every place has its own start, and each update takes the next step of a sequence that fills the range evenly.
+// Pure chance would leave lumps that the average over the last updates cannot remove: light would drift over still walls.
+var<private> s0: vec3u; var<private> turn: f32;
+fn pick(salt: u32) -> vec3f { return fract(hash3(s0 + salt) + turn * vec3f(.8191725, .6710436, .5497005)); }
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let un = units[id.y / 4u]; let c = vec3i(un.xyz) + vec3i(id * vec3u(1u, 0u, 1u)) + vec3i(0, i32(id.y % 4u), 0);
+  let un = units[id.y / 4u]; turn = floor(un.w); let blend = select(fract(un.w), 1., fract(un.w) > .998); let c = vec3i(un.xyz) + vec3i(id * vec3u(1u, 0u, 1u)) + vec3i(0, i32(id.y % 4u), 0);
   if (vox(c).a > .1) { textureStore(oA, id, vec4f(0.)); textureStore(oB, id, vec4f(0.)); return; }
-  let fr = u32(u.grid.z); let s = vec3u(c + vec3i(100000)) + vec3u(0u, fr * 17u, fr * 131u);
-  let p = (vec3f(c) + .5 + (hash3(s) - .5) * .8) * .25; let room = vec2i(floor(p.xz / RS)); let deck = (i32(floor(p.y * .25)) - i32(u.fwd.w)) * NX * NZ;
+  s0 = vec3u(c + vec3i(100000));
+  let p = (vec3f(c) + .5 + (pick(0u) - .5) * .8) * .25; let room = vec2i(floor(p.xz / RS)); let deck = (i32(floor(p.y * .25)) - i32(u.fwd.w)) * NX * NZ;
 
   // Lamps in this room and through the doors: one shadow ray each to a random point on the lamp.
   for (var k = 0; k < 7; k++) {                         // 5, 6: the same cell on the deck above and below, where there is a hole
     var o = deck; if (k > 4) { let own = u.lamps[deck + slotOf(room)].h; if (select(own.w, own.z, k == 5) == 0.) { continue; } o += select(-1, 1, k == 5) * NX * NZ; if (o < 0 || o > 2 * NX * NZ) { continue; } }
     let r = room + vec2i(select(0, 3 - 2 * k, k == 1 || k == 2), select(0, 7 - 2 * k, k == 3 || k == 4)); if (any(r < vec2i(round(u.grid.xy / RS))) || any(r >= vec2i(round(u.grid.xy / RS)) + vec2i(NX, NZ))) { continue; }
-    let L = u.lamps[o + slotOf(r)]; let j = hash3(s + u32(k + 1) * 7919u) * 2. - 1.;
+    let L = u.lamps[o + slotOf(r)]; let j = pick(u32(k + 1) * 7919u) * 2. - 1.;
     light(p, L.p.xyz + vec3f(j.x * L.h.x, -.02, j.y * L.h.y), L.c.rgb * u.res.w, 1., .15);
   }
   // Orbs, then a robot's headlamp. They share a loop because every call to light() is another copy of the ray march, and a phone GPU's instruction cache is small.
@@ -538,11 +545,11 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
     if (BOTS > 0 && k == 4) { // no ray unless the headlamp points this way, or is close enough for its glow to show
       let e = p - q.xyz; let l2 = dot(e, e); let c = smoothstep(.55, .95, dot(e, u.botD.xyz) / sqrt(l2)) + select(0., .03, l2 < 5.); if (c <= 0. || l2 > 100.) { continue; } col *= c;
     }
-    light(p, q.xyz + (hash3(s + u32(k + 20) * 7919u) * 2. - 1.) * .07, col, 0., .06);
+    light(p, q.xyz + (pick(u32(k + 20) * 7919u) * 2. - 1.) * .07, col, 0., .06);
   }
 
   // Bounce: rays that read the grid's own light where they land. That feeds back, giving endless bounces.
-  let j = hash3(s + 31337u); let w = 1. / f32(RAYS);
+  let j = pick(31337u); let w = 1. / f32(RAYS);
   for (var k = 0; k < RAYS; k++) {
     let y = 1. - 2. * (f32(k) + j.x) * w; let a = 6.2831853 * (f32(k) * .618034 + j.y); let r = sqrt(max(1. - y * y, 0.)); let d = vec3f(r * cos(a), y, r * sin(a));
     let h = trace(p, d, 22., 64);
@@ -552,7 +559,7 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
   }
   let m = ring(c); var na = c0; var nb = d1 / max(lum(c0), 1e-5);
   let oa = textureLoad(tPA, m, 0); let ob = textureLoad(tPB, m, 0).xyz;
-  if (un.w < 1. && oa.a > .5) { let mx = max(lum(oa.rgb), .02) * 6.; na *= min(1., mx / max(lum(na), 1e-5)); let ol = lum(oa.rgb); let nl = lum(na); na = mix(oa.rgb, na, un.w); nb = mix(ob * ol, nb * nl, un.w) / max(mix(ol, nl, un.w), 1e-5); }
+  if (blend < 1. && oa.a > .5) { let mx = max(lum(oa.rgb), .02) * 6.; na *= min(1., mx / max(lum(na), 1e-5)); let ol = lum(oa.rgb); let nl = lum(na); na = mix(oa.rgb, na, blend); nb = mix(ob * ol, nb * nl, blend) / max(mix(ol, nl, blend), 1e-5); }
   textureStore(oA, id, vec4f(na, 1.)); textureStore(oB, id, vec4f(nb, 0.));
 }`;
 

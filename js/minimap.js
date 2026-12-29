@@ -2,6 +2,7 @@
 // while you walk or turn only that picture is moved and the arrow drawn again, and nothing at all while you stand still.
 import { cam, st, store } from './state.js';
 import { ZONE_COLOURS, INSET } from './ship.js';
+import { tram } from './tram.js';
 import { deck, edge, roomAt, thick, climbsAt, anchor, shaftAt, SOLID, DOOR, WIN, GAP } from './deck.js';
 
 const SIZE = 124, CELL = 20, N = 9, HALF = N >> 1, WAYS = new Set(['corridor', 'atrium', 'station', 'tram']);   // SIZE, CELL: pixels on screen; N: cells painted, more than fit
@@ -27,8 +28,9 @@ function paint(ci, cj) { // the cells around ci, cj; one unit is a metre
     for (const c of climbsAt(i, j)) { const [x, z] = anchor(i, j, c.wall), side = c.wall < 2, long = c.kind === 'stairs' ? 3.4 : 1.4, out = c.wall & 1 ? -1.1 : 0; for (let e = 0; e <= 4; e++) { const o = -long / 2 + long * e / 4 - .12; side ? box(X + x + out, Z + z + o, 1.1, .24, '#f3ede2') : box(X + x + o, Z + z + out, .24, 1.1, '#f3ede2'); } if (c.blocked) cross(X + x + (side ? out + .5 : 0), Z + z + (side ? 0 : out + .5)); } }
 }
 export function drawMini() {
-  if (!g || !st.mini || !deck.S) return; const key = `${(cam.x * 8) | 0},${(cam.z * 8) | 0},${(cam.yaw * 24) | 0},${deck.d}`; if (key === shown && ship === deck.S) return; shown = key;
+  if (!g || !st.mini || !deck.S) return; const c = deck.S.tram?.d === deck.d && Math.abs((tram.car?.x ?? 1e9) - cam.x) < 24 ? tram.car : null, key = `${(cam.x * 8) | 0},${(cam.z * 8) | 0},${(cam.yaw * 24) | 0},${deck.d},${c ? (c.x * 4) | 0 : ''}`; if (key === shown && ship === deck.S) return; shown = key;
   const i = Math.floor(cam.x / 6), j = Math.floor(cam.z / 6), k = `${deck.d},${i},${j}`; if (k !== at || ship !== deck.S) { at = k; ship = deck.S; paint(i, j); }
   const u = CELL * dpr / 6, m = SIZE * dpr / 2; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, view.width, view.height); g.drawImage(page, Math.round(m - (cam.x - (i - HALF) * 6) * u), Math.round(m - (cam.z - (j - HALF) * 6) * u));
+  if (c) { g.fillStyle = c.on ? '#f3ede2' : '#ff5a3c'; g.fillRect(m + (c.x - 2.3 - cam.x) * u, m + (c.z - 1.2 - cam.z) * u, 4.6 * u, 2.4 * u); }
   g.translate(m, m); g.rotate(cam.yaw); g.scale(dpr, dpr); g.beginPath(); g.moveTo(0, -8); g.lineTo(5.5, 6); g.lineTo(0, 3); g.lineTo(-5.5, 6); g.closePath(); g.lineWidth = 3; g.strokeStyle = '#17120e'; g.stroke(); g.fillStyle = '#ff7a45'; g.fill();   // up on the map is towards low z, which is where yaw 0 looks
 }

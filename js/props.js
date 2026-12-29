@@ -6,6 +6,8 @@ import { SURF } from './surfaces.js';
 // hx, hz: half size; h: height; push: how easily it slides (0 = fixed); parts: what is drawn, and how each part opens.
 // tank: the space behind the pane, filled with water, see water.js. glow: light it gives off.
 // pane: a sheet of glass, w x h around (0, y, z), see glass.js. tone: pitch of the sound when hit, lower for big hollow things.
+// solids: a hollow thing's own boxes, instead of one: { a, b: corners in local space; door: gone while it is open; lit: a lamp }. Parts and boxes
+// with `lit` count only while the object is lit. While it is `moving` such a thing is left out of the voxels, for they are slow to rebuild.
 // A part turns about a hinge ({ at, turn }) or slides out ({ slide }). `spin` names the object's own angle for a part. `delay` staggers parts. `inside`: drawn only once open, untinted. col: its colour in the voxels.
 export const KINDS = {
   crateW: { hx: .35, hz: .35, h: .7, push: .6, col: [.5, .36, .22], parts: [{ mesh: 'crateW' }] },
@@ -20,6 +22,12 @@ export const KINDS = {
   gardener: { hx: .24, hz: .24, h: .95, push: .4, bot: true, col: [.2, .4, .2], parts: [{ mesh: 'gardenBody' }, { mesh: 'gardenArm', at: [0, .5, .04], spin: 'arm' }] },
   mirror: { hx: .4, hz: .03, h: 1.2, push: 0, cells: false, col: [.3, .3, .3], pane: { w: .7, h: 1.1, y: .6, z: .012, mirror: true }, parts: [{ mesh: 'mirror' }] }, // origin at the middle of its lower edge, back to the wall
   tank: { hx: .62, hz: .27, h: 1.42, push: 0, col: [.3, .3, .3], glow: [.05, .3, .34], pane: { w: 1.16, h: .56, y: 1.06, z: .245, tough: 4 }, tank: { w: 1.16, h: .56, d: .44, y: .78, z: .235 }, parts: [{ mesh: 'tank' }] },
+  tram: { hx: 1.2, hz: 2.3, h: 2.6, push: 0, tone: .55, col: [.34, .2, .1], solids: [ // see tram.js
+    { a: [-1.2, 0, -2.3], b: [1.2, .05, 2.3], still: true }, { a: [-1.2, 2.5, -2.3], b: [1.2, 2.6, 2.3] }, { a: [-.12, 2.3, -1.6], b: [.12, 2.4, 1.6], lit: [1, .84, .6] },
+    ...[-1, 1].flatMap(s => [{ a: [s < 0 ? -1.2 : 1.1, 0, s > 0 ? .7 : -2.3], b: [s < 0 ? -1.1 : 1.2, .95, s > 0 ? 2.3 : -.7] }, { a: [s < 0 ? 1.1 : -1.2, 0, s > 0 ? .7 : -2.3], b: [s < 0 ? 1.2 : -1.1, .95, s > 0 ? 2.3 : -.7] },
+      { a: [s < 0 ? -1.2 : 1.12, 0, -.7], b: [s < 0 ? -1.12 : 1.2, 2.2, .7], door: true }, { a: [-1.2, 0, s < 0 ? -2.3 : 2.2], b: [1.2, 1.05, s < 0 ? -2.2 : 2.3] }, { a: [-.34, 0, s < 0 ? -2.2 : 1.96], b: [.34, 1, s < 0 ? -1.96 : 2.2] },
+      { a: [s < 0 ? -1.1 : .68, 0, -2.0], b: [s < 0 ? -.68 : 1.1, .48, -.78] }, { a: [s < 0 ? -1.1 : .68, 0, .78], b: [s < 0 ? -.68 : 1.1, .48, 2.0] }])],
+    parts: [{ mesh: 'tram' }, ...[-1, 1].flatMap(s => [-1, 1].map(e => ({ mesh: s < 0 ? 'tramDoorL' : 'tramDoorR', at: [s * 1.215, 0, e * .35], slide: e * .66 }))), { mesh: 'tramLamps', lit: true }, { mesh: 'tramDark', lit: false }] },
   block: { push: 0, cells: false, parts: [] }, // stands in for static furniture the player must not walk through
 };
 for (const K of Object.values(KINDS)) K.turned = { hx: K.hz, hz: K.hx, h: K.h };
@@ -32,7 +40,16 @@ export function cellsOf(o, i, j) {
   const s = sizeOf(o), f = (v, n) => Math.min(n, Math.max(0, Math.ceil(v * 4 - .5))), x = o.x - i * 6, z = o.z - j * 6;
   const c = [f(x - s.hx, 24), f(x + s.hx, 24), f(o.y, 16), f(o.y + s.h, 16), f(z - s.hz, 24), f(z + s.hz, 24)]; return c[0] < c[1] && c[2] < c[3] && c[4] < c[5] ? c : null;
 }
+// The boxes of a hollow object that count right now, in world space: f(x0, y0, z0, x1, y1, z1, box). Objects stand at right angles.
+export function eachSolid(o, f) {
+  const c = Math.round(Math.cos(o.yaw)), s = Math.round(Math.sin(o.yaw)); for (const q of KINDS[o.k].solids) { if (q.door && o.t > .75 || q.lit && !o.lit) continue; const { a, b } = q, u = c * a[0] + s * a[2], v = c * b[0] + s * b[2], w = c * a[2] - s * a[0], e = c * b[2] - s * b[0]; f(o.x + Math.min(u, v), o.y + a[1], o.z + Math.min(w, e), o.x + Math.max(u, v), o.y + b[1], o.z + Math.max(w, e), q); }
+}
+function stampHollow(vox, o, i, j) { // thin sheets still fill one voxel
+  if (o.moving) return; const K = KINDS[o.k]; eachSolid(o, (x0, y0, z0, x1, y1, z1, q) => { if (q.still) return; const r = (a, b, n) => { const l = Math.round(a * 4); return [Math.max(0, l), Math.min(n, Math.max(l + 1, Math.round(b * 4)))]; }, X = r(x0 - i * 6, x1 - i * 6, 24), Y = r(y0, y1, 16), Z = r(z0 - j * 6, z1 - j * 6, 24), c = q.lit || K.col;
+    for (let z = Z[0]; z < Z[1]; z++) for (let y = Y[0]; y < Y[1]; y++) for (let x = X[0]; x < X[1]; x++) { const p = (x + 24 * (y + 16 * z)) * 4; for (let e = 0; e < 3; e++) vox[p + e] = c[e] * 255; vox[p + 3] = q.lit ? 255 : 128; } });
+}
 export function stampProp(vox, o, i, j) {
+  if (KINDS[o.k].solids) return stampHollow(vox, o, i, j);
   const c = cellsOf(o, i, j); if (!c) return; const col = KINDS[o.k].col.map((v, e) => Math.min(255, v * o.tint[e] * 255));
   for (let z = c[4]; z < c[5]; z++) for (let y = c[2]; y < c[3]; y++) for (let x = c[0]; x < c[1]; x++) { const p = (x + 24 * (y + 16 * z)) * 4; vox[p] = col[0]; vox[p + 1] = col[1]; vox[p + 2] = col[2]; vox[p + 3] = 128; if (KINDS[o.k].glow && y >= c[3] - 3) { KINDS[o.k].glow.forEach((v, e) => vox[p + e] = v * 255); vox[p + 3] = 255; } }
 }
@@ -88,6 +105,27 @@ export function propMeshes({ box, tube, poly, count, as }) {
     for (let k = 0; k < 5; k++) box([-.09, .15 + k * .04, -.212], [.09, .17 + k * .04, -.195], P, dark, .003); box([-.13, .24, -.27], [.13, .37, -.2], P, [.3, .34, .36], .02); for (const x of [-.08, .08]) tube([[x, .36, -.235], [x, .45, -.225]], .016, 7, P, grey);
     for (const s of [-1, 1]) { tube([[s * .16, .33, .02], [s * .2, .3, .1], [s * .17, .25, .2], [s * .1, .2, .25]], .013, 6, P, grey); }
     tube([[0, .42, -.02], [0, .48, -.02]], .045, 10, P, grey); });
+  // The tram: x across, z along the track. No glass is left in it.
+  const coat = [.62, .3, .1], cream = [.66, .62, .5], both = f => { for (const s of [-1, 1]) f(s); }, span = (a, b) => a < b ? [a, b] : [b, a], X = (s, a, b, y0, y1, z0, z1, m, c, bev = .008) => { const [u, v] = span(s * a, s * b), [p, q] = span(z0, z1); box([u, y0, p], [v, y1, q], m, c, bev); };
+  make('tram', () => {
+    box([-1.17, .02, -2.27], [1.17, .1, 2.27], MAT.tread, [.34, .35, .36], .01); box([-1.2, 2.5, -2.3], [1.2, 2.6, 2.3], P, cream, .03); box([-1.02, 2.6, -1.9], [1.02, 2.66, 1.9], P, dark, .02);
+    both(s => { both(e => { // four sides, each a lower panel, a rail under the window and posts
+        X(s, 1.12, 1.2, .04, .9, e * .7, e * 2.3, P, coat); X(s, 1.1, 1.215, .9, .96, e * .7, e * 2.3, P, dark); X(s, 1.12, 1.2, 2.14, 2.5, e * .7, e * 2.3, P, cream); X(s, 1.195, 1.206, .5, .62, e * .74, e * 2.26, P, cream, 0);
+        X(s, 1.12, 1.2, .96, 2.14, e * .7, e * .78, P, coat); X(s, 1.12, 1.2, .96, 2.14, e * 1.5, e * 1.55, P, coat); X(s, 1.1, 1.2, .96, 2.14, e * 2.2, e * 2.3, P, coat);
+        as(SURF.soft, () => { X(s, .7, 1.1, .4, .48, e * .82, e * 1.98, P, [.24, .12, .08], .02); X(s, 1.05, 1.11, .52, .86, e * .82, e * 1.98, P, [.24, .12, .08], .02); }); X(s, .74, 1.08, .1, .4, e * .9, e * 1.0, P, grey); X(s, .74, 1.08, .1, .4, e * 1.8, e * 1.9, P, grey);
+        tube([[s * .62, .1, e * .78], [s * .62, 2.5, e * .78]], .018, 8, P, [.7, .55, .15]); tube([[s * .62, 2.05, e * .78], [s * .62, 2.05, e * 2.0], [s * .62, 2.5, e * 2.05]], .014, 7, P, [.7, .55, .15]);
+        for (let k = 0; k < 3; k++) { const z = e * (1.02 + k * .36), sway = .01 * ((k * 7 + s + e) % 3); tube([[s * .62, 2.04, z], [s * (.62 + sway), 1.86, z]], .007, 4, P, dark); as(SURF.plastic, () => tube([[s * .62, 1.86, z], [s * .62 - .05, 1.8, z], [s * .62, 1.74, z], [s * .62 + .05, 1.8, z], [s * .62, 1.86, z]], .009, 5, P, dark)); } });
+      X(s, 1.12, 1.2, 2.2, 2.5, -.7, .7, P, cream); X(s, 1.17, 1.3, 2.2, 2.27, -1.42, 1.42, P, dark); X(s, 1.17, 1.22, .02, .06, -1.4, 1.4, P, dark, .004); });
+    both(e => { const F = (x0, x1, y0, y1, z0, z1, m, c, bev = .01) => { const [p, q] = span(e * z0, e * z1); box([x0, y0, p], [x1, y1, q], m, c, bev); };   // the two ends are alike: it drives both ways
+      F(-1.2, 1.2, .04, 1.0, 2.2, 2.3, P, coat); F(-1.2, 1.2, 1.0, 1.06, 2.18, 2.32, P, dark); F(-1.2, 1.2, 2.14, 2.5, 2.2, 2.3, P, cream); F(-.03, .03, 1.06, 2.14, 2.22, 2.28, P, coat); F(-1.0, 1.0, .06, .26, 2.3, 2.38, P, dark, .02); F(-1.1, 1.1, .5, .62, 2.29, 2.306, P, cream, 0);
+      for (let k = 0; k < 7; k++) F(-.96 + k * .29, -.82 + k * .29, .09, .23, 2.37, 2.386, P, k & 1 ? dark : [.75, .56, .08], 0);
+      F(-.34, .34, .1, .82, 1.98, 2.2, P, [.3, .33, .32], .02); F(-.34, .34, .82, .9, 1.94, 2.2, P, dark, .01); for (let k = 0; k < 4; k++) F(-.24 + k * .13, -.17 + k * .13, .9, .915, 2.0, 2.06, P, [[.6, .12, .06], [.7, .55, .1], [.15, .4, .2], [.5, .5, .46]][k], .004); tube([[.2, .9, e * 2.12], [.2, 1.02, e * 2.08]], .014, 6, P, grey); tube([[.2, 1.0, e * 2.08], [.2, 1.05, e * 2.07]], .028, 7, P, dark);
+      for (const x of [-.85, .85]) { tube([[x, .8, e * 2.3], [x, .8, e * 2.35]], .11, 14, P, dark); F(x - .5, x + .5, 2.26, 2.4, 2.3, 2.305, P, dark, 0); }
+      for (const x of [-.7, .7]) as(SURF.soft, () => tube([[x - .05, .0, e * 1.5], [x + .05, .0, e * 1.5]], .1, 12, P, dark)); }); });
+  const leaf = s => { X(s, 0, .035, .05, .92, -.345, .345, P, coat, .006); X(s, 0, .035, 2.06, 2.2, -.345, .345, P, coat, .006); for (const z of [-.345, .285]) X(s, 0, .035, .92, 2.06, z, z + .06, P, coat, .006); as(SURF.soft, () => both(e => X(s, .005, .03, .06, 2.19, e * .345, e * .352, P, dark, 0))); X(s, .035, .05, .5, .62, -.3, .3, P, cream, 0); X(s, .035, .055, 1.0, 1.3, -.02, .02, P, grey, .004); };
+  make('tramDoorL', () => leaf(-1)); make('tramDoorR', () => leaf(1));
+  const lamps = (m, a, b, c) => { box([-.1, 2.46, -1.7], [.1, 2.5, 1.7], P, dark, .004); box([-.07, 2.44, -1.64], [.07, 2.465, 1.64], m, a, 0); both(e => { for (const x of [-.85, .85]) { const q = []; for (let k = 0; k < 12; k++) q.push([x + Math.cos(k / 12 * 6.2832) * .09, .8 + Math.sin(k / 12 * 6.2832) * .09, e * 2.352]); poly(q, [0, 0, e], m, b); } for (let k = 0; k < 5; k++) { const [p, q] = span(e * 2.305, e * 2.309); box([-.3 + k * .13, 2.29, p], [-.22 + k * .13, 2.37, q], m, c, 0); } }); };
+  make('tramLamps', () => lamps(MAT.glow, [1, .84, .6], [1, .9, .7], [.9, .5, .12])); make('tramDark', () => lamps(P, [.3, .3, .27], [.22, .22, .2], [.08, .06, .04]));
   // The plant-care robot: three soft wheels, a see-through water tank, a tray of seedlings and an arm with a spray head.
   make('gardenBody', () => { const green = [.2, .42, .2], cream = [.72, .7, .58]; for (const [x, z] of [[-.17, .1], [.17, .1], [0, -.17]]) as(SURF.soft, () => { tube([[x - .035, .1, z], [x + .035, .1, z]], .1, 12, P, [.08, .08, .08]); tube([[x - .04, .1, z], [x + .04, .1, z]], .045, 8, P, cream); });
     box([-.17, .13, -.2], [.17, .24, .19], P, green, .035); tube([[0, .24, -.07], [0, .5, -.07]], .115, 14, P, [.2, .5, .62]); cap(0, .5, -.07, .115, cream, 14); for (const y of [.27, .37, .47]) tube([[0, y, -.07], [0, y + .015, -.07]], .121, 14, P, cream); tube([[0, .24, .04], [0, .5, .04]], .035, 8, P, grey);

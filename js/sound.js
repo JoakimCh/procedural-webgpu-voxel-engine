@@ -14,6 +14,7 @@ export const soundInfo = { get state() { return ctx?.state ?? 'off'; }, get made
 const OWN = { // sounds that belong to a tool, not to a surface
   shatter: { modes: [[2900, .25, .3], [4170, .35, .42], [5600, .35, .5], [7300, .3, .36], [9100, .2, .3]], noise: [1.2, .16, 2200, 15000] },
   pour: { modes: [[380, .35, .12], [620, .35, .16], [890, .3, .12], [1340, .2, .08]], noise: [.8, .16, 350, 4200] },
+  chime: { modes: [[660, .5, .5], [880, .4, .7], [1320, .12, .5]], noise: [0, .02, 800, 3000] }, bell: { modes: [[1180, .8, .5], [2790, .4, .3], [4310, .2, .2]], noise: [.2, .01, 2000, 9000] }, rail: { modes: [[140, .5, .07], [430, .25, .05]], noise: [.7, .05, 120, 2600] },
   shot: { modes: [[92, 1, .09], [168, .7, .06]], noise: [1.5, .07, 60, 5200] }, swing: { modes: [], noise: [.5, .09, 300, 1500] }, click: { modes: [[2100, .5, .02], [3300, .4, .015]], noise: [.4, .008, 1500, 9000] } }, PLAIN = { pitch: 1, notes: 1, ring: 1, noise: 1 };
 const keep = (key, takes) => made.set(key, takes.map(a => { const b = ctx.createBuffer(1, a.length, ctx.sampleRate); b.copyToChannel(a, 0); return b; }));
 function makeAll(list) { // [key, sound, strike]: in a worker of its own, which ends when it is done

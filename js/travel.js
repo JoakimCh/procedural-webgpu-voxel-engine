@@ -2,6 +2,7 @@
 import { cam, st, $, store } from './state.js';
 import { deck, roomAt, shaftAt } from './deck.js';
 import { climbTip } from './climb.js';
+import { tramWays, tramTip } from './tram.js';
 import { DEFAULTS, LIMITS, FEATURES } from './ship.js';
 import { stand, cellOf } from './game.js';
 
@@ -12,11 +13,11 @@ const title = r => { const n = r.kind || r.name; return n[0].toUpperCase() + n.s
 function ways() {
   const [i, j] = cellOf(cam), r = roomAt(i, j), s = r && shaftAt(i, j);
   if (s?.type === 'lift') { if (!r.live || s.stuck) return []; const all = []; for (let d = s.from; d <= s.to; d++) if (d !== deck.d) all.push([`Deck ${d + 1}`, () => travel.go(d, () => stand(i, j, cam.yaw))]); return all; }
-  const T = deck.S.tram; if (r?.type === 'station' && T) return T.stops.filter(q => q.x !== i).map(q => [`Tram to ${q.name}`, () => travel.go(deck.d, () => stand(q.x, T.z, cam.yaw))]); return [];
+  return tramWays();
 }
 let shown = '';
 export function showPlace() {
-  const r = roomAt(...cellOf(cam)); if (!r) return; const w = st.bench || travel.busy ? [] : ways(), tip = climbTip(), key = r.id + '|' + deck.d + '|' + tip + '|' + w.map(x => x[0]); if (key === shown) return; shown = key;
+  const r = roomAt(...cellOf(cam)); if (!r) return; const w = st.bench || travel.busy ? [] : ways(), tip = climbTip() || tramTip(), key = r.id + '|' + deck.d + '|' + tip + '|' + w.map(x => x[0]); if (key === shown) return; shown = key;
   const [a, b] = $('where').children; a.textContent = title(r); const s = shaftAt(...cellOf(cam)); b.textContent = tip || `${r.code}, deck ${deck.d + 1}, ${r.state}${s?.stuck ? ', out of order' : ''}${r.lamps === 'on' ? '' : r.lamps === 'off' ? ', no power' : ', emergency light'}`;
   $('ways').hidden = !w.length; $('ways').replaceChildren(...w.map(([label, f]) => { const e = document.createElement('button'); e.textContent = label; e.onclick = f; return e; }));
 }

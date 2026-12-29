@@ -1,7 +1,7 @@
 // Movable and openable objects: pushing, falling, sliding, opening, and keeping the voxels in step with them.
 // An object belongs to the room it stands in. Once touched it is remembered, so it is still there when you come back.
 import * as W from './world.js';
-import { KINDS, sizeOf, cellsOf, stampProp } from './props.js';
+import { KINDS, sizeOf, cellsOf, stampProp, eachSolid } from './props.js';
 import { mod, clamp } from './maths.js';
 import { cam, orbs, slots, slotOf, here, G, grid, st, SLOTS } from './state.js';
 import { doors, openCell } from './doors.js';
@@ -29,7 +29,7 @@ export function loadRoom(s, list) { // returns true when the voxels from the wor
 }
 
 // ============================================================ voxels
-const keyOf = o => { const K = KINDS[o.k]; if (K.cells === false || (K.open && o.t > .25)) return ''; const s = sizeOf(o); return [o.x - s.hx, o.x + s.hx, o.y, o.y + s.h, o.z - s.hz, o.z + s.hz].map(v => Math.ceil(v * 4 - .5)).join(); };
+const keyOf = o => { const K = KINDS[o.k]; if (K.solids) return o.moving ? '' : [Math.round(o.x * 4), Math.round(o.z * 4), o.t > .75, !!o.lit].join(); if (K.cells === false || (K.open && o.t > .25)) return ''; const s = sizeOf(o); return [o.x - s.hx, o.x + s.hx, o.y, o.y + s.h, o.z - s.hz, o.z + s.hz].map(v => Math.ceil(v * 4 - .5)).join(); };
 const dirty = new Set();
 export const markDirty = s => dirty.add(s);
 const touching = (o, s) => { const z = sizeOf(o); return o.x + z.hx > s.i * RS && o.x - z.hx < s.i * RS + RS && o.z + z.hz > s.j * RS && o.z - z.hz < s.j * RS + RS; };
@@ -56,30 +56,32 @@ export function solidStill(x, y, z) {
 }
 
 // ============================================================ movement
-const boxOf = o => { const s = sizeOf(o); return [o.x - s.hx, o.y, o.z - s.hz, o.x + s.hx, o.y + s.h, o.z + s.hz]; };
+export const boxOf = o => { const s = sizeOf(o); return [o.x - s.hx, o.y, o.z - s.hz, o.x + s.hx, o.y + s.h, o.z + s.hz]; };
 // Could a and b touch if one moved by up to m? Cheap and without garbage, so it goes before any box is made.
 const close = (a, b, m) => { const s = sizeOf(a), t = sizeOf(b); return Math.abs(a.x - b.x) < s.hx + t.hx + m && Math.abs(a.z - b.z) < s.hz + t.hz + m; };
 const hit = (a, b) => a[0] < b[3] - EPS && a[3] > b[0] + EPS && a[1] < b[4] - EPS && a[4] > b[1] + EPS && a[2] < b[5] - EPS && a[5] > b[2] + EPS;
+// Does anything of q stand in box b that was not already in box old? A hollow thing is asked box by box.
+function bars(b, old, q) { if (!KINDS[q.k].solids) { const c = boxOf(q); return hit(b, c) && !hit(old, c); } let yes = false; eachSolid(q, (...c) => { yes ||= hit(b, c) && !hit(old, c); }); return yes; }
 const inside = (b, x, y, z) => x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5];
 function wallHit(b, old) { // only walls entered by this step count, so something wedged can always back out
   const f = v => Math.floor(v * 4), E = .012; for (let x = f(b[0] + E); x <= f(b[3] - E); x++) for (let y = f(b[1] + E); y <= f(b[4] - E); y++) for (let z = f(b[2] + E); z <= f(b[5] - E); z++) {
     if (x >= f(old[0] + E) && x <= f(old[3] - E) && y >= f(old[1] + E) && y <= f(old[4] - E) && z >= f(old[2] + E) && z <= f(old[5] - E)) continue;
     if (solidStill((x + .5) / 4, (y + .5) / 4, (z + .5) / 4)) return true; } return false;
 }
-const wake = o => { if (!KINDS[o.k].bot) saved.set(o.id, o); // robots are not remembered
+export const wake = o => { if (!KINDS[o.k].bot) saved.set(o.id, o);   // robots are not remembered
   o.awake = .5; objects.version++; };
 export function addLive(o) { o.alive = true; o.cells = ''; o.on = []; o.awake = .5; live.push(o); objects.version++; }
 export function removeLive(o) { const k = live.indexOf(o); if (k >= 0) live.splice(k, 1); o.alive = false; for (const s of o.on || []) if (s.ready) dirty.add(s); objects.version++; }
 export function shove(o, ax, d, depth = 0) {
   const K = KINDS[o.k]; if (!K.push || !d) return false; const old = boxOf(o), b = [...old]; b[ax] += d; b[ax + 3] += d; if (wallHit(b, old)) return false;
-  const riders = []; for (const q of live) { if (q === o || !close(q, o, Math.abs(d) + .01)) continue; const c = boxOf(q); if (hit(b, c) && !hit(old, c) && (depth > 2 || !shove(q, ax, d, depth + 1))) return false; if (Math.abs(c[1] - old[4]) < .03 && old[0] < c[3] && old[3] > c[0] && old[2] < c[5] && old[5] > c[2]) riders.push(q); }
+  const riders = []; for (const q of live) { if (q === o || !close(q, o, Math.abs(d) + .01)) continue; const c = boxOf(q); if (bars(b, old, q) && (depth > 2 || !shove(q, ax, d, depth + 1))) return false; if (Math.abs(c[1] - old[4]) < .03 && old[0] < c[3] && old[3] > c[0] && old[2] < c[5] && old[5] > c[2]) riders.push(q); }
   if (ax) o.z += d; else o.x += d; wake(o); if (depth < 3) for (const q of riders) shove(q, ax, d, depth + 1); return true;
 }
 // The player moves along one axis. Returns how far they got.
 const R = .24, bodyOf = (x, z) => [x - R, .3, z - R, x + R, 2, z + R];
 export function walk(ax, d, dt, ghost) {
   if (!d) return 0; const x = cam.x + (ax ? 0 : d), z = cam.z + (ax ? d : 0); if (!ghost) for (const [a, b] of [[R, R], [R, -R], [-R, R], [-R, -R]]) if (solidStill(x + a, .4, z + b) || solidStill(x + a, 1.4, z + b)) return 0;
-  const now = bodyOf(cam.x, cam.z), next = bodyOf(x, z), far = R + Math.abs(d) + .01, hits = live.filter(o => { const s = sizeOf(o); if (Math.abs(o.x - cam.x) > s.hx + far || Math.abs(o.z - cam.z) > s.hz + far) return false; const b = boxOf(o); return hit(next, b) && !hit(now, b); }); if (!hits.length) return d;
+  const now = bodyOf(cam.x, cam.z), next = bodyOf(x, z), far = R + Math.abs(d) + .01, hits = live.filter(o => { const s = sizeOf(o); if (Math.abs(o.x - cam.x) > s.hx + far || Math.abs(o.z - cam.z) > s.hz + far) return false; return bars(next, now, o); }); if (!hits.length) return d;
   const go = ghost ? d : d * Math.min(...hits.map(o => KINDS[o.k].push)); let ok = true; for (const o of hits) { if (shove(o, ax, go)) o[ax ? 'vz' : 'vx'] = go / dt * .5; else ok = false; } return ghost ? d : ok ? go : 0;
 }
 // An orb flew into something: nudge it.
@@ -93,7 +95,7 @@ export function moveObjects(dt) {
     if (o.awake > 0 && K.push) {
       o.awake -= dt; const s = Math.exp(-dt * 9); for (const [ax, v] of [[0, 'vx'], [2, 'vz']]) { if (Math.abs(o[v]) > .03) { if (!shove(o, ax, o[v] * dt)) o[v] = 0; } else o[v] = 0; o[v] *= s; }
       // Fall until something holds it.
-      if (o.y > .25) { o.vy -= 9 * dt; let d = o.vy * dt; const old = boxOf(o); for (let n = 0; n < 6; n++) { const b = [...old]; b[1] += d; b[4] += d; if (!wallHit(b, old) && !live.some(q => { if (q === o || !close(q, o, .01)) return false; const c = boxOf(q); return hit(b, c) && !hit(old, c); })) break; d /= 2; if (n === 5 || d > -.0005) { d = 0; o.vy = 0; } }
+      if (o.y > .25) { o.vy -= 9 * dt; let d = o.vy * dt; const old = boxOf(o); for (let n = 0; n < 6; n++) { const b = [...old]; b[1] += d; b[4] += d; if (!wallHit(b, old) && !live.some(q => { if (q === o || !close(q, o, .01)) return false; return bars(b, old, q); })) break; d /= 2; if (n === 5 || d > -.0005) { d = 0; o.vy = 0; } }
       const y = Math.max(.25, o.y + d); if (y !== o.y) { o.y = y; o.awake = .5; objects.version++; } else o.vy = 0; } else o.vy = 0;
     }
     const k = keyOf(o); if (k === o.cells) continue;
@@ -109,7 +111,7 @@ function nearest() { // what the player faces, within reach
 }
 export function toggle(o) { if (!o) return false; o.open = o.open ? 0 : 1; saved.set(o.id, o); return true; }
 export function tapped(e, d) { // the openable object a ray from the eye meets first
-  let best = null, bt = REACH + .4; for (const o of live) { const b = boxOf(o); let t0 = 0, t1 = bt; for (let a = 0; a < 3; a++) { const i = 1 / (d[a] || 1e-6), p = (b[a] - e[a]) * i, q = (b[a + 3] - e[a]) * i; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } if (t0 < t1 && t0 < bt) { bt = t0; best = o; } }
+  let best = null, bt = REACH + .4; for (const o of live) { if (KINDS[o.k].solids) continue; const b = boxOf(o); let t0 = 0, t1 = bt; for (let a = 0; a < 3; a++) { const i = 1 / (d[a] || 1e-6), p = (b[a] - e[a]) * i, q = (b[a + 3] - e[a]) * i; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } if (t0 < t1 && t0 < bt) { bt = t0; best = o; } }
   return best && KINDS[best.k].open ? best : null;
 }
 
@@ -131,4 +133,4 @@ export function partRow(o, k, out) { const w = (o.first + k) * W.INST; out[0] = 
 export const partMoves = o => o.t > 0;
 export function push(o, v) { if (KINDS[o.k].push) { o.vx += v[0]; o.vz += v[2]; wake(o); } }
 export function objectsSeen(vis) { const seen = new Set(vis.map(v => v.s)); return live.filter(o => { if (!KINDS[o.k].parts.length) return false;  for (const s of seen) if (touching(o, s)) return true; return false; }); }
-export function drawObject(p, o) { let t = 0; KINDS[o.k].parts.forEach((q, k) => { if (q.inside && !o.t) return; const [first, n] = G.meshes.props[q.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + first, SLOTS * W.MAXV, SLOTS * 5 + o.first + k); t += n / 3; }); return t; }
+export function drawObject(p, o) { let t = 0; KINDS[o.k].parts.forEach((q, k) => { if (q.inside && !o.t || q.lit !== undefined && q.lit !== !!o.lit) return; const [first, n] = G.meshes.props[q.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + first, SLOTS * W.MAXV, SLOTS * 5 + o.first + k); t += n / 3; }); return t; }

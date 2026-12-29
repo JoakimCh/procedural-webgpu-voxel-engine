@@ -8,6 +8,7 @@ import { live, shove, addLive, removeLive } from './objects.js';
 import { vis } from './rooms.js';
 import { roomAt } from './deck.js';
 import { welding } from './life.js';
+import { tramLamp } from './tram.js';
 import { piece, flush, landing, KIND } from './debris.js';
 
 const { RS, NX, NZ } = W, TEAM = ['robot', 'gardener'], COUNT = TEAM.length, PACE = .75, BODY = .5;   // BODY: how close its middle may come to the player's
@@ -68,9 +69,10 @@ export function moveBots(dt) {
   }
 }
 
-// The nearest robot's headlamp, or a welding arc, as [position, on, direction, 0, colour, 0], for the probes.
+// The nearest robot's headlamp, the tram's or a welding arc, as [position, on, direction, 0, colour, 0], for the probes.
 export function headlamp(out, at) {
   const w = welding(); if (w?.tip) { const p = w.tip, n = w.up, k = Math.min(1, (12 - w.far) / 3) * (.55 + .45 * Math.random()); out.set([p[0] + n[0] * .12, p[1] + n[1] * .12, p[2] + n[2] * .12, 1, n[0], n[1], n[2], 0, 13 * k, 19 * k, 28 * k, 0], at); return { x: p[0], z: p[2], yaw: Math.atan2(n[0], n[2]), head: 0 }; }   // the arc outshines everything
+  const t = tramLamp(out, at); if (t) return t;
   let b = null, bd = 16; for (const o of bots) if (o.alive && o.k === 'robot') { const d = Math.hypot(o.x - cam.x, o.z - cam.z); if (d < bd) { bd = d; b = o; } }
   if (!b) { out.fill(0, at, at + 12); return null; } const a = b.yaw + b.head, s = Math.sin(a), c = Math.cos(a), k = Math.min(1, (16 - bd) / 3); // fades with distance instead of popping
   out.set([b.x + s * .42, b.y + .62, b.z + c * .42, 1, s * .97, -.24, c * .97, 0, 9 * k, 7.4 * k, 4.8 * k, 0], at); return b;

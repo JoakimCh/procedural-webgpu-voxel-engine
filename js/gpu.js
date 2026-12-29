@@ -19,13 +19,13 @@ const shader = async (label, code) => { const m = G.dev.createShaderModule({ lab
 
 export async function setup(progress) {
   G.Qs = QUALITY[G.qn]; const TB = TU.TEXTURE_BINDING, SB = TU.STORAGE_BINDING, CD = TU.COPY_DST, RA = TU.RENDER_ATTACHMENT, D3 = { dimension: '3d' };
-  G.ub = buf(2400, BU.UNIFORM | BU.COPY_DST); G.ubM = buf(2400, BU.UNIFORM | BU.COPY_DST); G.units = buf(1024, BU.UNIFORM | BU.COPY_DST); G.panoU = buf(1056, BU.UNIFORM | BU.COPY_DST); G.postU = buf(16, BU.UNIFORM | BU.COPY_DST);
+  G.ub = buf(5600, BU.UNIFORM | BU.COPY_DST); G.ubM = buf(5600, BU.UNIFORM | BU.COPY_DST); G.units = buf(1024, BU.UNIFORM | BU.COPY_DST); G.panoU = buf(1056, BU.UNIFORM | BU.COPY_DST); G.postU = buf(16, BU.UNIFORM | BU.COPY_DST);
   G.meshes = W.instancedMeshes(); G.vb = buf(SLOTS * W.MAXV * W.STRIDE + G.meshes.vb.byteLength, BU.VERTEX | BU.COPY_DST); G.ib = buf(SLOTS * W.MAXI * 2 + G.meshes.ib.byteLength, BU.INDEX | BU.COPY_DST); G.rooms = buf((SLOTS * 5 + MAXPARTS + 1) * W.INST * 4, BU.VERTEX | BU.COPY_DST); 
   G.dev.queue.writeBuffer(G.vb, SLOTS * W.MAXV * W.STRIDE, G.meshes.vb); G.dev.queue.writeBuffer(G.ib, SLOTS * W.MAXI * 2, G.meshes.ib);
-  const g3 = [NX * VR, VY, NZ * VR];
+  const g3 = [NX * VR, VY * 3, NZ * VR];      // three decks: yours, the one above and the one below
   G.vox = tex(g3, 'rgba8unorm', TB | CD, D3); G.pA = tex(g3, 'rgba16float', TB | CD, D3); G.pB = tex(g3, 'rgba16float', TB | CD, D3);
   G.sA = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3); G.sB = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3);
-  G.field = tex([NX * FR, NZ * FR], 'rgba8unorm', TB | CD); G.fog = tex(G.Qs.fog, 'rgba8unorm', TB | SB, D3); G.fog0 = tex([1, 1, 1], 'rgba16float', TB, D3); G.far = tex([W.FARW, W.FARH], 'rgba8unorm', TB | CD); G.mir0 = tex([1, 1], 'rgb10a2unorm', TB);
+  G.field = tex([NX * FR, NZ * FR, 3], 'rgba8unorm', TB | CD); G.fog = tex(G.Qs.fog, 'rgba8unorm', TB | SB, D3); G.fog0 = tex([1, 1, 1], 'rgba16float', TB, D3); G.far = tex([W.FARW, W.FARH], 'rgba8unorm', TB | CD); G.mir0 = tex([1, 1], 'rgb10a2unorm', TB);
   G.sun = tex([2048, 256], 'depth16unorm', TB | RA | CD); G.sunBase = tex([2048, 256], 'depth16unorm', RA | TU.COPY_SRC); G.flash = tex([G.Qs.flash, G.Qs.flash], 'depth16unorm', TB | RA);
   G.pano = tex(G.Qs.pano, 'rgba16float', TB | SB);
   const mips = Math.log2(G.Qs.mat) + 1; G.mA = tex([G.Qs.mat, G.Qs.mat, 7], 'rgba8unorm', TB | SB, { mipLevelCount: mips }); G.mN = tex([G.Qs.mat, G.Qs.mat, 6], 'rgba8unorm', TB | SB, { mipLevelCount: mips });
@@ -33,14 +33,14 @@ export async function setup(progress) {
   // One bind group with everything a scene shader can read.
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, fc = F | C;
   const t = (viewDimension = '2d', sampleType = 'float') => ({ texture: { viewDimension, sampleType } }), smp = type => ({ sampler: { type } });
-  const defs = [{ buffer: {} }, smp('filtering'), smp('filtering'), smp('filtering'), smp('comparison'), t('3d'), t('3d'), t('3d'), t('2d-array'), t('2d-array'), t(), t('2d', 'depth'), t('2d', 'depth'), t('3d'), t(), t(), t(), smp('filtering')];
+  const defs = [{ buffer: {} }, smp('filtering'), smp('filtering'), smp('filtering'), smp('comparison'), t('3d'), t('3d'), t('3d'), t('2d-array'), t('2d-array'), t('2d-array'), t('2d', 'depth'), t('2d', 'depth'), t('3d'), t(), t(), t(), smp('filtering')];
   // Vertex shaders may read the uniforms only. With textures here too, all geometry waits for the light update: +0.7 ms on a Mali-G52, even unused.
   const sceneL = G.dev.createBindGroupLayout({ entries: defs.map((d, binding) => ({ binding, visibility: binding ? fc : V | fc, ...d })) });
   const depthL = G.dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: V, buffer: {} }] });
-  const L = 'linear', cl = 'clamp-to-edge';
-  const matS = maxAnisotropy => G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), sMat = matS(G.Qs.aniso), sMat1 = matS(1), sGrid = G.dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: cl, addressModeW: 'repeat' });
+  const L = 'linear';
+  const matS = maxAnisotropy => G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), sMat = matS(G.Qs.aniso), sMat1 = matS(1), sGrid = G.dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
   G.sLin = G.dev.createSampler({ magFilter: L, minFilter: L }); const sLinW = G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat' }); const sCmp = G.dev.createSampler({ magFilter: L, minFilter: L, compare: 'less-equal' });
-  const scene = (fog, ub = G.ub, mirror = G.mir0.createView(), mat = sMat) => G.dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, mat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView(), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano.createView(), mirror, G.far.createView(), sLinW].map((resource, binding) => ({ binding, resource })) });
+  const scene = (fog, ub = G.ub, mirror = G.mir0.createView(), mat = sMat) => G.dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, mat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView({ dimension: '2d-array' }), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano.createView(), mirror, G.far.createView(), sLinW].map((resource, binding) => ({ binding, resource })) });
   G.makeScene = (v, plain) => scene(G.fog, G.ub, v, plain ? sMat1 : sMat); G.bgMirror = scene(G.fog0, G.ubM); G.makeRefl = ub => scene(G.fog0, ub); G.bgCompute = scene(G.fog0); G.bgDepth = G.dev.createBindGroup({ layout: depthL, entries: [{ binding: 0, resource: { buffer: G.ub } }] });
 
   const [mScene, mDepth, mProbe, mFog, mPano, mMat, mMip, mPost] = await Promise.all([['scene', S.half(G.half) + S.SCENE], ['depth', S.DEPTH], ['probes', S.PROBES], ['fog', S.FOG], ['pano', S.PANO], ['materials', S.MATERIALS], ['mips', S.MIPS], ['post', S.half(G.half ? 1 : 0) + S.POST]].map(a => shader(...a)));
@@ -83,7 +83,7 @@ export async function setup(progress) {
 async function hits(module, vtx, layout, sceneL) {
   const dev = G.dev, F = GPUShaderStage.FRAGMENT, N = 128, mips = 8, add = 'add', depth = { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' }, multisample = { count: 4 };
   G.tanks = buf(6 * 48, BU.VERTEX | BU.COPY_DST); G.panes = buf(FX.panes * FX.paneVerts * 64, BU.VERTEX | BU.COPY_DST); const paneL = G.paneL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: {} }, { binding: 1, visibility: F, sampler: {} }] });
-  G.ubR = buf(2400, BU.UNIFORM | BU.COPY_DST); G.bgRefl = G.makeRefl(G.ubR); G.reflKey = ''; G.bgPane = dev.createBindGroup({ layout: paneL, entries: [{ binding: 0, resource: G.mir0.createView() }, { binding: 1, resource: G.sLin }] });
+  G.ubR = buf(5600, BU.UNIFORM | BU.COPY_DST); G.bgRefl = G.makeRefl(G.ubR); G.reflKey = ''; G.bgPane = dev.createBindGroup({ layout: paneL, entries: [{ binding: 0, resource: G.mir0.createView() }, { binding: 1, resource: G.sLin }] });
   G.fish = buf(768, BU.UNIFORM | BU.COPY_DST); const tankT = tex([256, 256, 4], 'rgba8unorm', TU.TEXTURE_BINDING | TU.STORAGE_BINDING, { mipLevelCount: 7 }), tankL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: { viewDimension: '2d-array' } }, { binding: 1, visibility: F, sampler: {} }, { binding: 2, visibility: F, buffer: {} }] });
   G.bgTank = dev.createBindGroup({ layout: tankL, entries: [{ binding: 0, resource: tankT.createView({ dimension: '2d-array' }) }, { binding: 1, resource: dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' }) }, { binding: 2, resource: { buffer: G.fish } }] });
   G.markV = buf(FX.marks * FX.verts * 36, BU.VERTEX | BU.COPY_DST); G.bits = buf(FX.bits * 48, BU.VERTEX | BU.COPY_DST);

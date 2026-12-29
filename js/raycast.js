@@ -3,7 +3,8 @@
 import * as W from './world.js';
 import { bounds, RUN } from './mesh.js';
 import { KINDS } from './props.js';
-import { slots, G } from './state.js';
+import { pages, G } from './state.js';
+import { deck } from './deck.js';
 import { live, partRow, partMoves } from './objects.js';
 import { doors } from './doors.js';
 
@@ -32,17 +33,17 @@ function cast(S, ox, oy, oz, dx, dy, dz, best) { // origin and direction in mesh
 // Where a moving part is now: [x, y, z, cos, sin], or null once it is gone. `at` is what a hit stores to remember the part.
 const P = [0, 0, 0, 1, 0];
 export function poseOf(at) {
-  if (at.door) { const d = at.door, m = (at.h ? 1 : -1) * d.s; if (!d.has || d.i !== at.i || d.j !== at.j) return null; P[0] = d.i * RS + (d.ax ? m : 0); P[1] = 0; P[2] = d.j * RS + (d.ax ? 0 : m); P[3] = 1; P[4] = 0; return P; }
+  if (at.door) { const d = at.door, m = (at.h ? 1 : -1) * d.s; if (!d.has || d.i !== at.i || d.j !== at.j) return null; P[0] = d.i * RS + (d.ax ? m : 0); P[1] = (d.d - deck.d) * 4; P[2] = d.j * RS + (d.ax ? 0 : m); P[3] = 1; P[4] = 0; return P; }
   if (!at.o.alive) { const o = live.find(o => o.id === at.o.id); if (!o) return null; at.o = o; } return partRow(at.o, at.k, P);
 }
 export function raycast(o, d, far = 60) { // o, d: world space, d of length 1. Returns null or { t, p, n, surface, colour, at, shape, i, j }
   let best = far, S = null, hit = 0, at = null, room = null;
-  for (const s of slots) { if (!s.ready || s.out) continue; const x = o[0] - s.i * RS, z = o[2] - s.j * RS;
+  for (const s of pages) { if (!s.ready || s.out) continue; const x = o[0] - s.i * RS, y = o[1] - (s.d - deck.d) * 4, z = o[2] - s.j * RS;
     let t0 = 0, t1 = best; for (const [q, w, a, b] of [[x, d[0], -.4, RS + .4], [z, d[2], -.4, RS + .4]]) { const k = 1 / (w || 1e-9), u = (a - q) * k, v = (b - q) * k; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); } if (t0 > t1) continue;
-    const t = cast(s.shape, x / U, o[1] / U, z / U, d[0] / U, d[1] / U, d[2] / U, best); if (t < best) { best = t; S = s.shape; hit = tri; room = s; } }
+    const t = cast(s.shape, x / U, y / U, z / U, d[0] / U, d[1] / U, d[2] / U, best); if (t < best) { best = t; S = s.shape; hit = tri; room = s; } }
   const part = (shape, m, where) => { const x = o[0] - m[0], z = o[2] - m[2], c = m[3], s = m[4], t = cast(shape, (c * x - s * z) / U, (o[1] - m[1]) / U, (s * x + c * z) / U, (c * d[0] - s * d[2]) / U, d[1] / U, (s * d[0] + c * d[2]) / U, best); if (t < best) { best = t; S = shape; hit = tri; at = where; } };
   const near = (x, y, z, r) => { const a = x - o[0], b = y - o[1], c = z - o[2], t = a * d[0] + b * d[1] + c * d[2]; return t > -r && t < best + r && a * a + b * b + c * c - t * t < r * r; };
-  for (const e of doors) if (e.has && slots[e.id].ready && near(e.i * RS + (e.ax ? 3 : 0), 1.5, e.j * RS + (e.ax ? 0 : 3), 2.2)) for (const h of [0, 1]) { const a = { door: e, h, i: e.i, j: e.j }; part(partShape(G.meshes.doors[(W.themeOf(e.i, e.j) * 2 + e.ax / 2) * 2 + h]), poseOf(a), a); }
+  for (const e of doors) if (e.has && pages[e.id].ready && near(e.i * RS + (e.ax ? 3 : 0), 1.5 + (e.d - deck.d) * 4, e.j * RS + (e.ax ? 0 : 3), 2.2)) for (const h of [0, 1]) { const a = { door: e, h, i: e.i, j: e.j }; part(partShape(G.meshes.doors[(e.theme * 2 + e.ax / 2) * 2 + h]), poseOf(a), a); }
   for (const e of live) { const K = KINDS[e.k]; if (!K.parts.length || !near(e.x, e.y + K.h / 2, e.z, Math.hypot(K.hx, K.hz, K.h / 2) + (partMoves(e) ? .7 : .1))) continue; K.parts.forEach((q, k) => { if (q.inside && !e.t || q.lit !== undefined && q.lit !== !!e.lit) return; const a = { o: e, k }; part(partShape(G.meshes.props[q.mesh]), poseOf(a), a); }); }
   for (const f of extra) { const h = f(o, d, best); if (h) return { ...h, i: Math.floor(h.p[0] / RS), j: Math.floor(h.p[2] / RS) }; }   // so far only panes, which are always nearest when they are hit at all
   if (!S) return null;

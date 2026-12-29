@@ -5,7 +5,7 @@ import { body } from './body.js';
 import { RS } from './world.js';
 import { clamp } from './maths.js';
 import { BUILD } from './config.js';
-import { cam, st, orbs, info, G, $, SLOTS } from './state.js';
+import { cam, st, orbs, info, G, $, RING } from './state.js';
 import { vis } from './rooms.js';
 import { frame } from './frame.js';
 import { resetBots } from './bots.js';
@@ -39,7 +39,7 @@ export function hud() {
   $('bDuck').setAttribute('aria-pressed', body.want); showAction();
   showPlace(); $('fps').textContent = Math.round(1000 / ema); if (menu.tab !== 'tests') return;
   const g = Object.entries(info.gpu), tot = g.reduce((a, b) => a + b[1], 0), row = (a, b, w) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); if (w != null) { const i = document.createElement('i'); i.style.width = clamp(w * 100, 1, 100) + '%'; r.append(i); } return r; };
-  $('stats').replaceChildren(row('Resolution', `${G.w} × ${G.h}`), row('Rooms drawn', `${vis.length} of ${SLOTS}`), row('Triangles', Math.round(info.tris / 100) / 10 + 'k'), row('Scene draw calls', String(info.draws)), row('Probes updated per frame', (info.units * 2304).toLocaleString('en')));
+  $('stats').replaceChildren(row('Resolution', `${G.w} × ${G.h}`), row('Rooms drawn', `${vis.length} of ${RING}`), row('Triangles', Math.round(info.tris / 100) / 10 + 'k'), row('Scene draw calls', String(info.draws)), row('Probes updated per frame', (info.units * 2304).toLocaleString('en')));
   $('gpu').replaceChildren(...(G.hasTime && g.length ? [...g.map(([k, v]) => row(k, v.toFixed(2) + ' ms', v / Math.max(tot, 1))), row('GPU total', tot.toFixed(2) + ' ms')] : [row('GPU timers', 'not offered by this browser')]));
 }
 export function benchStart() {

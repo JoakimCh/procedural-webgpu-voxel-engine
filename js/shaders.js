@@ -2,13 +2,15 @@
 
 import { RS, VR, VY, NX, NZ, OPEN, DOOR, ARCH, WIN, GAP, SHUT } from './world.js';
 import { INSET } from './deck.js';
+import { RING } from './state.js';
 
 // The world's layout, written into the shaders from world.js so it is defined once.
 const f = x => x.toFixed(4), shape = t => `vec4f(${OPEN[t].map(f).join(', ')})`;
 const LAYOUT = `
 const RS = ${f(RS)}; const INSET = ${f(INSET)}; const NX = ${NX}; const NZ = ${NZ};    // room size (m), loaded rooms
-const VOX = vec3i(${NX * VR}, ${VY}, ${NZ * VR});           // voxel window
-const GRID = vec3f(${f(NX * RS)}, ${f(VY / 4)}, ${f(NZ * RS)});   // the same in metres
+const VY = ${VY};
+const VOX = vec3i(${NX * VR}, ${VY * 3}, ${NZ * VR});           // voxel window, three decks high: y runs from -VY (the deck below) to 2 * VY
+const GRID = vec3f(${f(NX * RS)}, ${f(VY * 3 / 4)}, ${f(NZ * RS)});   // the same in metres
 const SUNR = ${f(2 * RS)};                                  // how far in the sun can reach
 `;
 
@@ -20,19 +22,19 @@ export const half = mode => (mode ? 'enable f16;\n' : '') + `const LEAN = ${mode
 
 // ---------------------------------------------------------------- shared by every scene pass
 export const COMMON = LAYOUT + /* wgsl */`
-struct Lamp { p: vec4f, c: vec4f, h: vec4f };          // p.xyz centre, c.rgb power, h.xy half size
+struct Lamp { p: vec4f, c: vec4f, h: vec4f };          // p.xyz centre, p.w = 1 once its cell is built, c.rgb power, h.xy half size, h.zw = 1 where the ceiling / floor is open
 struct U {
   vp: mat4x4f, flashVP: mat4x4f,
   cam: vec4f,        // xyz, time
   right: vec4f, up: vec4f, fwd: vec4f,                  // right.w / up.w = tan(fov/2)
   flashP: vec4f, flashD: vec4f,                         // flashP.w = on
   bounceP: vec4f, bounceC: vec4f,                       // the flashlight's one bounce light
-  sunD: vec4f, sunC: vec4f,
+  sunD: vec4f, sunC: vec4f,                             // sunC.w = which layer of the grid this deck has
   grid: vec4f,       // loaded window: min x (m), min z (m), frame number, view mode
   hull: vec4f,       // z of the ship's two outer sides on this deck, then the voxel where the ring buffer's copy starts (x, z)
   res: vec4f,        // render size, reflection steps, lamp scale
   orbP: array<vec4f,4>, orbC: array<vec4f,4>,
-  lamps: array<Lamp,${NX * NZ}>,
+  lamps: array<Lamp,${RING * 3}>,                     // the deck below, this one, the one above
   botP: vec4f, botD: vec4f, botC: vec4f,                // robot headlamp: position (w = on), direction, colour
 };
 @group(0) @binding(0) var<uniform> u: U;
@@ -45,7 +47,7 @@ struct U {
 @group(0) @binding(7) var tPB: texture_3d<f32>;         // probe: dominant light direction * strength
 @group(0) @binding(8) var tMA: texture_2d_array<f32>;   // sqrt(albedo), roughness
 @group(0) @binding(9) var tMN: texture_2d_array<f32>;   // normal.xy, height, cavity
-@group(0) @binding(10) var tField: texture_2d<f32>;     // decay: water, moss, rust, dirt
+@group(0) @binding(10) var tField: texture_2d_array<f32>; // decay: water, moss, rust, dirt. One layer per deck
 @group(0) @binding(11) var tSun: texture_depth_2d;
 @group(0) @binding(12) var tFlash: texture_depth_2d;
 @group(0) @binding(13) var tFog: texture_3d<f32>;
@@ -58,12 +60,15 @@ const PI = 3.14159265;
 const FOGR = 26.;
 fn lum(c: vec3f) -> f32 { return dot(c, vec3f(.2126, .7152, .0722)); }
 fn hash3(p: vec3u) -> vec3f { var v = p * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> vec3u(16u); v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return vec3f(v) * (1. / 4294967296.); }
+fn wrapY(p: vec3f) -> vec3f { return p / GRID + vec3f(0., u.sunC.w / 3., 0.); }   // where the light grid keeps a point
+fn up(y: f32) -> f32 { return y - 4. * floor(y * .25); }   // height above the floor of whichever deck it is on
+fn deckLayer(y: f32) -> i32 { return (i32(u.sunC.w) + i32(floor(y * .25)) + 3) % 3; }
 fn slotOf(room: vec2i) -> i32 { return ((room.x % NX) + NX) % NX + ((room.y % NZ) + NZ) % NZ * NX; }
 
 // ---- probes: irradiance / PI for a normal
 struct Pr { c: vec3f, d: vec3f, v: f32 };
 fn probe(p: vec3f) -> Pr {
-  let q = p / GRID; let a = textureSampleLevel(tPA, sGrid, q, 0.); let b = textureSampleLevel(tPB, sGrid, q, 0.);
+  let q = wrapY(p); let a = textureSampleLevel(tPA, sGrid, q, 0.); let b = textureSampleLevel(tPB, sGrid, q, 0.);
   let k = 1. / max(a.a, .02);                           // divide by validity: solid neighbours don't darken or leak
   return Pr(a.rgb * k, b.xyz * k, a.a);
 }
@@ -75,7 +80,7 @@ fn irr(s: Pr, n: vec3f) -> vec3f {                      // non-linear L1 reconst
 // ---- voxel ray march (exact grid traversal)
 struct Hit { t: f32, n: vec3f, alb: vec3f, a: f32, z: f32 };  // a: 0 miss, .5 solid, 1 glowing; z: 1 where it left the ship
 // Where a voxel lives in the ring buffer. No division: this runs in every step of every ray.
-fn ring(c: vec3i) -> vec3i { let m = vec3i(c.x - i32(u.hull.z), c.y, c.z - i32(u.hull.w)); let k = m - select(vec3i(0), VOX, m >= VOX); return vec3i(k.x + select(0, VOX.x, k.x < 0), k.y, k.z + select(0, VOX.z, k.z < 0)); }
+fn ring(c: vec3i) -> vec3i { let m = vec3i(c.x - i32(u.hull.z), c.y + i32(u.sunC.w) * VY, c.z - i32(u.hull.w)); let k = m - select(vec3i(0), VOX, m >= VOX); return vec3i(k.x + select(0, VOX.x, k.x < 0), k.y + select(0, VOX.y, k.y < 0), k.z + select(0, VOX.z, k.z < 0)); }
 fn vox(c: vec3i) -> vec4f { return textureLoad(tVox, ring(c), 0); }
 fn leap(a: f32) -> i32 { return select(0, max(i32(a * 255. + .5) - 1, 0), a < .1); }   // empty voxels know how far away the nearest solid is
 fn trace(o: vec3f, d: vec3f, maxT: f32, steps: i32) -> Hit {
@@ -86,7 +91,7 @@ fn trace(o: vec3f, d: vec3f, maxT: f32, steps: i32) -> Hit {
     let e = c + sg * (r + 1); let q = clamp(vec3i(floor(p + d * t)), c - r, c + r); var m = vec3f(0.);
     if (tm.x <= t) { c = vec3i(e.x, q.y, q.z); m.x = 1.; } else if (tm.y <= t) { c = vec3i(q.x, e.y, q.z); m.y = 1.; } else { c = vec3i(q.x, q.y, e.z); m.z = 1.; }
     let n = -m * vec3f(sg);
-    if (c.y < 0 || c.y >= VOX.y || any(c.xz < x0) || any(c.xz >= x0 + VOX.xz)) { break; }
+    if (c.y < -VY || c.y >= 2 * VY || any(c.xz < x0) || any(c.xz >= x0 + VOX.xz)) { break; }
     let v = vox(c); if (v.a > .1 && v.a < .3) { return Hit(t * .25, n, vec3f(0.), 0., 1.); } if (v.a > .1) { return Hit(t * .25, n, v.rgb, v.a, 0.); } r = leap(v.a);
   }
   return Hit(maxT, vec3f(0.), vec3f(0.), 0., 0.);
@@ -97,7 +102,7 @@ fn blocked(o: vec3f, q: vec3f) -> bool { let e = q - o; let l = length(e); let h
 fn sunVis(p: vec3f) -> f32 {
   let t = (u.hull.y - p.z) / u.sunD.z; let q = p.xy + u.sunD.xy * t; let uv = vec2f((q.x - u.grid.x) / GRID.x, q.y * .25);
   let s = textureSampleCompareLevel(tSun, sCmp, clamp(uv, vec2f(0.), vec2f(1.)), (u.hull.y - p.z) / SUNR);
-  return select(0., s, uv.x > 0. && uv.x < 1. && q.y > .74 && q.y < 3.26 && p.z > u.hull.y - SUNR && p.z < u.hull.y);   // only between sill and lintel
+  return select(0., s, uv.x > 0. && uv.x < 1. && q.y > .74 && q.y < 3.26 && p.y > 0. && p.y < 4. && p.z > u.hull.y - SUNR && p.z < u.hull.y);   // only between sill and lintel
 }
 // ---- flashlight cone + shadow map
 fn flash(p: vec3f, soft: bool) -> vec4f {               // rgb light, a = visibility
@@ -153,7 +158,7 @@ fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: f32) -> f32 {
 // The same helpers as above, in half precision, for the shaders that run per pixel.
 struct Ph { c: H3, d: L3, v: H };
 fn probeH(p: vec3f) -> Ph {
-  let q = p / GRID; let a = H4(textureSampleLevel(tPA, sGrid, q, 0.)); let b = textureSampleLevel(tPB, sGrid, q, 0.);
+  let q = wrapY(p); let a = H4(textureSampleLevel(tPA, sGrid, q, 0.)); let b = textureSampleLevel(tPB, sGrid, q, 0.);
   let k = 1. / max(a.a, .02); return Ph(a.rgb * k, L3(b.xyz) * L(k), a.a);
 }
 fn irrH(s: Ph, n: H3) -> H3 {
@@ -185,7 +190,7 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   let T = select(normalize(cross(L3(0., 1., 0.), N0) + L3(1e-5, 0., 0.)), L3(1., 0., 0.), abs(N0.y) > .9); let B = cross(N0, T);
   var uv = i.uv; let near = clamp(1.6 - dist * .3, 0., 1.);
 
-  let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = H4(textureSample(tField, sLinW, (i.w.xz + i.home) / GRID.xz)); let vc = H4(i.c);
+  let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = H4(textureSample(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y))); let vc = H4(i.c);
   let lod = max(.5 * log2(max(dot(gx, gx), dot(gy, gy))) + f32(textureNumLevels(tMA) - 1u), 0.);
   // Parallax: slide the texture along the view by its own height. Off on low.
   if (Q > 0 && on(2) && near > 0. && !leaf) {
@@ -194,9 +199,9 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
     let hl = max(lod, log2(length(vt) * f32(textureDimensions(tMN).x) + 1.) + .5);
     for (var k = 0; k < 1 + Q; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, hl).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
   }
-  let ma = H4(textureSample(tMA, sMat, uv, layer)); let mn = H4(textureSample(tMN, sLinW, uv, layer)); let up = H(N0.y); let h = mn.b;
+  let ma = H4(textureSample(tMA, sMat, uv, layer)); let mn = H4(textureSample(tMN, sLinW, uv, layer)); let top = H(N0.y); let h = mn.b;
   // Rust and moss share one packed layer: colour ramp, normal, height. Skip it where decay and height rule both out.
-  let edge = H(max(0., .25 - abs(i.w.y - .5) * .2)); let low = select(H(smoothstep(1.7, .2, i.w.y) * .8), 1., up > .6);
+  let wy = up(i.w.y); let edge = H(max(0., .25 - abs(wy - .5) * .2)); let low = select(H(smoothstep(1.7, .2, wy) * .8), 1., top > .6);
   let rs = F.b * 1.05 - .42 - h * .5 + edge; let ms = F.g * low * 1.25 - .32 - h * .42; var rn = H4(.5);
   if (on(1) && max(rs, ms) > -.3 && !leaf && !glow) { rn = H4(textureSampleLevel(tMA, sLinW, uv * .73 + .31, 6, max(lod - .45, 0.))); }
   var micro = H2(0.); if (Q > 0 && on(2) && near > 0.) { micro = H2((textureSampleLevel(tMN, sLinW, uv * 5.3, 5, lod + 2.4).xy - .5) * near); }
@@ -207,10 +212,10 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   let metal = i.m < 3u;
   let rk = select(0., smoothstep(.0, .22, rs + (rn.b - .5) * .7), metal);
   alb = mix(alb, mix(H3(.055, .032, .022), H3(.27, .125, .06), rn.a), rk); rough = mix(rough, .85, rk); nt = mix(nt, rn.xy * 2. - 1., rk);
-  let mk = select(smoothstep(.0, .3, ms + (rn.b - .5) * .8), 0., leaf || glow || up < -.5);
+  let mk = select(smoothstep(.0, .3, ms + (rn.b - .5) * .8), 0., leaf || glow || top < -.5);
   let mg = mix(H3(.045, .075, .012), H3(.13, .17, .03), rn.b); alb = mix(alb, mg, mk); rough = mix(rough, .95, mk); nt = mix(nt, (rn.xy * 2. - 1.) * 1.7, mk);
-  var wet = H(0.); if (up > .9 && i.w.y < .27) { wet = smoothstep(.0, .2, F.r * 1.25 - .34 - h * .22) * (1. - mk * .7); }
-  let damp = clamp(F.r * 1.6, 0., 1.) * H(select(.25, 1., up > .6)); alb *= 1. - .45 * max(damp * .7, wet); rough = mix(rough, rough * .55, damp * (1. - mk));
+  var wet = H(0.); if (top > .9 && wy < .27) { wet = smoothstep(.0, .2, F.r * 1.25 - .34 - h * .22) * (1. - mk * .7); }
+  let damp = clamp(F.r * 1.6, 0., 1.) * H(select(.25, 1., top > .6)); alb *= 1. - .45 * max(damp * .7, wet); rough = mix(rough, rough * .55, damp * (1. - mk));
   rough = mix(rough, .03, wet); nt += micro * 1.2; nt *= 1. - smoothstep(.0, .55, wet); cav = mix(cav, 1., wet);
   if (wet > .01) { let q = i.w.xz; let t = u.cam.w; nt += wet * .012 * H2(vec2f(sin(q.x * 9. + t * 1.3 + sin(q.y * 5. + t)), sin(q.y * 11. - t * 1.1 + sin(q.x * 6. - t * .7))) * clamp(3. / dist, 0., 1.)); }
   if (leaf) { alb = vc.rgb * vc.rgb * 1.6; rough = .5; nt = H2(0.); cav = 1.; }
@@ -221,15 +226,15 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
     // In gaps narrower than a voxel every probe nearby is inside something solid, and the surface would turn black.
     // Towards the eye there is always open space, so borrow the light from there, dimmed as a gap would be.
     // Colour only, no direction: a second full probe lookup would cost every pixel registers.
-    if (P.v < .2) { let g = H4(textureSampleLevel(tPA, sGrid, (i.w + n0 * .1 + vec3f(V) * .4) / GRID, 0.)); let k = smoothstep(.02, .2, P.v); P.c = mix(g.rgb * (.5 / max(g.a, .1)), P.c, k); P.d *= L(k); } } var E = irrH(P, Nh); if (leaf) { E = max(E, irrH(P, -Nh) * .7); }
+    if (P.v < .2) { let g = H4(textureSampleLevel(tPA, sGrid, wrapY(i.w + n0 * .1 + vec3f(V) * .4), 0.)); let k = smoothstep(.02, .2, P.v); P.c = mix(g.rgb * (.5 / max(g.a, .1)), P.c, k); P.d *= L(k); } } var E = irrH(P, Nh); if (leaf) { E = max(E, irrH(P, -Nh) * .7); }
   let nv = H(max(dot(N, V), 0.)); let R = H3(reflect(-V, N)); let f0 = mix(.05, H(select(.05, .3, i.m == 2u)) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5H(1. - nv) * (1. - rough * .75);
   let dl = length(P.d); let Ld = P.d / max(dl, 1e-4);
   var dif = E * ao; var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) * H(max(dot(N, Ld), 0.));
   // Every floor is the same plane, so one small mirrored picture serves every puddle and glossy tile.
   let rl = H(select(.33, .5, Q > 1)); let shine = select(0., smoothstep(rl, rl * .6, rough), Q > 0);
-  if (up > .9 && i.w.y < .27) {
+  if (top > .9 && wy < .27) {
     let k = max(shine, smoothstep(.25, .75, wet)); var m = irrH(P, R) * ao;
-    if (k > 0. && on(4)) { m = mix(m, decodeH(H3(textureSampleLevel(tMirror, sLin, px / u.res.xy + vec2f(nt) * vec2f(1., -1.) * .09 * clamp(4. / dist, .2, 1.), 0.).rgb)), k); }
+    if (k > 0. && on(4) && i.w.y > 0. && i.w.y < 4.) { m = mix(m, decodeH(H3(textureSampleLevel(tMirror, sLin, px / u.res.xy + vec2f(nt) * vec2f(1., -1.) * .09 * clamp(4. / dist, .2, 1.), 0.).rgb)), k); }
     spec = mix(spec, H3(0.), wet) + m * fr;
   }
   else { spec += irrH(P, R) * fr * ao; }
@@ -240,7 +245,7 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
     let fl = flash(i.w + n0 * .012, Q > 1); let D = L3(normalize(u.flashP.xyz - i.w)); let nl = select(max(dot(N, D), 0.), abs(dot(N, D)), leaf); let fc = H3(fl.rgb) * H(nl); dif += fc; spec += fc * ggxH(N, V, D, max(rough, .08), f0);
     let b = u.bounceP.xyz - i.w; let r2 = dot(b, b); dif += H3(u.bounceC.rgb * max(dot(vec3f(N), b) / sqrt(r2) * .8 + .2, 0.) / (r2 + 1.)); }
 
-  spec = min(spec, H3(5.)); var c = alb * dif + spec; if (glow) { c = vc.rgb * H(select(5. * u.res.w * i.glow, 1.6, i.w.y < 3.)); }
+  spec = min(spec, H3(5.)); var c = alb * dif + spec; if (glow) { c = vc.rgb * H(select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }
   if (on(512)) {
   let mode = i32(u.grid.w);
   if (mode == 1) { c = dif * .5 + spec; } else if (mode == 2) { let q = vec3f(N) * .5 + .5; return vec4f(q * .9, 1.); } else if (mode == 3) { return vec4f(vec3f(encodeH(alb * 1.5)), 1.); }
@@ -411,9 +416,9 @@ fn tankOut(c: vec3f, i: TO) -> vec4f { return vec4f(encode(fog(c * 1.25 + flash(
 
 // The same rooms for the floor mirror: one texture read, plain light. Drawn small.
 @fragment fn fsMirror(i: VO) -> @location(0) vec4f {
-  let m = H3(textureSample(tMA, sLinW, i.uv, min(i.m, 5u)).rgb); let vc = H4(i.c); let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, i.w.y < 3.)); }
+  let m = H3(textureSample(tMA, sLinW, i.uv, min(i.m, 5u)).rgb); let vc = H4(i.c); let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }
   var alb = vc.rgb * vc.rgb * 1.6; if (i.m != 6u) { alb *= m * m; }
-  let F = textureSampleLevel(tField, sLinW, (i.w.xz + i.home) / GRID.xz, 0.); if (i.m < 3u) { alb = mix(alb, H3(.13, .07, .04), H(smoothstep(.25, .75, F.b))); }
+  let F = textureSampleLevel(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y), 0.); if (i.m < 3u) { alb = mix(alb, H3(.13, .07, .04), H(smoothstep(.25, .75, F.b))); }
   var E = irrH(probeH(i.w + N * .135), H3(N)) * vc.a; let ns = dot(N, u.sunD.xyz); if (i.w.z > u.hull.y - SUNR && ns > 0.) { E += H3(u.sunC.rgb * sunVis(i.w + N * .02) * ns); }
   let l = u.flashP.xyz - i.w; E += H3(flash(i.w + N * .02, false).rgb * max(dot(N, normalize(l)), 0.)); return vec4f(vec3f(encodeH(alb * E)), 1.);
 }
@@ -469,7 +474,8 @@ struct FO { @builtin(position) pos: vec4f, @location(0) d: vec3f };
     if (any(c2 < vec2i(0)) || room(c2.x, c2.y, 0).a == 0.) {
       w = o + d * t; if (w.y > .3 && w.y < 3.7 && on(128)) { c = sky(d); } break;
     }
-    if (any(c2 < lo) || any(c2 >= lo + vec2i(NX, NZ))) { let y = o.y + d.y * t; if (y > 0. && y < 4.) { c = corridor(o, d, t, c2); } break; }
+    if (any(c2 < lo) || any(c2 >= lo + vec2i(NX, NZ)) || u.lamps[NX * NZ + slotOf(c2)].p.w == 0.) { // not loaded, or not yet
+      let y = o.y + d.y * t; if (y > 0. && y < 4.) { c = corridor(o, d, t, c2); } break; }
   }
   if (u.grid.w == 0.) { c = fog(c, w, i.pos.xy); } return encode(c);
 }
@@ -499,12 +505,13 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
   let un = units[id.y / 4u]; let c = vec3i(un.xyz) + vec3i(id * vec3u(1u, 0u, 1u)) + vec3i(0, i32(id.y % 4u), 0);
   if (vox(c).a > .1) { textureStore(oA, id, vec4f(0.)); textureStore(oB, id, vec4f(0.)); return; }
   let fr = u32(u.grid.z); let s = vec3u(c + vec3i(100000)) + vec3u(0u, fr * 17u, fr * 131u);
-  let p = (vec3f(c) + .5 + (hash3(s) - .5) * .8) * .25; let room = vec2i(floor(p.xz / RS));
+  let p = (vec3f(c) + .5 + (hash3(s) - .5) * .8) * .25; let room = vec2i(floor(p.xz / RS)); let deck = (i32(floor(p.y * .25)) + 1) * NX * NZ;
 
   // Lamps in this room and through the doors: one shadow ray each to a random point on the lamp.
-  for (var k = 0; k < 5; k++) {
-    let r = room + vec2i(select(0, 3 - 2 * k, k == 1 || k == 2), select(0, 7 - 2 * k, k > 2)); if (any(r < vec2i(round(u.grid.xy / RS))) || any(r >= vec2i(round(u.grid.xy / RS)) + vec2i(NX, NZ))) { continue; }
-    let L = u.lamps[slotOf(r)]; let j = hash3(s + u32(k + 1) * 7919u) * 2. - 1.;
+  for (var k = 0; k < 7; k++) {                         // 5, 6: the same cell on the deck above and below, where there is a hole
+    var o = deck; if (k > 4) { let own = u.lamps[deck + slotOf(room)].h; if (select(own.w, own.z, k == 5) == 0.) { continue; } o += select(-1, 1, k == 5) * NX * NZ; if (o < 0 || o > 2 * NX * NZ) { continue; } }
+    let r = room + vec2i(select(0, 3 - 2 * k, k == 1 || k == 2), select(0, 7 - 2 * k, k == 3 || k == 4)); if (any(r < vec2i(round(u.grid.xy / RS))) || any(r >= vec2i(round(u.grid.xy / RS)) + vec2i(NX, NZ))) { continue; }
+    let L = u.lamps[o + slotOf(r)]; let j = hash3(s + u32(k + 1) * 7919u) * 2. - 1.;
     light(p, L.p.xyz + vec3f(j.x * L.h.x, -.02, j.y * L.h.y), L.c.rgb * u.res.w, 1., .15);
   }
   // Orbs, then a robot's headlamp. They share a loop because every call to light() is another copy of the ray march, and a phone GPU's instruction cache is small.
@@ -540,9 +547,9 @@ export const FOG = COMMON + /* wgsl */`
   let ps = .55 + .45 * pow(max(dot(d, u.sunD.xyz), 0.), 4.) * 4.; 
   for (var k = 0; k < i32(S.z); k++) {
     let e = (f32(k) + 1.) / S.z; let t1 = e * e * FOGR; let p = u.cam.xyz + d * (last + t1) * .5; let dt = t1 - last; last = t1;
-    if (p.z > u.hull.x && p.z < u.hull.y && p.y > 0. && p.y < 4.) {
+    if (p.z > u.hull.x && p.z < u.hull.y && p.y > -4. && p.y < 8.) {
       if (all(p.xz > u.grid.xy) && all(p.xz < u.grid.xy + GRID.xz)) { let s = probe(p); if (s.v > .3) { hold = s.c; } }
-      let den = .016 + .05 * exp(-(p.y - .25) * 2.2); let a = exp(-den * dt);
+      let den = .016 + .05 * exp(-(up(p.y) - .25) * 2.2); let a = exp(-den * dt);
       let L = hold * .9 + u.sunC.rgb * sunVis(p) * ps * .09 + flash(p, false).rgb * .16;
       acc += L * tr * (1. - a); tr *= a;
     }

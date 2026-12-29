@@ -1,7 +1,7 @@
 // Bookkeeping for light and the map of space: what to refresh this frame.
 import { norm } from './maths.js';
 import { SUN_DIR } from './config.js';
-import { G, st, slots } from './state.js';
+import { G, st, pages } from './state.js';
 import { vis } from './rooms.js';
 
 export const SUN = norm(SUN_DIR);
@@ -13,11 +13,11 @@ export function panoStep(enc, n) {
   const p = enc.beginComputePass(); p.setPipeline(G.pPano); p.setBindGroup(0, G.bgPano); p.dispatchWorkgroups(8, 8, list.length); p.end(); pano.done += list.length; pano.ready = pano.done >= pano.order.length;
 }
 
-export const stir = n => { for (const s of slots) s.age = s.age.map(a => Math.min(a, n)); }; // light changed: trust history less
+export const stir = n => { for (const s of pages) s.age = s.age.map(a => Math.min(a, n)); }; // light changed: trust history less
 let rrV = 0, rrA = 0, rrB = 0;
 export function probeUnits(budget) { // three quarters to rooms on screen, the rest to rooms that feed them
-  const v = vis.flatMap(({ s }) => [0, 1, 2, 3].map(q => [s, q])), a = slots.filter(s => s.ready && !s.out).flatMap(s => [0, 1, 2, 3].map(q => [s, q])), out = [], had = new Set();
-  const take = u => { const k = (u[0].i * 64 + u[0].j) * 4 + u[1]; if (had.has(k) || out.length >= budget) return; had.add(k); out.push(u); };
+  const v = vis.flatMap(({ s }) => [0, 1, 2, 3].map(q => [s, q])), a = pages.filter(s => s.ready && !s.out).flatMap(s => [0, 1, 2, 3].map(q => [s, q])), out = [], had = new Set();
+  const take = u => { const k = u[0].id * 4 + u[1]; if (had.has(k) || out.length >= budget) return; had.add(k); out.push(u); };
   const b = v.filter(([s]) => s.bot > st.frame || s.lamp.flicker), few = Math.ceil(G.Qs.units / 10); // rooms whose light never settles: a flickering lamp, a robot's headlamp or the trace of one
   if (st.run && !v.some(([s, q]) => s.age[q] < 60)) budget = Math.ceil(budget / 4) + (b.length ? few : 0); // the light has settled: rest the GPU
   // They get a small steady share. Their history must not be reset: that would wake every probe in view.

@@ -27,7 +27,7 @@ export function paintClimbs(p, D, area) {
   const box = (x, z, w, h, c) => { p.fillStyle = c; p.fillRect(x, z, w, h); }, cross = (x, z) => { p.strokeStyle = INK.broken; p.lineWidth = .7; p.beginPath(); p.moveTo(x - 1.2, z - 1.2); p.lineTo(x + 1.2, z + 1.2); p.moveTo(x + 1.2, z - 1.2); p.lineTo(x - 1.2, z + 1.2); p.stroke(); };
   each(D, area, (i, j) => { const s = D.shaftAt(i, j), X = i * 6, Z = j * 6;
     if (s?.type === 'lift') { p.fillStyle = INK.climb; for (const d of [-1, 1]) { p.beginPath(); p.moveTo(X + 1.8, Z + 3 + d * .5); p.lineTo(X + 4.2, Z + 3 + d * .5); p.lineTo(X + 3, Z + 3 + d * 2.2); p.fill(); } if (s.stuck) cross(X + 3, Z + 3); return; }
-    for (const c of D.climbsAt(i, j)) { const [x, z] = D.anchor(i, j, c.wall), side = c.wall < 2, long = c.kind === 'stairs' ? 3.4 : 1.4, out = c.wall & 1 ? -1.1 : 0; for (let e = 0; e <= 4; e++) { const o = -long / 2 + long * e / 4 - .12; side ? box(X + x + out, Z + z + o, 1.1, .24, INK.climb) : box(X + x + o, Z + z + out, .24, 1.1, INK.climb); } if (c.blocked) cross(X + x + (side ? out + .5 : 0), Z + z + (side ? 0 : out + .5)); } });
+    for (const c of D.climbsAt(i, j)) { const [x, z] = c.at, side = c.wall < 2, long = c.kind === 'stairs' ? 3.4 : 1.4, out = c.wall & 1 ? -1.1 : 0; for (let e = 0; e <= 4; e++) { const o = -long / 2 + long * e / 4 - .12; side ? box(X + x + out, Z + z + o, 1.1, .24, INK.climb) : box(X + x + o, Z + z + out, .24, 1.1, INK.climb); } if (c.blocked) cross(X + x + (side ? out + .5 : 0), Z + z + (side ? 0 : out + .5)); } });
 }
 // The crawlways: the very boxes that are cut out of the walls. Paler where they cross a corridor under its ceiling. ajar: hatches that stand open.
 export function paintCrawl(p, D, area, full = true) {

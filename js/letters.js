@@ -10,7 +10,8 @@ export function makeLetters(sceneL, module) {
   const one = { operation: 'add', srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
   return dev.createRenderPipelineAsync({ layout: dev.createPipelineLayout({ bindGroupLayouts: [sceneL, L] }), vertex: { module, entryPoint: 'vsText', buffers: [{ arrayStride: GLYPH, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'uint32' }] }] }, fragment: { module, entryPoint: 'fsText', targets: [{ format: 'rgb10a2unorm', blend: { color: one, alpha: { operation: 'add', srcFactor: 'zero', dstFactor: 'one' } } }] }, primitive: { topology: 'triangle-strip' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal', depthBias: -2, depthBiasSlopeScale: -1 }, multisample: { count: 4 } });
 }
-export const sendLetters = (id, r) => { if (r.glyphs) G.dev.queue.writeBuffer(G.text, id * MAXG * GLYPH, r.text, 0, Math.min(r.glyphs, MAXG) * GLYPH); };
+export function sendLetters(s, up) { // up: its deck, seen from yours
+  if (!s.glyphs) return; const n = s.glyphs * GLYPH, buf = up ? s.text.slice(0, n) : s.text; if (up) { const f = new Float32Array(buf); for (let k = 1; k < f.length; k += GLYPH / 4) f[k] += up * 4; } G.dev.queue.writeBuffer(G.text, s.id * MAXG * GLYPH, buf, 0, n); }
 export function drawLetters(p, vis) {
   if (!G.pText) return; let on = false; for (const { id, s, d } of vis) { if (!s.glyphs || d > 20) continue; if (!on) { on = true; p.setPipeline(G.pText); p.setBindGroup(1, G.bgText); p.setVertexBuffer(0, G.text); } p.draw(4, s.glyphs, 0, id * MAXG); }
 }

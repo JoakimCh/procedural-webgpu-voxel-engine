@@ -42,8 +42,8 @@ const share = () => FX.share[G.Qs.Q];
 function spill(o, T, f) { let s = spills.get(o.id); if (!s) spills.set(o.id, s = { x: o.x + f[0] * (T.z + .55), z: o.z + f[1] * (T.z + .55), i: Math.floor(o.x / RS), j: Math.floor(o.z / RS), d: deck.d, litres: 0, drawn: 0 }); return s; }
 // A puddle is written into the decay map the floors already read, so it reflects, darkens and soaks like every other one.
 function wet(q, s) {
-  if (q.i !== s.i || q.j !== s.j || s.d !== deck.d || !q.field) return; const r = Math.min(1.75, .2 * Math.sqrt(s.litres)), F = q.field; for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) { const dx = q.i * RS + (x + .5) / 8 - s.x, dz = q.j * RS + (z + .5) / 8 - s.z, d = Math.hypot(dx, dz) + .22 * Math.sin(dx * 4.1 + 1) * Math.sin(dz * 3.7) * r, k = clamp((r - d) / .35, 0, 1), o = (x + z * FR) * 4; if (k > 0) F[o] = Math.max(F[o], 215 * k); }
-  q.wet = true; G.dev.queue.writeTexture({ texture: G.field, origin: [mod(q.i, NX) * FR, mod(q.j, NZ) * FR] }, F, { bytesPerRow: FR * 4 }, [FR, FR]);
+  if (q.i !== s.i || q.j !== s.j || s.d !== q.d || !q.field) return; const r = Math.min(1.75, .2 * Math.sqrt(s.litres)), F = q.field; for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) { const dx = q.i * RS + (x + .5) / 8 - s.x, dz = q.j * RS + (z + .5) / 8 - s.z, d = Math.hypot(dx, dz) + .22 * Math.sin(dx * 4.1 + 1) * Math.sin(dz * 3.7) * r, k = clamp((r - d) / .35, 0, 1), o = (x + z * FR) * 4; if (k > 0) F[o] = Math.max(F[o], 215 * k); }
+  q.wet = true; G.dev.queue.writeTexture({ texture: G.field, origin: [mod(q.i, NX) * FR, mod(q.j, NZ) * FR, mod(q.d, 3)] }, F, { bytesPerRow: FR * 4 }, [FR, FR]);
 }
 export const dryAll = () => { spills.clear(); known.clear(); };   // another ship
 export function wetRoom(q) { for (const s of spills.values()) if (s.drawn) wet(q, s); }   // a room came back: so do its puddles

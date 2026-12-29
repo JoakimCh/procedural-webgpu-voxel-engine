@@ -4,7 +4,8 @@ import { mod } from './maths.js';
 import { roomId } from './deck.js';
 import { EYE } from './config.js';
 
-export const SLOTS = NX * NZ, $ = id => document.getElementById(id);
+// RING: the loaded window on the deck you are on. SIDE: how many cells of the deck above, and of the one below, can be there as well.
+export const RING = NX * NZ, SIDE = 8, SLOTS = RING + 2 * SIDE, $ = id => document.getElementById(id);
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
 export const G = {};                          // GPU objects, plus dev, canvas, ctx, fmt, qn (quality name), Qs (its settings), hasTime
 export const grid = { i0: 1e9, j0: 1e9, sunDirty: true, sunRooms: true, inbox: [], pending: new Set() };   // the loaded window: first cell along and across, and cells on their way
@@ -13,12 +14,14 @@ export const info = { gpu: {}, tris: 0, draws: 0 };
 export const cam = { x: 0, y: EYE, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0 }, input = { mx: 0, mz: 0 }, keys = {};
 export const st = { flash: false, lamps: 1, lampT: 1, view: 0, tour: true, scale: 1, t: 0, frame: 0, bench: null, run: false, cap: true, robots: true, animals: true, mini: true, bot: false, lens: [1, 1] };
 export const orbs = [0, 1, 2, 3].map(() => ({ on: 0, p: [0, 0, 0], v: [0, 0, 0], c: [0, 0, 0] }));
-export const slots = Array.from({ length: SLOTS }, () => ({ i: 1e9, j: 1e9, ready: false, out: false, ni: 0, vox: null, lamp: null, age: [0, 0, 0, 0] }));
+// A slot holds one built cell and keeps its place in the GPU's buffers (id) for good. slots: this deck's, by place in the ring; sides: the few on
+// the decks above (1) and below (-1), same order, null where there is none. When you cross to another deck they only change lists.
+export const pages = Array.from({ length: SLOTS }, (_, id) => ({ id, d: 0, i: 1e9, j: 1e9, ready: false, out: false, ni: 0, vox: null, lamp: null, age: [0, 0, 0, 0] }));
 
-export const slotOf = (i, j) => slots[mod(i, NX) + mod(j, NZ) * NX];
-export const here = (s, i, j) => s.i === i && s.j === j && s.ready && !s.out;   // is this cell of the ship loaded there?
+export const slots = pages.slice(0, RING), spare = pages.slice(RING), sides = { [-1]: Array(RING).fill(null), 1: Array(RING).fill(null) };
+export const ringOf = (i, j) => mod(i, NX) + mod(j, NZ) * NX, listOf = up => up ? sides[up] : slots, slotOf = (i, j, up = 0) => listOf(up)?.[ringOf(i, j)];
+export const here = (s, i, j) => !!s && s.i === i && s.j === j && s.ready && !s.out;   // is this cell of the ship loaded there?
 export const loaded = (i, j, m = 0) => i >= grid.i0 + m && i < grid.i0 + NX - m && j >= grid.j0 + m && j < grid.j0 + NZ - m && roomId(i, j) >= 0;
 export function solid(x, y, z) {
-  const vx = Math.floor(x * 4), vy = Math.floor(y * 4), vz = Math.floor(z * 4); if (vy < 0 || vy >= VY) return true;
-  const i = Math.floor(vx / VR), j = Math.floor(vz / VR), s = slotOf(i, j); return !here(s, i, j) || s.vox[((vx - i * VR) + VR * (vy + VY * (vz - j * VR))) * 4 + 3] > 127;
+  const vx = Math.floor(x * 4), vy = Math.floor(y * 4), vz = Math.floor(z * 4), i = Math.floor(vx / VR), j = Math.floor(vz / VR), up = Math.floor(vy / VY), s = slotOf(i, j, up); return !here(s, i, j) || s.vox[((vx - i * VR) + VR * (vy - up * VY + VY * (vz - j * VR))) * 4 + 3] > 127;
 }

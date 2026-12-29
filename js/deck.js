@@ -1,6 +1,7 @@
 // THE SHIP AS THE GAME SEES IT. ship.js plans; this turns the plan into plain data, and answers what the world generator, the
 // streaming, the robots and the far view ask about one deck. The page and the worker each hold a copy of the same data.
 import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD, INSET, thickSide, deckLetter } from './ship.js';
+import { has, UP, DOWN, LANE, HOLE } from './crawl.js';
 export { INSET };
 
 export const SOLID = 0, DOOR = 1, OPENING = 2, WIN = 3, GAP = 4;     // what is between two cells. GAP: nothing, both are the same room
@@ -25,16 +26,20 @@ export const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 // newDeck(): another one beside the game's own, for a map that shows a deck you are not on.
 export function newDeck() {
 const deck = { S: null, d: 0, L: 0, W: 0, hull: [0, 0], ajar: new Set() };       // hull: z of the two outer sides where this deck is widest, metres
-let edges = null, doorAtlas = null, inside = null, hatches = null, plates = null;
+let edges = null, doorAtlas = null, inside = null, hatches = null, plates = null, holes = null; const known = [];   // known: the tables of every deck that was asked for
 const at = (i, j) => i + deck.L * (j + deck.W * deck.d), within = (i, j) => i >= 0 && j >= 0 && i < deck.L && j < deck.W;
 
 const deckName = d => deckLetter(d, deck.S.D);
-function useShip(S) { deck.S = S; deck.L = S.L; deck.W = S.W; }
-function useDeck(d) {
-  const { S } = deck, { L, W } = S; deck.d = d; inside = (i, j) => within(i, j) ? S.room[at(i, j)] : -1; doorAtlas = new Map(S.doors.filter(q => q.d === d).map(q => [(q.x + (q.ax ? 0 : 1)) * 2 + q.ax + (q.z + q.ax) * 4096, q]));   // kept under the cell on the far side, whose wall it is
+function useShip(S) { known.length = 0; deck.S = S; deck.L = S.L; deck.W = S.W; }
+function useDeck(d) { turn(d); deck.ajar.clear(); }
+// Asks something about another deck, above or below, and turns back.
+function onDeck(d, f) { if (d === deck.d) return f(); const was = deck.d; turn(d); try { return f(); } finally { turn(was); } }
+function turn(d) { deck.d = d; const t = known[d] ||= tables(d); ({ edges, doorAtlas, inside, hatches, plates, holes } = t); deck.hull = t.hull; }
+function tables(d) {
+  const { S } = deck, { L, W } = S; let edges, doorAtlas, inside, hatches, plates, hull; inside = (i, j) => within(i, j) ? S.room[at(i, j)] : -1; doorAtlas = new Map(S.doors.filter(q => q.d === d).map(q => [(q.x + (q.ax ? 0 : 1)) * 2 + q.ax + (q.z + q.ax) * 4096, q]));   // kept under the cell on the far side, whose wall it is
   plates = new Map(); for (const s of S.signs) if (s.d === d) { const c = s.x + s.z * 4096; (plates.get(c) || plates.set(c, []).get(c)).push(s); }
-  hatches = new Map(); deck.ajar.clear(); for (const h of S.crawl.hatches) if (h.d === d) { const put = (i, j, k) => { const c = i + j * 4096; (hatches.get(c) || hatches.set(c, []).get(c)).push({ h, k, inner: h.inner }); }; put(h.i, h.j, h.k); if (!h.inner) put(h.i + [-1, 1, 0, 0][h.k], h.j + [0, 0, -1, 1][h.k], h.k ^ 1); }
-  let a = W, b = 0; for (let j = 0; j < W; j++) for (let i = 0; i < L; i++) if (inside(i, j) >= 0) { a = Math.min(a, j); b = Math.max(b, j + 1); } deck.hull = [a * RS, b * RS];
+  hatches = new Map(); for (const h of S.crawl.hatches) if (h.d === d) { const put = (i, j, k) => { const c = i + j * 4096; (hatches.get(c) || hatches.set(c, []).get(c)).push({ h, k, inner: h.inner }); }; put(h.i, h.j, h.k); if (!h.inner) put(h.i + [-1, 1, 0, 0][h.k], h.j + [0, 0, -1, 1][h.k], h.k ^ 1); }
+  let a = W, b = 0; for (let j = 0; j < W; j++) for (let i = 0; i < L; i++) if (inside(i, j) >= 0) { a = Math.min(a, j); b = Math.max(b, j + 1); } hull = [a * RS, b * RS];
   edges = new Uint8Array((L + 1) * (W + 1) * 2);
   for (let j = 0; j <= W; j++) for (let i = 0; i <= L; i++) for (const ax of [0, 1]) {
     const p = ax ? inside(i, j - 1) : inside(i - 1, j), q = inside(i, j); let t = SOLID;
@@ -42,6 +47,7 @@ function useDeck(d) {
     else if (p === q) t = GAP; else { const w = doorAtlas.get(i * 2 + ax + j * 4096); t = !w ? SOLID : w.t === ARCH || w.t === GALLERY ? OPENING : DOOR; }
     edges[(i + (L + 1) * j) * 2 + ax] = t;
   }
+  return { edges, doorAtlas, inside, hatches, plates, hull, holes: new Map() };
 }
 const edge = (ax, i, j) => i < 0 || j < 0 || i > deck.L || j > deck.W ? SOLID : edges[(i + (deck.L + 1) * j) * 2 + ax];
 const roomId = (i, j) => inside(i, j), roomAt = (i, j) => deck.S.rooms[inside(i, j)];
@@ -57,10 +63,20 @@ const shaftAt = (i, j) => { const r = roomAt(i, j); return r?.shaft === undefine
 // the wall. Not where a corridor goes on: thick() says which of the four walls of a cell are like that.
 const thick = (i, j, wall) => { const t = edge(wall >> 1, i + (wall === 1), j + (wall === 3)); return thickSide(roomAt(i, j)?.type, roomAt(i + [-1, 1, 0, 0][wall], j + [0, 0, -1, 1][wall])?.type, t !== SOLID && t !== WIN); };
 const anchor = (i, j, wall) => thick(i, j, wall) ? [[INSET + .07, 3, 1], [6 - INSET - .07, 3, 3], [3.05, INSET + .07, 0], [3.05, 6 - INSET - .07, 2]][wall] : [[.32, 3, 1], [(roomId(i + 1, j) < 0 ? 5.75 : 6) - .07, 3, 3], [3.05, .32, 0], [3.05, (roomId(i, j + 1) < 0 ? 5.75 : 6) - .07, 2]][wall];
-function climbsAt(i, j) {
+const plain = (i, j, d) => onDeck(d, () => [0, 1, 2, 3].filter(k => edge(k >> 1, i + (k === 1), j + (k === 3)) === SOLID));   // a flight needs a wall without openings on both of its decks
+// at: where it stands, the anchor of its wall. Where the hull ends sooner on one of its two decks, that one counts for both.
+function climbsAt(i, j) { const { d } = deck, all = flights(i, j); for (const c of all) { const p = anchor(i, j, c.wall), q = onDeck(d + (c.up ? 1 : -1), () => anchor(i, j, c.wall)), inner = c.wall & 1 ? Math.min : Math.max; c.at = [inner(p[0], q[0]), inner(p[1], q[1]), p[2]]; } return all; }
+function flights(i, j) {
   const { S, d } = deck, r = roomAt(i, j); if (!r) return []; const out = S.ladders.filter(l => l.x === i && l.z === j && (l.d === d || l.d === d - 1)).map(l => ({ kind: 'ladder', wall: l.side < 0 ? 2 : 3, up: l.d === d, blocked: false })), s = r.shaft === undefined ? null : S.shafts[r.shaft]; if (!s) return out;
-  const free = [0, 1, 2, 3].filter(k => edge(k >> 1, i + (k === 1), j + (k === 3)) === SOLID), kind = s.type === 'stairs' ? 'stairs' : 'ladder', put = (low, up) => { if (free.length) out.push({ kind, wall: free[low % 2 % free.length], up, blocked: s.blocked.includes(low) }); };   // every second flight is on the other wall, so the way up and the way down never meet
+  const kind = s.type === 'stairs' ? 'stairs' : 'ladder', put = (low, up) => { const free = plain(i, j, low).filter(k => plain(i, j, low + 1).includes(k)); if (free.length) out.push({ kind, wall: free[low % 2 % free.length], up, blocked: s.blocked.includes(low) }); };   // every second flight is on the other wall, so the way up and the way down never meet
   if (s.to > d) put(d, true); if (s.from < d) put(d - 1, false); return out;
+}
+// The holes in a cell's floor and ceiling (up), in metres within the cell: where stairs and ladders go through, and the shafts behind the walls (inner).
+function holesAt(i, j) {
+  const key = i + j * 4096; let out = holes.get(key); if (out) return out; holes.set(key, out = []); const r4 = v => Math.round(v * 4) / 4;
+  for (const c of climbsAt(i, j)) { const a = c.at, [u0, u1, v] = c.kind === 'stairs' ? [-.5, 1.25, 1.2] : [-.5, .5, .95], p = local(a, u0, 0), q = local(a, u1, v); out.push({ up: c.up, x0: r4(Math.min(p[0], q[0])), x1: r4(Math.max(p[0], q[0])), z0: r4(Math.min(p[1], q[1])), z1: r4(Math.max(p[1], q[1])), c }); }
+  const b = crawlAt(i, j); if (b) for (let k = 0; k < 4; k++) for (const [bit, up] of [[UP, true], [DOWN, false]]) if (has(b, bit, k)) { const [e, f] = LANE[k & 1], [g, h] = HOLE; out.push({ up, inner: true, ...(k < 2 ? { x0: e, x1: f, z0: g, z1: h } : { x0: g, x1: h, z0: e, z1: f }) }); }
+  return out;
 }
 // The line the feet follow, from one deck's floor to the next, in the wall's own frame: [along, out, height].
 
@@ -81,6 +97,6 @@ function start() {
   for (const r of S.rooms) { const s = (nice[r.type] || 0) + (r.lamps === 'on' ? 6 : 0) + Math.min(r.growth, .6) * 8 - (r.state === 'flooded' || r.state === 'burnt' ? 8 : 0) + (r.d ? 1 : 0) + hash(r.id, 1, S.seed); if (s > bs) { bs = s; best = r; } }
   return { room: best, d: best.d, i: best.x + (best.w >> 1), j: best.z + (best.h >> 1) };
 }
-  return { deck, deckName, useShip, useDeck, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt };
+  return { deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt };
 }
-export const { deck, deckName, useShip, useDeck, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt } = newDeck();
+export const { deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt } = newDeck();

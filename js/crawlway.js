@@ -27,14 +27,14 @@ function exit(h) {
   carry([[cam.x, cam.y, cam.z], [x, LOW, z], [x, SQUEEZE, z], [f.x + f.n[0] * .3, SQUEEZE, f.z + f.n[1] * .3], [f.x + f.n[0] * .75, EYE, f.z + f.n[1] * .75]], () => { leave(); cam.y = EYE; rest = true; });
 }
 function change(i, j, k, up) { // the shaft goes on through the deck
-  const [x, z] = shaft(i, j, k), { yaw, pitch } = cam; carry(up ? [[cam.x, cam.y, cam.z], [x, LOW, z], [x, 3.9, z]] : [[cam.x, cam.y, cam.z], [x, LOW, z], [x, SQUEEZE, z]], () => { on = { path: null, wait: true }; travel.go(deck.d + (up ? 1 : -1), () => { Object.assign(cam, { x, z, y: up ? SQUEEZE : 3.6, yaw, pitch, vx: 0, vz: 0 }); carry([[x, cam.y, z], [x, LOW, z]], free); }); });
+  const [x, z] = shaft(i, j, k), way = up ? 4 : -4; carry([[cam.x, cam.y, cam.z], [x, LOW, z], [x, LOW + way, z]], free);
 }
 const here = () => { const i = Math.floor(cam.x / 6), j = Math.floor(cam.z / 6), bits = crawlAt(i, j); for (let k = 0; k < 4; k++) if (has(bits, SHAFT, k)) { const [x, z] = shaft(i, j, k); if (Math.hypot(cam.x - x, cam.z - z) < .85) return { i, j, k, bits }; } return null; };
 const near = () => { let best = null, bd = 1.7; const i = Math.floor(cam.x / 6), j = Math.floor(cam.z / 6); for (const { h } of hatchesAt(i, j)) { const f = face(h), dx = f.x - cam.x, dz = f.z - cam.z, d = Math.hypot(dx, dz); if (d < bd && dx * f.n[0] + dz * f.n[1] < 0) { bd = d; best = { h, f, d }; } } return best; };
 
 // ---- what the label and its buttons say (travel.js)
 export function crawlWays() {
-  if (on) { if (on.path || on.wait) return []; const s = here(); if (!s) return []; const out = hatchesAt(s.i, s.j).filter(q => q.k === s.k).map(({ h }) => [`Out to ${place(h)}`, () => exit(h)]); if (has(s.bits, UP, s.k)) out.push([`Up to deck ${deckName(deck.d + 1)}`, () => change(s.i, s.j, s.k, true)]); if (has(s.bits, DOWN, s.k)) out.push([`Down to deck ${deckName(deck.d - 1)}`, () => change(s.i, s.j, s.k, false)]); return out; }
+  if (on) { if (on.path) return []; const s = here(); if (!s) return []; const out = hatchesAt(s.i, s.j).filter(q => q.k === s.k).map(({ h }) => [`Out to ${place(h)}`, () => exit(h)]); if (has(s.bits, UP, s.k)) out.push([`Up to deck ${deckName(deck.d + 1)}`, () => change(s.i, s.j, s.k, true)]); if (has(s.bits, DOWN, s.k)) out.push([`Down to deck ${deckName(deck.d - 1)}`, () => change(s.i, s.j, s.k, false)]); return out; }
   const n = near(), o = n && thing(n.h); return o && o.t > .75 ? [['Crawl in', () => { if (!on) enter(n.h); }]] : [];
 }
 export function crawlTip() {
@@ -46,12 +46,12 @@ export function freed(e) { const o = e.at?.o; if (o?.k === 'hatch' && o.jam && e
 const clear = (x, z) => ![[BODY, BODY], [BODY, -BODY], [-BODY, BODY], [-BODY, -BODY]].some(([a, b]) => solidStill(x + a, 3.1, z + b) || solidStill(x + a, 3.6, z + b));
 export function moveCrawl(dt, v) {
   if (seen !== objects.version) { seen = objects.version; deck.ajar.clear(); for (const o of live) if (o.k === 'hatch' && o.t > 0) deck.ajar.add(o.hatch); }   // which hatches can be seen through
-  if (st.tour) { if (on) { leave(); cam.y = EYE; } return false; } if (on?.wait || travel.busy) return !!on;
+  if (st.tour) { if (on) { leave(); cam.y = EYE; } return false; } if (travel.busy) return !!on;
   const sp = Math.hypot(...v); if (!on) { // walk into an open hatch
     if (sp < .3) rest = false; const n = !rest && sp > .5 ? near() : null, o = n && n.d < .62 && thing(n.h); push = o && o.t > .75 && -(v[0] * n.f.n[0] + v[1] * n.f.n[1]) / sp > .7 ? push + dt : 0; if (push < .2) return false; push = 0; enter(n.h); return true;
   }
   if (on.path) { const { path, len } = on; on.s += SPEED * dt; if (on.s >= len.at(-1)) { const e = path.at(-1), f = on.then; Object.assign(cam, { x: e[0], y: e[1], z: e[2] }); on.path = null; f(); return true; }
-    let k = 1; while (on.s > len[k]) k++; const t = (on.s - len[k - 1]) / (len[k] - len[k - 1]), p = path[k].map((q, e) => path[k - 1][e] + (q - path[k - 1][e]) * t), g = Math.min(1, dt * 12); cam.x += (p[0] - cam.x) * g; cam.y += (p[1] - cam.y) * g; cam.z += (p[2] - cam.z) * g; cam.bob = Math.sin(on.s * 6) * .015; return true; }
+    let k = 1; while (on.s > len[k]) k++; const t = (on.s - len[k - 1]) / (len[k] - len[k - 1]), p = path[k].map((q, e) => path[k - 1][e] + (q - path[k - 1][e]) * t), g = Math.min(1, dt * 12); cam.x += (p[0] - cam.x) * g; cam.y += (p[1] - cam.y) * g; const up = cam.y > 4 ? 1 : cam.y < 0 ? -1 : 0; if (up) { if (travel.cross(up)) for (const q of path) q[1] -= up * 4; else { cam.y = up > 0 ? 4 : 0; on.s -= SPEED * dt; } } cam.z += (p[2] - cam.z) * g; cam.bob = Math.sin(on.s * 6) * .015; return true; }
   const g = 1 - Math.exp(-dt * 9), slow = PACE / Math.max(PACE, sp); cam.vx += (v[0] * slow - cam.vx) * g; cam.vz += (v[1] * slow - cam.vz) * g; cam.y = LOW;
   if (clear(cam.x + cam.vx * dt, cam.z)) cam.x += cam.vx * dt; else cam.vx = 0; if (clear(cam.x, cam.z + cam.vz * dt)) cam.z += cam.vz * dt; else cam.vz = 0;
   const go = Math.hypot(cam.vx, cam.vz); cam.walk = (cam.walk || 0) + go * dt; cam.bob = Math.sin(cam.walk * 5) * .022 * Math.min(1, go); cam.sway = Math.sin(cam.walk * 2.5) * .03 * Math.min(1, go); return true;

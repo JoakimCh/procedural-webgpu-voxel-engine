@@ -5,19 +5,19 @@ import { startMenu } from './menu.js';
 import * as W from './world.js';
 import { clamp } from './maths.js';
 import { QUALITY } from './config.js';
-import { cam, st, orbs, slots, info, G, grid, keys, solid, $, store, SLOTS } from './state.js';
+import { cam, st, orbs, slots, info, G, grid, keys, solid, $, store } from './state.js';
 import { deck, roomId, start as startOf } from './deck.js';
 import { startMini } from './minimap.js';
 import { startMap } from './bigmap.js';
 import { travel, shipPanel, savedShip } from './travel.js';
-import { startWorker, loadShip, goDeck, turnDeck, vis } from './rooms.js';
+import { startWorker, loadShip, goDeck, turnDeck, crossDeck, readyAt, vis } from './rooms.js';
 import { pano, panoInit, stir } from './light.js';
 import { setup } from './gpu.js';
 import { doors } from './doors.js';
 import { live, objects, dropAll, forget, toggle, push } from './objects.js';
 import { onImpact, impact, impacts, shoot } from './impact.js';
 import { raycast } from './raycast.js';
-import { addMark, clearMarks, marksInfo } from './marks.js';
+import { addMark, clearMarks, shiftMarks, marksInfo } from './marks.js';
 import { addDebris, clearDebris, debrisInfo } from './debris.js';
 import { breakGlass, clearPanes, mendAll, glassInfo } from './glass.js';
 import { hitWater, dryAll, waterInfo } from './water.js';
@@ -44,7 +44,7 @@ function fail(title, text) { st.run = false; $('boot').hidden = false; $('boot')
 const empty = () => { resetBots(); resetLife(); dropAll(); clearMarks(); clearDebris(); clearPanes(); };
 // Everything around the player is built and lit before it is shown.
 async function arrive(tell = () => { }) {
-  const d = G.dev; await new Promise((ok, no) => { const tick = () => { try { frame(1 / 60, true); } catch (e) { return no(e); } const r = slots.filter(s => s.ready).length / SLOTS, p = pano.ready ? 1 : pano.done / pano.order.length; tell((r + p) / 2); d.queue.onSubmittedWorkDone().then(() => r < 1 || p < 1 || grid.sunDirty || grid.sunRooms ? requestAnimationFrame(tick) : ok()); }; tick(); });
+  const d = G.dev; await new Promise((ok, no) => { const tick = () => { try { frame(1 / 60, true); } catch (e) { return no(e); } const r = slots.filter(s => s.ready).length / slots.length, p = pano.ready ? 1 : pano.done / pano.order.length; tell((r + p) / 2); d.queue.onSubmittedWorkDone().then(() => r < 1 || p < 1 || grid.sunDirty || grid.sunRooms || grid.pending.size ? requestAnimationFrame(tick) : ok()); }; tick(); });
   for (let k = 0; k < 160 / G.Qs.units; k++) frame(1 / 60, true); await d.queue.onSubmittedWorkDone();   // light settles before the first picture
 }
 // By lift, stairs or tram: another place on the ship, perhaps another deck. place: () => sets the camera once the deck is there
@@ -52,6 +52,11 @@ travel.go = async (d, place) => {
   if (travel.busy || !st.run) return; travel.busy = true; $('fade').className = 'on'; await new Promise(r => setTimeout(r, 220)); st.run = false; const dev = G.dev;
   try { empty(); goDeck(d); place(); tourStart(st.frame); await arrive(); } catch (e) { travel.busy = false; if (dev === G.dev) fail('The deck could not be loaded', e.message); return; }
   travel.busy = false; $('fade').className = ''; st.run = true; wake(); requestAnimationFrame(loop);
+};
+// On foot from one deck to the next, up (1) or down (-1), while you look: only what heights are counted from changes. False when the other side is not there yet.
+travel.cross = up => {
+  if (!readyAt(Math.floor(cam.x / 6), Math.floor(cam.z / 6), up)) return false; resetBots(); resetLife(); clearDebris(); clearPanes(); crossDeck(up);
+  const y = -up * 4; cam.y += y; for (const o of orbs) o.p[1] += y; shiftMarks(y); return true;
 };
 travel.load = async options => { if (travel.busy || !st.run) return; $('fade').className = 'on'; await loadShip(options); forget(); mendAll(); dryAll(); const s = startOf(); await travel.go(s.d, home); };
 async function start(q) {

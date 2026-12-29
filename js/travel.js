@@ -8,7 +8,7 @@ import { DEFAULTS, LIMITS, FEATURES } from './ship.js';
 import { tab, closeMenu } from './menu.js';
 import { stand, cellOf } from './game.js';
 
-export const travel = { busy: false, go: null, load: null, ways: [] };   // go(deck, place) and load(options) are filled in by main.js
+export const travel = { busy: false, go: null, cross: null, load: null, ways: [] };   // go(deck, place), cross(up) and load(options) are filled in by main.js
 const title = r => { const n = r.kind || r.name; return n[0].toUpperCase() + n.slice(1); };
 
 // What a button can do from here, as [label, action]: a lift that runs, a tram. Ladders and stairs are climbed, see climb.js.

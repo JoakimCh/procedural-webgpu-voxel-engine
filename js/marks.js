@@ -3,6 +3,7 @@
 import { FX } from './config.js';
 import { MARKS } from './surfaces.js';
 import { G } from './state.js';
+import { deck } from './deck.js';
 import { around, poseOf } from './raycast.js';
 
 const N = FX.marks, V = FX.verts, FL = 9;   // floats per vertex: position, uv, layer, normal
@@ -20,8 +21,8 @@ export function addMark(e) {
   // Texture axes: v points up on walls, because the marks are painted as if lit from above. A little tilt and a mirror flip hide the repeats.
   const n = e.local, pose = e.at ? poseOf(e.at) : null, up = Math.abs(n[1]) > .9 ? [0, 0, 1] : [0, 1, 0], t0 = unit(cross(up, n)), b0 = cross(n, t0), q = (Math.random() - .5) * .8, c = Math.cos(q), s = Math.sin(q), flip = Math.random() < .5 ? -1 : 1;
   const T = t0.map((x, k) => (x * c + b0[k] * s) * flip), B = b0.map((x, k) => x * c - t0[k] * s), slot = e.room;
-  let O; if (pose) { const x = e.p[0] - pose[0], z = e.p[2] - pose[2]; O = [pose[3] * x - pose[4] * z, e.p[1] - pose[1], pose[4] * x + pose[3] * z]; } else O = [e.p[0] - slot.i * 6, e.p[1], e.p[2] - slot.j * 6];
-  let w = 0; const deep = Math.max(.012, r * .4), offs = pose ? [0, 0, 0] : [slot.i * 6, 0, slot.j * 6];
+  let O; if (pose) { const x = e.p[0] - pose[0], z = e.p[2] - pose[2]; O = [pose[3] * x - pose[4] * z, e.p[1] - pose[1], pose[4] * x + pose[3] * z]; } else O = [e.p[0] - slot.i * 6, e.p[1] - (slot.d - deck.d) * 4, e.p[2] - slot.j * 6];
+  let w = 0; const deep = Math.max(.012, r * .4), offs = pose ? [0, 0, 0] : [slot.i * 6, (slot.d - deck.d) * 4, slot.j * 6];
   around(e.shape, ...O, r * 1.45, (a, b, c3, surface) => {
     if (surface !== e.shot) return; const fn = unit(cross(b.map((x, k) => x - a[k]), c3.map((x, k) => x - a[k]))); if (dot(fn, n) < .4) return;
     let P = [a, b, c3].map(p => { const d = p.map((x, k) => x - O[k]); return [dot(d, T) / r, dot(d, B) / r, ...p]; }); if (Math.abs(dot(a.map((x, k) => x - O[k]), fn)) > deep) return;
@@ -38,6 +39,7 @@ function follow(m, id) { // a mark on something that moves goes with it
   for (let k = id * V, e = k + m.n; k < e; k++) { const l = k * 6, x = local[l], z = local[l + 2], nx = local[l + 3], nz = local[l + 5], o = k * FL; world[o] = p[0] + p[3] * x + p[4] * z; world[o + 1] = p[1] + local[l + 1]; world[o + 2] = p[2] + p[3] * z - p[4] * x; world[o + 6] = p[3] * nx + p[4] * nz; world[o + 8] = p[3] * nz - p[4] * nx; } send(id);
 }
 export function moveMarks() { if (marksInfo.count) marks.forEach((m, id) => { if (m.n && m.at) follow(m, id); }); }
+export function shiftMarks(y) { if (marksInfo.count) marks.forEach((m, id) => { if (!m.n || m.at) return; for (let k = id * V * FL + 1, e = k + m.n * FL; k < e; k += FL) world[k] += y; send(id); }); }   // you are on another deck now: heights count from its floor
 export function clearMarks() { for (const m of marks) { m.n = 0; m.at = null; } marksInfo.count = 0; next = 0; }
 
 export function drawMarks(p, vis) { // neighbours in the ring go out as one draw call

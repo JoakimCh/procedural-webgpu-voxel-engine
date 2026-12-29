@@ -3,7 +3,7 @@
 //
 // An impact: { p, n, d, damage: 'bullet' | 'blunt' | ..., power: 0..1+, surface, colour, at, shape, i, j, answer }
 //   p point, n surface normal, d direction it came in, at: the moving part that was hit (see raycast.js), or null.
-import { decay } from './world.js';
+import { wetAt } from './water.js';
 import { FX } from './config.js';
 import { SURF, SURFACES, answer } from './surfaces.js';
 import { raycast } from './raycast.js';
@@ -15,7 +15,7 @@ export const impacts = { total: 0, ms: 0 };
 // A few per frame at most, so a burst spreads over frames instead of making one of them late.
 export function runImpacts() {
   for (let k = 0; k < FX.perFrame && queue.length; k++) { const e = queue.shift(), t = performance.now(); e.shot = e.surface;   // the mesh's own surface: a puddle may answer in its place
-    if (e.n[1] > .9 && e.p[1] < .27 && !e.at && decay(e.p[0], e.p[2])[0] * 1.25 > .55) e.surface = SURF.water; e.answer = answer(e.surface, e.damage) || {}; for (const f of listeners) f(e); impacts.total++; impacts.ms += (performance.now() - t - impacts.ms) * .1; }
+    if (e.n[1] > .9 && e.p[1] < .27 && !e.at && wetAt(e.p[0], e.p[2]) * 1.25 > .55) e.surface = SURF.water; e.answer = answer(e.surface, e.damage) || {}; for (const f of listeners) f(e); impacts.total++; impacts.ms += (performance.now() - t - impacts.ms) * .1; }
 }
 // Follow a ray to what it hits, and through what it can pass.
 export function shoot(o, d, { damage = 'bullet', power = 1, far = 60 } = {}) {

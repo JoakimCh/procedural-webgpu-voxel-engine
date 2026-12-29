@@ -126,6 +126,22 @@ One event, one table, no special cases. A tool (or a robot, or a game) calls `im
 - Loose pieces, and mirrors without a picture, follow one short ray through the voxels.
 - Measured in front of a mirror: phone (high) +1.0 ms, tablet (low) +1.9 ms, 0 when none is in view. Before the doorway search the tablet needed 2.4 ms.
 
+## Water and aquariums
+`js/water.js`, drawn by `fsTank` in `js/shaders.js`. An object kind with a `tank` holds water behind its `pane`.
+- What is inside is not geometry. Each pixel of the front glass follows its ray into the tank: refraction, the surface seen from above or below, gravel, weeds and fish. The patterns are painted into one small texture at the start (`TANKART`).
+- The CPU keeps one number per tank, the water level, plus the holes. Water drains down to the lowest hole and no further, faster the deeper the hole. Four bullets or one blow of the crowbar burst the glass.
+- The litres that ran out become a puddle in the map the floors already read, so it reflects and darkens like any other, and a shot into it splashes.
+- Fish live on the CPU (`waterOf(id).fish`), flee from hits, and end up on the gravel.
+- Quality decides the number of fish and weeds, light patterns on the walls, and bubbles.
+
+Cost in the rooms pass, standing in front of a tank / with it filling the view:
+
+| | Worked out per pixel | Painted once (now) |
+|---|---|---|
+| Phone, high | 2.0 / 3.3 ms | 0.8 / 1.0 ms |
+| Tablet, low | 2.6 / 4.7 ms | 1.1 / 1.3 ms |
+| Tablet, medium | 5.1 / 10 ms | 2.4 / 3.8 ms |
+
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:
 - Drawn as instances with the room shader; their mesh sits after the last room in the shared buffers.

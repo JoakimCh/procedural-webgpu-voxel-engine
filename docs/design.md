@@ -121,6 +121,11 @@ Some panels are missing (`recess` in `js/world.js`). The room lists them as `spo
 ### Lines
 Pipes, ducts and cable trays under the ceiling come from the plan (`lines` in `js/ship.js`, `linesAt()` in `js/deck.js`), never from chance. `js/lines.js` draws them: every system has its own lane, colour and height, the same everywhere, so lines cross without touching and go on from cell to cell. Thickness follows the number of rooms served. A line ends where it is used: air in a grille, pipes at a valve, cables in a junction box. In lifts and stairs they go up and down beside the door. Pipes on walls take the colours of what runs there. `tools/built.mjs` compares what is drawn with the plan.
 
+### Colours and floor strips
+`ZONE_COLOURS` in `js/ship.js` is the ship's only colour code. Every room has a `section`; corridors and halls take that of the district they run through. Wall bands wear the colour of where you are, a door frame that of what lies behind it (the far view too), and the maps use the same table.
+
+`js/trails.js` plans the painted strips: from every lift and stairway within 18 cells of a surgery, sickbay, lab or morgue, along `routes()`, the same ways the signs point. Each has its own lane, so strips lie side by side and stay in place from cell to cell. `tools/built.mjs` follows every piece; `tools/checks/trails.js` walks them.
+
 ### Lifts
 A shaft is empty from its lowest deck to its highest (`SHAFT` in `js/ship.js`, cut by `holesAt()`), with a wall and doors at every landing. There is one car, an object like the tram, and `shafts[k].at` in the plan says where it stands, in decks, so every map shows the same. A stuck car hangs between two decks for good.
 

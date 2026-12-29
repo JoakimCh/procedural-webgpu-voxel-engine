@@ -4,7 +4,7 @@ import { drawBodies } from './bodies.js';
 import { showLife } from './life.js';
 import { add, basis, viewProj, mod, clamp } from './maths.js';
 import { cam, st, orbs, slots, slotOf, listOf, pages, solid, info, G, grid, RING, SLOTS } from './state.js';
-import { stream, cull, vis, inSun } from './rooms.js';
+import { stream, settled, cull, vis, inSun } from './rooms.js';
 import { deck } from './deck.js';
 import { resize, reflTarget } from './gpu.js';
 import { drawTanks } from './water.js';
@@ -56,7 +56,7 @@ export function frame(dt, boot = false) {
   const depthPass = (view, pipe, list, ds, os, w, depthLoadOp = 'clear') => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp, depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list, ds, os); p.end(); };
 
   // Sun shadow in two layers. Everything at rest is drawn once and kept; while something moves, that picture is copied and only the moving things are drawn on top.
-  if ((grid.sunDirty || grid.sunRooms) && !grid.pending.size && !grid.inbox.length && (boot || st.frame & 1)) {
+  if ((grid.sunDirty || grid.sunRooms) && settled() && (boot || st.frame & 1)) {
     const D = doors.filter(d => d.has && inSun(d.j)), O = live.filter(o => sunny(o.z + 1)), swings = d => d.t > 0 && d.t < 1, moves = o => o.k === 'robot' || o.k === 'gardener' || o.awake > 0 || o.t !== o.open;
     const key = D.filter(swings).map(d => d.k) + '|' + O.filter(o => moves(o) && o.k !== 'robot' && o.k !== 'gardener').map(o => o.id), full = grid.sunRooms || key !== G.sunKey, w = tw(7, 'Sun shadow'); grid.sunDirty = grid.sunRooms = false; G.sunKey = key;
     if (full) depthPass(G.sunBase, G.pSun, slots.map(s => ({ s, id: s.id })).filter(x => x.s.ready && !x.s.out && inSun(x.s.j)), D.filter(d => !swings(d)), O.filter(o => !moves(o)), w && { querySet: G.qs, beginningOfPassWriteIndex: 14 });

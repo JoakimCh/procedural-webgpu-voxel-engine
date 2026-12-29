@@ -10,7 +10,7 @@ import { deck, roomId, start as startOf } from './deck.js';
 import { startMini } from './minimap.js';
 import { startMap } from './bigmap.js';
 import { travel, shipPanel, savedShip } from './travel.js';
-import { startWorker, loadShip, goDeck, turnDeck, crossDeck, readyAt, vis } from './rooms.js';
+import { startWorker, loadShip, goDeck, turnDeck, crossDeck, readyAt, settled, vis } from './rooms.js';
 import { pano, panoInit, stir } from './light.js';
 import { setup } from './gpu.js';
 import { doors } from './doors.js';
@@ -44,7 +44,7 @@ function fail(title, text) { st.run = false; $('boot').hidden = false; $('boot')
 const empty = () => { resetBots(); resetLife(); dropAll(); clearMarks(); clearDebris(); clearPanes(); };
 // Everything around the player is built and lit before it is shown.
 async function arrive(tell = () => { }) {
-  const d = G.dev; await new Promise((ok, no) => { const tick = () => { try { frame(1 / 60, true); } catch (e) { return no(e); } const r = slots.filter(s => s.ready).length / slots.length, p = pano.ready ? 1 : pano.done / pano.order.length; tell((r + p) / 2); d.queue.onSubmittedWorkDone().then(() => r < 1 || p < 1 || grid.sunDirty || grid.sunRooms || grid.pending.size ? requestAnimationFrame(tick) : ok()); }; tick(); });
+  const d = G.dev; await new Promise((ok, no) => { const tick = () => { try { frame(1 / 60, true); } catch (e) { return no(e); } const seen = slots.filter(s => !s.need), r = seen.filter(s => s.ready).length / seen.length, p = pano.ready ? 1 : pano.done / pano.order.length; tell((r + p) / 2); d.queue.onSubmittedWorkDone().then(() => !settled() || p < 1 || grid.sunDirty || grid.sunRooms ? requestAnimationFrame(tick) : ok()); }; tick(); });
   for (let k = 0; k < 160 / G.Qs.units; k++) frame(1 / 60, true); await d.queue.onSubmittedWorkDone();   // light settles before the first picture
 }
 // By lift, stairs or tram: another place on the ship, perhaps another deck. place: () => sets the camera once the deck is there

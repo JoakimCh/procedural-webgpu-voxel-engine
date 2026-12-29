@@ -149,9 +149,15 @@ Once the light in view has settled, only a quarter of the probe updates run. Roo
 `js/ship.js` plans a whole ship from one number; `map.html` shows it. The game does not use it yet.
 - Hull, corridors and shafts first, then districts (each near where its zone belongs), rooms, doors, lines, damp and condition.
 - Length, width and number of decks can be changed: 36 to 120 cells of 6 m, 8 to 18 cells, 2 to 9 decks.
-- Every line (air, water, power, coolant) is a way from its source to a room that needs it, along corridors, up and down only at shafts. So none stops in the middle of nowhere.
+- Every pipe (air, water, coolant) is a way from its source to a room that needs it, along corridors, up and down only at shafts. So none stops in the middle of nowhere.
 - Damp comes from wet rooms and burst water pipes, passes doors easily and walls badly, and seeps down. Rust, mould, plants and rotten wood follow from damp, daylight and what a room is made of.
-- Checked on 225 ships of nine sizes: every room can be reached, no line has a loose end, one bridge and one reactor each.
+- Shared rooms are counted by the people aboard (`per` in `ROOMS`) and spread out, so no two mess halls or gyms are neighbours.
+- Rooms that belong together are placed as one group (`with`): mess, kitchen, freezer and pantry; sickbay, surgery, pharmacy and quarantine. Those marked `inside` open only onto their parent. If a group has no space it moves; on cramped ships the last try may leave a part out.
+- `tall` rooms (hangar, reactor, engines, gardens, loading bays, cinema, atrium) are open through several decks, with gallery doors from the decks above.
+- Ships of 360 m and more with a deck below the atrium have a tram, with a stop at every crossing.
+- `js/power.js`: reactor, main switchboards, a board per district, junction boxes, a fuse per room. Each board has a second feed. Change a part's `fault`, call `settle(P)`, and exactly what hangs below it goes dark or comes back (`room.live`).
+- `js/signs.js`: location codes and signs. `D 14 P2` is deck D, 14 frames (6 m) from the bow, port side, second lane from the middle; `S` is starboard, `C` spans the middle. Direction signs come from real walking routes.
+- Checked on 200 ships of nine sizes: every room can be reached, one bridge and one reactor each. On samples of five sizes: every part of the power chain, every direction sign's route and distance, pod seats for everyone.
 
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:

@@ -68,7 +68,7 @@ export function frame(dt, boot = false) {
     const p = enc.beginComputePass({ timestampWrites: tw(1, 'Light probes') }); p.setPipeline(st.bot && G.pProbeBot || G.pProbe); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgProbe); p.dispatchWorkgroups(VR / 4, units.length, VR / 4); p.end();
     units.forEach(([s, y], k) => { for (const [a, b] of [[G.sA, G.pA], [G.sB, G.pB]]) enc.copyTextureToTexture({ texture: a, origin: [0, k * 4, 0] }, { texture: b, origin: [mod(s.i, NX) * VR, y * 4, s.j * VR] }, [VR, 4, VR]); });
   }
-  panoStep(enc, boot ? G.Qs.tiles * 6 : Math.max(1, Math.round(G.Qs.tiles * pace)), tw(2, 'Far view')); 
+  panoStep(enc, boot ? G.Qs.tiles * 6 : Math.max(1, Math.round(G.Qs.tiles * pace)), () => tw(2, 'Far view'));
   { const p = enc.beginComputePass({ timestampWrites: tw(3, 'Fog') }); p.setPipeline(G.pFog); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgFog); p.dispatchWorkgroups(Math.ceil(G.Qs.fog[0] / 8), Math.ceil(G.Qs.fog[1] / 8)); p.end(); }
   if (!boot) {
     const scene = (P, group, color, z, w, lod, list = vis, ds = near, os = things, rect = null) => {

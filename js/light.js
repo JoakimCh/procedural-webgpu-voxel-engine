@@ -8,12 +8,12 @@ import { vis } from './rooms.js';
 export const SUN = norm(SUN_DIR);
 export const pano = { a: [0, 0], cur: 0, next: -1, done: 0, k: 0, order: [], ready: false };
 export function panoInit() { const [w, h] = G.Qs.pano; pano.order = []; for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 64) pano.order.push([x, y]); const steep = ([x, y]) => { const u = ((x + 32) / (w / 2)) % 1 * 2 - 1, v = (y + 32) / h * 2 - 1; return Math.abs(v) / Math.hypot(u, v, 1 - Math.max(Math.abs(u), Math.abs(v))); }; pano.order.sort((a, b) => steep(a) - steep(b)); Object.assign(pano, { end: pano.order.length, cur: 0, next: 0, done: 0, k: 0, ready: false, a: [cam.x, cam.x] }); }
-export function panoStep(enc, n, tw) {
+export function panoStep(enc, n, tw) { // tw: called only when there is work, or an old time would be counted again
   // Re-centre after 4 m, or 9 m while no room with windows is in sight.
   if (pano.next < 0) { const win = vis.some(({ s }) => s.j === 0 || s.j === NZ - 1); if (!pano.ready || Math.abs(cam.x - pano.a[pano.cur]) < (win ? 4 : 9)) return; pano.next = 1 - pano.cur; pano.done = 0; pano.end = Math.round(pano.order.length * .75); pano.a[pano.next] = cam.x + clamp(cam.vx, -1.5, 1.5) * 2; }
   if (pano.done < pano.end) { // after the first fill, tiles looking almost straight up or down are left as they were
     const list = pano.order.slice(pano.done, Math.min(pano.end, pano.done + Math.min(n, 64))), d = new Float32Array(8 + list.length * 4); d.set([pano.a[pano.next], 0, 0, 0, ...SUN, 0]); list.forEach((q, i) => d.set(q, 8 + i * 4)); G.dev.queue.writeBuffer(G.panoU, 0, d);
-    const p = enc.beginComputePass({ timestampWrites: tw }); p.setPipeline(G.pPano); p.setBindGroup(0, G.bgPano[pano.next]); p.dispatchWorkgroups(8, 8, list.length); p.end(); pano.done += list.length; return;
+    const p = enc.beginComputePass({ timestampWrites: tw() }); p.setPipeline(G.pPano); p.setBindGroup(0, G.bgPano[pano.next]); p.dispatchWorkgroups(8, 8, list.length); p.end(); pano.done += list.length; return;
   }
   if (!pano.ready) { pano.ready = true; pano.next = -1; } // first fill; afterwards cross-fade to the new one
 }

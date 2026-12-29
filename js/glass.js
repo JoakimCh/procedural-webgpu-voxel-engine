@@ -2,7 +2,7 @@
 // A pane is a set of flat pieces. Whole, it is one piece. A hit cuts it into pieces around that very point; they stay in
 // place, each tilted a little. When it breaks, each piece is given a speed and a landing time and the GPU does the rest, as in
 // debris.js. Pieces near the edge may stay in the frame.
-import { NX, NZ, RS } from './world.js';
+import { RS } from './world.js';
 import { FX } from './config.js';
 import { SURF, SURFACES } from './surfaces.js';
 import { KINDS } from './props.js';
@@ -57,6 +57,7 @@ export function movePanes(version) { // give the nearest panes a slot
   for (const o of near) { let s = slots.find(s => s?.o.id === o.id); if (s && s.o === o) continue; const id = s ? s.id : slots.indexOf(null); s = known.get(o.id) || { cracks: 0, gone: false, bits: whole(KINDS[o.k].pane), hit: [0, 0] }; if (!s.cracks) dress(s); for (const p of s.bits) if (p.v) p.born = Math.min(p.born, st.t % 1e4 - 9) ; Object.assign(s, { o, id, f: frameOf(o) }); slots[id] = s; write(id, s); }
   glassInfo.panes = slots.filter(Boolean).length;
 }
+export const mendAll = () => known.clear();   // another ship
 export function clearPanes() { slots.fill(null); seenVersion = -1; }
 
 // Rays meet the pieces that are still in place.
@@ -65,7 +66,7 @@ extra.push((o, d, best) => { let hit = null; for (const s of slots) { if (!s) co
   best = t; hit = { t, p, n, local: n, surface: SURF.glass, colour: [.8, .85, .85], at: { pane: s }, shape: null }; } return hit; });
 
 // ---------------------------------------------------------------- drawing
-const inView = (s, vis) => vis.some(v => v.s.i === Math.floor(s.o.x / RS) && v.s.j === Math.max(0, Math.min(NZ - 1, Math.floor(s.o.z / RS))));
+const inView = (s, vis) => vis.some(v => v.s.i === Math.floor(s.o.x / RS) && v.s.j === Math.floor(s.o.z / RS));
 // The mirror worth a true reflection this frame: the nearest one that faces the eye and is on the screen.
 export function pickMirror(vp, vis) {
   let best = null, bd = 9; for (const s of slots) { if (!s || !s.f.P.mirror || s.gone || !inView(s, vis)) continue; const { c, n, P } = s.f, e = [cam.x - c[0], cam.y - c[1], cam.z - c[2]], dn = e[0] * n[0] + e[2] * n[2], d = Math.hypot(...e); if (dn < .03 || d > bd) continue;

@@ -23,22 +23,22 @@ export async function setup(progress) {
   const g3 = [NX * VR, VY, NZ * VR];
   G.vox = tex(g3, 'rgba8unorm', TB | CD, D3); G.pA = tex(g3, 'rgba16float', TB | CD, D3); G.pB = tex(g3, 'rgba16float', TB | CD, D3);
   G.sA = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3); G.sB = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3);
-  G.field = tex([NX * FR, NZ * FR], 'rgba8unorm', TB | CD); G.fog = tex(G.Qs.fog, 'rgba8unorm', TB | SB, D3); G.fog0 = tex([1, 1, 1], 'rgba16float', TB, D3); G.far = tex([W.FARN, NZ * 5], 'rgba8unorm', TB | CD); G.mir0 = tex([1, 1], 'rgb10a2unorm', TB);
+  G.field = tex([NX * FR, NZ * FR], 'rgba8unorm', TB | CD); G.fog = tex(G.Qs.fog, 'rgba8unorm', TB | SB, D3); G.fog0 = tex([1, 1, 1], 'rgba16float', TB, D3); G.far = tex([W.FARW, W.FARH], 'rgba8unorm', TB | CD); G.mir0 = tex([1, 1], 'rgb10a2unorm', TB);
   G.sun = tex([2048, 256], 'depth16unorm', TB | RA | CD); G.sunBase = tex([2048, 256], 'depth16unorm', RA | TU.COPY_SRC); G.flash = tex([G.Qs.flash, G.Qs.flash], 'depth16unorm', TB | RA);
-  G.pano = [0, 1].map(() => tex(G.Qs.pano, 'rgba16float', TB | SB));
+  G.pano = tex(G.Qs.pano, 'rgba16float', TB | SB);
   const mips = Math.log2(G.Qs.mat) + 1; G.mA = tex([G.Qs.mat, G.Qs.mat, 7], 'rgba8unorm', TB | SB, { mipLevelCount: mips }); G.mN = tex([G.Qs.mat, G.Qs.mat, 6], 'rgba8unorm', TB | SB, { mipLevelCount: mips });
 
   // One bind group with everything a scene shader can read.
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, fc = F | C;
   const t = (viewDimension = '2d', sampleType = 'float') => ({ texture: { viewDimension, sampleType } }), smp = type => ({ sampler: { type } });
-  const defs = [{ buffer: {} }, smp('filtering'), smp('filtering'), smp('filtering'), smp('comparison'), t('3d'), t('3d'), t('3d'), t('2d-array'), t('2d-array'), t(), t('2d', 'depth'), t('2d', 'depth'), t('3d'), t(), t(), t(), t(), smp('filtering')];
+  const defs = [{ buffer: {} }, smp('filtering'), smp('filtering'), smp('filtering'), smp('comparison'), t('3d'), t('3d'), t('3d'), t('2d-array'), t('2d-array'), t(), t('2d', 'depth'), t('2d', 'depth'), t('3d'), t(), t(), t(), smp('filtering')];
   // Vertex shaders may read the uniforms only. With textures here too, all geometry waits for the light update: +0.7 ms on a Mali-G52, even unused.
   const sceneL = G.dev.createBindGroupLayout({ entries: defs.map((d, binding) => ({ binding, visibility: binding ? fc : V | fc, ...d })) });
   const depthL = G.dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: V, buffer: {} }] });
   const L = 'linear', cl = 'clamp-to-edge';
-  const matS = maxAnisotropy => G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), sMat = matS(G.Qs.aniso), sMat1 = matS(1), sGrid = G.dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: cl, addressModeW: cl });
+  const matS = maxAnisotropy => G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), sMat = matS(G.Qs.aniso), sMat1 = matS(1), sGrid = G.dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: cl, addressModeW: 'repeat' });
   G.sLin = G.dev.createSampler({ magFilter: L, minFilter: L }); const sLinW = G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat' }); const sCmp = G.dev.createSampler({ magFilter: L, minFilter: L, compare: 'less-equal' });
-  const scene = (fog, ub = G.ub, mirror = G.mir0.createView(), mat = sMat) => G.dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, mat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView(), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano[0].createView(), G.pano[1].createView(), mirror, G.far.createView(), sLinW].map((resource, binding) => ({ binding, resource })) });
+  const scene = (fog, ub = G.ub, mirror = G.mir0.createView(), mat = sMat) => G.dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, mat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView(), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano.createView(), mirror, G.far.createView(), sLinW].map((resource, binding) => ({ binding, resource })) });
   G.makeScene = (v, plain) => scene(G.fog, G.ub, v, plain ? sMat1 : sMat); G.bgMirror = scene(G.fog0, G.ubM); G.makeRefl = ub => scene(G.fog0, ub); G.bgCompute = scene(G.fog0); G.bgDepth = G.dev.createBindGroup({ layout: depthL, entries: [{ binding: 0, resource: { buffer: G.ub } }] });
 
   const [mScene, mDepth, mProbe, mFog, mPano, mMat, mMip, mPost] = await Promise.all([['scene', S.half(G.half) + S.SCENE], ['depth', S.DEPTH], ['probes', S.PROBES], ['fog', S.FOG], ['pano', S.PANO], ['materials', S.MATERIALS], ['mips', S.MIPS], ['post', S.half(G.half ? 1 : 0) + S.POST]].map(a => shader(...a)));
@@ -65,7 +65,7 @@ export async function setup(progress) {
   G.pMark = G.pBits = G.pHeld = G.pPane = G.pTank = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
   { const dev = G.dev; dev.createComputePipelineAsync({ layout: pl(sceneL, probeL), compute: { module: mProbe, entryPoint: 'main', constants: { RAYS: G.Qs.rays, BOTS: 1 } } }).then(p => { if (G.dev === dev) G.pProbeBot = p; }).catch(e => console.error(e.message)); } // start-up does not wait for it
   const bg = (p, i, ...r) => G.dev.createBindGroup({ layout: p.getBindGroupLayout ? p.getBindGroupLayout(i) : p, entries: r.map((resource, binding) => ({ binding, resource })) }); G.bg = bg;
-  G.bgProbe = bg(probeL, 0, G.sA.createView(), G.sB.createView(), { buffer: G.units }); G.bgFog = bg(fogL, 0, G.fog.createView()); G.bgPano = G.pano.map(p => bg(G.pPano, 0, { buffer: G.panoU }, p.createView()));
+  G.bgProbe = bg(probeL, 0, G.sA.createView(), G.sB.createView(), { buffer: G.units }); G.bgFog = bg(fogL, 0, G.fog.createView()); G.bgPano = bg(G.pPano, 0, { buffer: G.panoU }, G.pano.createView());
 
   // Materials: written once by compute, then thrown nowhere: no image is ever downloaded.
   const enc = G.dev.createCommandEncoder(), p = enc.beginComputePass(), m1 = (x, l) => x.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 });

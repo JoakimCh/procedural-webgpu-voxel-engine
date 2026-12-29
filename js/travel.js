@@ -1,0 +1,36 @@
+// Getting about the ship: the label that says where you are, lifts, stairs and trams, and the panel for loading another ship.
+import { cam, st, $, store } from './state.js';
+import { deck, roomAt, shaftAt } from './deck.js';
+import { climbTip } from './climb.js';
+import { DEFAULTS, LIMITS, FEATURES } from './ship.js';
+import { stand, cellOf } from './game.js';
+
+export const travel = { busy: false, go: null, load: null };   // go(deck, place) and load(options) are filled in by main.js
+const title = r => { const n = r.kind || r.name; return n[0].toUpperCase() + n.slice(1); };
+
+// What a button can do from here, as [label, action]: a lift that runs, a tram. Ladders and stairs are climbed, see climb.js.
+function ways() {
+  const [i, j] = cellOf(cam), r = roomAt(i, j), s = r && shaftAt(i, j);
+  if (s?.type === 'lift') { if (!r.live || s.stuck) return []; const all = []; for (let d = s.from; d <= s.to; d++) if (d !== deck.d) all.push([`Deck ${d + 1}`, () => travel.go(d, () => stand(i, j, cam.yaw))]); return all; }
+  const T = deck.S.tram; if (r?.type === 'station' && T) return T.stops.filter(q => q.x !== i).map(q => [`Tram to ${q.name}`, () => travel.go(deck.d, () => stand(q.x, T.z, cam.yaw))]); return [];
+}
+let shown = '';
+export function showPlace() {
+  const r = roomAt(...cellOf(cam)); if (!r) return; const w = st.bench || travel.busy ? [] : ways(), tip = climbTip(), key = r.id + '|' + deck.d + '|' + tip + '|' + w.map(x => x[0]); if (key === shown) return; shown = key;
+  const [a, b] = $('where').children; a.textContent = title(r); const s = shaftAt(...cellOf(cam)); b.textContent = tip || `${r.code}, deck ${deck.d + 1}, ${r.state}${s?.stuck ? ', out of order' : ''}${r.lamps === 'on' ? '' : r.lamps === 'off' ? ', no power' : ', emergency light'}`;
+  $('ways').hidden = !w.length; $('ways').replaceChildren(...w.map(([label, f]) => { const e = document.createElement('button'); e.textContent = label; e.onclick = f; return e; }));
+}
+
+const make = (tag, o = {}, ...kids) => { const e = Object.assign(document.createElement(tag), o); e.append(...kids); return e; };
+export function savedShip() { try { return { ...DEFAULTS, ...JSON.parse(store.get('deck-ship') || '{}') }; } catch { return DEFAULTS; } }
+export function shipPanel() {
+  const F = $('shipForm'), field = {}, size = { length: ['Length', v => `${v * 6} m`], width: ['Width', v => `${v * 6} m`], decks: ['Decks', v => v] };
+  const seed = make('input', { type: 'number', min: 1, max: 999999, id: 'sSeed', inputMode: 'numeric' }), dice = make('button', { type: 'button', textContent: 'Random', onclick: () => seed.value = 1 + Math.floor(Math.random() * 99999) }); F.append(make('div', { className: 'range' }, make('label', { htmlFor: 'sSeed', textContent: 'Seed' }), seed, dice));
+  for (const k in size) { const out = make('output'), e = make('input', { type: 'range', id: 's' + k, min: LIMITS[k][0], max: LIMITS[k][1], step: k === 'width' ? 2 : 1 }); e.oninput = () => out.textContent = size[k][1](+e.value); field[k] = e; F.append(make('div', { className: 'range' }, make('label', { htmlFor: 's' + k, textContent: size[k][0] }), e, out)); }
+  F.append(make('h3', { textContent: 'With' })); const tick = {}; for (const k in FEATURES) { tick[k] = make('input', { type: 'checkbox' }); F.append(make('label', { className: 'tick' }, tick[k], FEATURES[k].name)); }
+  const fill = o => { seed.value = o.seed; for (const k in size) { field[k].value = o[k]; field[k].oninput(); } for (const k in tick) tick[k].checked = !o.without.includes(k); }, D = $('ship');
+  F.append(make('button', { type: 'button', className: 'wide', textContent: 'Back to the default ship', onclick: () => fill(DEFAULTS) }));
+  $('bShip').onclick = () => { const S = deck.S, p = { ...DEFAULTS, ...S.options }; fill(p); $('shipNow').textContent = `You are aboard ship ${S.seed}: ${S.rooms.length.toLocaleString('en')} rooms on ${S.D} decks, beds for ${S.people}${S.sleepers ? `, ${S.sleepers} asleep in cryo` : ''}.`; $('panel').close(); D.showModal(); };
+  $('shipClose').onclick = () => D.close(); D.addEventListener('click', e => { if (e.target === D) D.close(); });
+  $('shipLoad').onclick = () => { const o = { seed: Math.max(1, Math.min(999999, Math.round(+seed.value) || 1)), without: Object.keys(tick).filter(k => !tick[k].checked) }; for (const k in size) o[k] = +field[k].value; store.set('deck-ship', JSON.stringify(o)); D.close(); travel.load(o); };
+}

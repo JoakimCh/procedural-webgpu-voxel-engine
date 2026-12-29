@@ -3,25 +3,27 @@
 import * as W from './world.js';
 import { KINDS, sizeOf, cellsOf, stampProp } from './props.js';
 import { mod, clamp } from './maths.js';
-import { cam, orbs, slots, slotOf, G, grid, st, SLOTS } from './state.js';
+import { cam, orbs, slots, slotOf, here, G, grid, st, SLOTS } from './state.js';
 import { doors, openCell } from './doors.js';
-import { vis } from './rooms.js';
+import { vis, inSun } from './rooms.js';
+import { deck } from './deck.js';
 
 const { RS, VR, VY, NX, NZ } = W, EPS = .004, REACH = 2.4;
-export const SUNNY = 16.4;                 // sunlight never reaches the floor further in than this
-const inSight = o => vis.some(v => v.s.j > 1 && Math.abs(v.s.i * RS + 3 - o.x) < 5);
-export const MAXPARTS = 1400, live = [];   // live: objects in the loaded rooms
+export const sunny = z => z > deck.hull[1] - 7.6;                 // sunlight never reaches the floor further in than this
+const inSight = o => vis.some(v => inSun(v.s.j) && Math.abs(v.s.i * RS + 3 - o.x) < 5);
+export const MAXPARTS = 2000, live = [];   // live: objects in the loaded rooms
 const saved = new Map();                   // id -> object, for everything that was ever moved or opened
 export const objects = { version: 0, near: null, count: 0 };
-const roomI = o => Math.floor(o.x / RS), roomJ = o => clamp(Math.floor(o.z / RS), 0, NZ - 1);
+const roomI = o => Math.floor(o.x / RS), roomJ = o => Math.floor(o.z / RS);
 
 // ============================================================ rooms come and go
 export function dropRoom(i, j) { for (let k = live.length; k--;) if (roomI(live[k]) === i && roomJ(live[k]) === j) { live[k].alive = false; live.splice(k, 1); } objects.version++; }
 export function dropAll() { for (const o of live) o.alive = false; live.length = 0; objects.near = null; objects.version++; }
+export const forget = () => saved.clear();   // another ship
 export function loadRoom(s, list) { // returns true when the voxels from the worker no longer match
   let changed = false; const put = o => { o.alive = true; o.cells = null; live.push(o); };
   for (const o of list) { if (saved.has(o.id)) { changed = true; continue; } put({ ...o, home: o.home || [o.x, o.z], t: 0, open: 0, vx: 0, vz: 0, vy: 0 }); }
-  for (const o of saved.values()) if (!o.alive && roomI(o) === s.i && roomJ(o) === s.j) { changed = true; put(o); }
+  for (const o of saved.values()) if (!o.alive && o.d === deck.d && roomI(o) === s.i && roomJ(o) === s.j) { changed = true; put(o); }
   for (const o of live) { if (o.cells === null) { o.cells = keyOf(o); o.on = slotsOf(o); } else if (o.on.includes(s) && o.cells) changed = true; } // the last case: a neighbour's object reaches in here
   objects.version++; return changed;
 }
@@ -31,24 +33,24 @@ const keyOf = o => { const K = KINDS[o.k]; if (K.cells === false || (K.open && o
 const dirty = new Set();
 export const markDirty = s => dirty.add(s);
 const touching = (o, s) => { const z = sizeOf(o); return o.x + z.hx > s.i * RS && o.x - z.hx < s.i * RS + RS && o.z + z.hz > s.j * RS && o.z - z.hz < s.j * RS + RS; };
-const slotsOf = o => slots.filter(s => touching(o, s));
+const slotsOf = o => slots.filter(s => !s.out && touching(o, s));
 export function rebuildRooms() { // the still world, plus whatever stands in it now
   for (const s of dirty) {
-    dirty.delete(s); if (!s.ready) continue; const v = s.vox; v.set(s.base); for (const o of live) if (touching(o, s)) stampProp(v, o, s.i, s.j);
+    dirty.delete(s); if (!s.ready || s.out) continue; const v = s.vox; v.set(s.base); for (const o of live) if (touching(o, s)) stampProp(v, o, s.i, s.j);
     // Distances treat every door as shut; afterwards the open part of each doorway is cleared, unless something stands in it.
     W.distances(v); const id = slots.indexOf(s);
     for (const d of [doors[id * 2], doors[id * 2 + 1]]) if (d.has && d.cols) for (let y = 1; y < 11; y++) for (let c = 9; c < 15; c++) if (openCell(d, c)) {
       const x = d.ax ? c : 0, z = d.ax ? 0 : c; if (!live.some(o => { const q = touching(o, s) && cellsOf(o, s.i, s.j); return q && x >= q[0] && x < q[1] && y >= q[2] && y < q[3] && z >= q[4] && z < q[5]; })) v[(x + VR * (y + VY * z)) * 4 + 3] = 1;
     }
-    G.dev.queue.writeTexture({ texture: G.vox, origin: [mod(s.i, NX) * VR, 0, s.j * VR] }, v, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
+    G.dev.queue.writeTexture({ texture: G.vox, origin: [mod(s.i, NX) * VR, 0, mod(s.j, NZ) * VR] }, v, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     s.age = s.age.map(a => Math.min(a, 3)); // light changed here: trust its history less
   }
 }
 
 // Solid without movable objects: what walks and slides collides with this, and with the objects' own boxes.
 export function solidStill(x, y, z) {
-  const vx = Math.floor(x * 4), vy = Math.floor(y * 4), vz = Math.floor(z * 4); if (vz < 0 || vz >= NZ * VR || vy < 0 || vy >= VY) return true;
-  const i = Math.floor(vx / VR), j = Math.floor(vz / VR), s = slotOf(i, j); if (s.i !== i || !s.ready) return true;
+  const vx = Math.floor(x * 4), vy = Math.floor(y * 4), vz = Math.floor(z * 4); if (vy < 0 || vy >= VY) return true;
+  const i = Math.floor(vx / VR), j = Math.floor(vz / VR), s = slotOf(i, j); if (!here(s, i, j)) return true;
   const a = vx - i * VR, c = vz - j * VR; if (s.base[(a + VR * (vy + VY * c)) * 4 + 3] <= 127) return false; if (a && c || vy > 10) return true;
   const id = slots.indexOf(s); return !(a === 0 && openCell(doors[id * 2], c) || c === 0 && openCell(doors[id * 2 + 1], a));
 }
@@ -86,7 +88,7 @@ export function knock(p, v) { for (const o of live) if (KINDS[o.k].push && insid
 export function moveObjects(dt) {
   for (const o of live) {
     const K = KINDS[o.k]; if (o.t === o.open && !(o.awake > 0)) continue;
-    if (o.z > SUNNY && (!K.bot || inSight(o))) grid.sunDirty = true;
+    if (sunny(o.z) && (!K.bot || inSight(o))) grid.sunDirty = true;
     if (o.t !== o.open) { const was = o.t; o.t = clamp(o.t + Math.sign(o.open - o.t) * dt * 1.6, Math.min(o.t, o.open), Math.max(o.t, o.open)); if (Math.abs(o.t - was) < 1e-6) o.t = o.open; objects.version++; }
     if (o.awake > 0 && K.push) {
       o.awake -= dt; const s = Math.exp(-dt * 9); for (const [ax, v] of [[0, 'vx'], [2, 'vz']]) { if (Math.abs(o[v]) > .03) { if (!shove(o, ax, o[v] * dt)) o[v] = 0; } else o[v] = 0; o[v] *= s; }
@@ -128,5 +130,5 @@ export function placeObjects() {
 export function partRow(o, k, out) { const w = (o.first + k) * W.INST; out[0] = F[w]; out[1] = F[w + 1]; out[2] = F[w + 2]; out[3] = F[w + 4]; out[4] = F[w + 5]; return out; }
 export const partMoves = o => o.t > 0;
 export function push(o, v) { if (KINDS[o.k].push) { o.vx += v[0]; o.vz += v[2]; wake(o); } }
-export function objectsSeen(vis) { const seen = new Set(vis.map(v => v.s)); return live.filter(o => { if (!KINDS[o.k].parts.length) return false; if (seen.has(slotOf(roomI(o), roomJ(o)))) return true; for (const s of seen) if (touching(o, s)) return true; return false; }); }
+export function objectsSeen(vis) { const seen = new Set(vis.map(v => v.s)); return live.filter(o => { if (!KINDS[o.k].parts.length) return false;  for (const s of seen) if (touching(o, s)) return true; return false; }); }
 export function drawObject(p, o) { let t = 0; KINDS[o.k].parts.forEach((q, k) => { if (q.inside && !o.t) return; const [first, n] = G.meshes.props[q.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + first, SLOTS * W.MAXV, SLOTS * 5 + o.first + k); t += n / 3; }); return t; }

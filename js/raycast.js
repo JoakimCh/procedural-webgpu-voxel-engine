@@ -37,18 +37,18 @@ export function poseOf(at) {
 }
 export function raycast(o, d, far = 60) { // o, d: world space, d of length 1. Returns null or { t, p, n, surface, colour, at, shape, i, j }
   let best = far, S = null, hit = 0, at = null, room = null;
-  for (const s of slots) { if (!s.ready) continue; const x = o[0] - s.i * RS, z = o[2] - s.j * RS;
+  for (const s of slots) { if (!s.ready || s.out) continue; const x = o[0] - s.i * RS, z = o[2] - s.j * RS;
     let t0 = 0, t1 = best; for (const [q, w, a, b] of [[x, d[0], -.4, RS + .4], [z, d[2], -.4, RS + .4]]) { const k = 1 / (w || 1e-9), u = (a - q) * k, v = (b - q) * k; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); } if (t0 > t1) continue;
     const t = cast(s.shape, x / U, o[1] / U, z / U, d[0] / U, d[1] / U, d[2] / U, best); if (t < best) { best = t; S = s.shape; hit = tri; room = s; } }
   const part = (shape, m, where) => { const x = o[0] - m[0], z = o[2] - m[2], c = m[3], s = m[4], t = cast(shape, (c * x - s * z) / U, (o[1] - m[1]) / U, (s * x + c * z) / U, (c * d[0] - s * d[2]) / U, d[1] / U, (s * d[0] + c * d[2]) / U, best); if (t < best) { best = t; S = shape; hit = tri; at = where; } };
   const near = (x, y, z, r) => { const a = x - o[0], b = y - o[1], c = z - o[2], t = a * d[0] + b * d[1] + c * d[2]; return t > -r && t < best + r && a * a + b * b + c * c - t * t < r * r; };
   for (const e of doors) if (e.has && slots[e.id].ready && near(e.i * RS + (e.ax ? 3 : 0), 1.5, e.j * RS + (e.ax ? 0 : 3), 2.2)) for (const h of [0, 1]) { const a = { door: e, h, i: e.i, j: e.j }; part(partShape(G.meshes.doors[(W.themeOf(e.i, e.j) * 2 + e.ax / 2) * 2 + h]), poseOf(a), a); }
   for (const e of live) { const K = KINDS[e.k]; if (!K.parts.length || !near(e.x, e.y + K.h / 2, e.z, Math.hypot(K.hx, K.hz, K.h / 2) + (partMoves(e) ? .7 : .1))) continue; K.parts.forEach((q, k) => { if (q.inside && !e.t) return; const a = { o: e, k }; part(partShape(G.meshes.props[q.mesh]), poseOf(a), a); }); }
-  for (const f of extra) { const h = f(o, d, best); if (h) return { ...h, i: Math.floor(h.p[0] / RS), j: Math.max(0, Math.min(W.NZ - 1, Math.floor(h.p[2] / RS))) }; }   // so far only panes, which are always nearest when they are hit at all
+  for (const f of extra) { const h = f(o, d, best); if (h) return { ...h, i: Math.floor(h.p[0] / RS), j: Math.floor(h.p[2] / RS) }; }   // so far only panes, which are always nearest when they are hit at all
   if (!S) return null;
   const { v, b, ix } = S, i = ix[hit] * WORDS, j = ix[hit + 1] * WORDS, l = ix[hit + 2] * WORDS, e = [0, 1, 2].map(k => v[j + k] - v[i + k]), f = [0, 1, 2].map(k => v[l + k] - v[i + k]);
   let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; const len = Math.hypot(...n); n = n.map(x => x / len); const local = n; if (at) { const m = poseOf(at); n = [m[3] * n[0] + m[4] * n[2], n[1], m[3] * n[2] - m[4] * n[0]]; }
-  const p = o.map((x, k) => x + d[k] * best), c = i * 2 + 12, tint = at?.o?.tint; return { t: best, p, n, local, surface: S.sf[ix[hit]], colour: [0, 1, 2].map(k => Math.min(1, b[c + k] / 255 * (tint?.[k] ?? 1))), at, shape: S, i: Math.floor(p[0] / RS), j: Math.max(0, Math.min(W.NZ - 1, Math.floor(p[2] / RS))), room };
+  const p = o.map((x, k) => x + d[k] * best), c = i * 2 + 12, tint = at?.o?.tint; return { t: best, p, n, local, surface: S.sf[ix[hit]], colour: [0, 1, 2].map(k => Math.min(1, b[c + k] / 255 * (tint?.[k] ?? 1))), at, shape: S, i: Math.floor(p[0] / RS), j: Math.floor(p[2] / RS), room };
 }
 // Every triangle of a shape that comes within r of a point (mesh space, metres): f(ax, ay, az, bx, ...).
 export function around(S, x, y, z, r, f) {

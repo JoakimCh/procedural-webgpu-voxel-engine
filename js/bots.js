@@ -2,7 +2,7 @@
 // A robot is an object like a crate (js/objects.js), so drawing, voxels, shadows and collisions come for free.
 import * as W from './world.js';
 import { clamp, mod } from './maths.js';
-import { cam, grid, slotOf, st } from './state.js';
+import { cam, grid, slotOf, here, loaded, st } from './state.js';
 import { live, shove, addLive, removeLive } from './objects.js';
 import { vis } from './rooms.js';
 
@@ -13,13 +13,13 @@ let spawned = 0;
 export function resetBots() { for (const o of bots) if (o.alive) removeLive(o); bots.length = 0; spawned = 0; }
 
 const exits = (i, j) => [[1, 0, 0, i + 1, j], [-1, 0, 0, i, j], [0, 1, 2, i, j + 1], [0, -1, 2, i, j]].filter(([a, b, ax, ei, ej]) => { // open ways on, staying where the world is loaded
-  const t = ax ? W.edgeZ(ei, ej) : W.edgeX(ei, ej); return (t === W.DOOR || t === W.ARCH) && i + a > grid.i0 && i + a < grid.i0 + NX - 1 && j + b >= 0 && j + b < NZ; });
+  const t = ax ? W.edgeZ(ei, ej) : W.edgeX(ei, ej); return W.OPENS(t) && loaded(i + a, j + b, 1); });
 
 function spawn(o) { // the first one starts next door to the player, later ones out of sight
-  const ci = Math.floor(cam.x / RS), cj = clamp(Math.floor(cam.z / RS), 0, NZ - 1), first = spawned === 0, places = [];
+  const ci = Math.floor(cam.x / RS), cj = Math.floor(cam.z / RS), first = spawned === 0, places = [];
   if (first) for (const [a, b] of exits(ci, cj)) places.push([ci + a, cj + b]);
-  else for (let i = grid.i0 + 1; i < grid.i0 + NX - 1; i++) for (let j = 0; j < NZ; j++) if ((i !== ci || j !== cj) && !vis.some(v => v.s.i === i && v.s.j === j)) places.push([i, j]);
-  const free = places.filter(([i, j]) => slotOf(i, j).ready && slotOf(i, j).i === i && !live.some(q => Math.abs(q.x - i * RS - 3) < .8 && Math.abs(q.z - j * RS - 3) < .8)); if (!free.length) return;
+  else for (let i = grid.i0 + 1; i < grid.i0 + NX - 1; i++) for (let j = grid.j0 + 1; j < grid.j0 + NZ - 1; j++) if (loaded(i, j) && (i !== ci || j !== cj) && !vis.some(v => v.s.i === i && v.s.j === j)) places.push([i, j]);
+  const free = places.filter(([i, j]) => here(slotOf(i, j), i, j) && !live.some(q => Math.abs(q.x - i * RS - 3) < .8 && Math.abs(q.z - j * RS - 3) < .8)); if (!free.length) return;
   const [i, j] = free[Math.floor(W.H(spawned, 7, 5) * free.length)]; spawned++;
   let home = [i * RS + 3, j * RS + 3], least = 9; for (let a = .5; a < 6; a++) for (let b = .5; b < 6; b++) { const d = W.decay(i * RS + a, j * RS + b), w = d[1] + d[2]; if (w < least) { least = w; home = [i * RS + a, j * RS + b]; } } // keep its paint readable
   Object.assign(o, { x: i * RS + 3, y: .25, z: j * RS + 3, yaw: 0, head: 0, brush: 0, home, i, j, pi: i, pj: j, q: [], wait: 0, stuck: 0, fails: 0, vx: 0, vz: 0, vy: 0, t: 0, open: 0 }); addLive(o);
@@ -45,7 +45,7 @@ function move(o, dt) {
   const want = Math.atan2(vx, vz); o.yaw = turnTo(o.yaw, want, dt * 2.6); const go = Math.min(PACE * dt, d) * Math.max(0, Math.cos(wrap(want - o.yaw))) ** 2, x = o.x, z = o.z;
   step(o, 0, vx * go); step(o, 2, vz * go);
   if (go > PACE * dt * .5 && Math.hypot(o.x - x, o.z - z) < go * .3) { // blocked: wait a moment, then go somewhere else
-    if ((o.stuck += dt) > 2) { o.stuck = 0; o.fails++; o.q = [[Math.floor(o.x / RS) * RS + 3, clamp(Math.floor(o.z / RS), 0, NZ - 1) * RS + 3]]; o.i = Math.floor(o.x / RS); o.j = clamp(Math.floor(o.z / RS), 0, NZ - 1); o.pi = o.pj = 1e9; if (o.fails > 3 && !vis.some(v => v.s === slotOf(o.i, o.j))) removeLive(o); }
+    if ((o.stuck += dt) > 2) { o.stuck = 0; o.fails++; o.i = Math.floor(o.x / RS); o.j = Math.floor(o.z / RS); o.q = [[o.i * RS + 3, o.j * RS + 3]]; o.pi = o.pj = 1e9; if (o.fails > 3 && !vis.some(v => v.s === slotOf(o.i, o.j))) removeLive(o); }
   } else o.stuck = Math.max(0, o.stuck - dt);
 }
 
@@ -53,8 +53,8 @@ export function moveBots(dt) {
   if (!st.robots) { if (bots.length) resetBots(); return; }
   while (bots.length < COUNT) bots.push({ id: `bot${bots.length}`, n: bots.length, k: 'robot', tint: [1, 1, 1], alive: false });
   for (const o of bots) {
-    if (o.alive && (o.x < (grid.i0 + 1) * RS || o.x > (grid.i0 + NX - 1) * RS)) removeLive(o);                   // left behind: a new one turns up ahead
-    if (!o.alive) spawn(o); else if (slotOf(Math.floor(o.x / RS), clamp(Math.floor(o.z / RS), 0, NZ - 1)).ready) move(o, dt);
+    if (o.alive && !loaded(Math.floor(o.x / RS), Math.floor(o.z / RS))) removeLive(o);                   // left behind: a new one turns up ahead
+    if (!o.alive) spawn(o); else if (slotOf(Math.floor(o.x / RS), Math.floor(o.z / RS)).ready) move(o, dt);
   }
 }
 

@@ -7,7 +7,9 @@ import { vis } from './rooms.js';
 import { frame } from './frame.js';
 import { objects } from './objects.js';
 import { resetBots } from './bots.js';
-import { simulate, tourStart, home } from './game.js';
+import { simulate, tourStart, home, stand } from './game.js';
+import { deck } from './deck.js';
+import { showPlace } from './travel.js';
 import { sync } from './controls.js';
 
 let last = 0, ema = 16.7, slow = 0, fast = 0, hudT = 0, ceilScale = 1, hist = [];
@@ -29,7 +31,7 @@ let tick = 0; const steps = [];
 const refresh = () => { if (steps.length < 30) return { ms: 1000 / 60, skip: 1 }; const ms = [...steps].sort((a, b) => a - b)[steps.length >> 3]; return { ms, skip: Math.max(1, Math.floor(1000 / ms / 60 + .1)) }; };
 export function hud() {
   const n = objects.near, label = n ? (n.open ? 'Close ' : 'Open ') + ({ locker: 'locker', cabinet: 'cabinet', drawers: 'drawers' })[n.k] : ''; $('bUse').hidden = !n; if (n && $('bUse').textContent !== label) $('bUse').textContent = label;
-  $('fps').textContent = Math.round(1000 / ema); $('ms').textContent = ema.toFixed(1) + ' ms'; if (!$('panel').open) return;
+  showPlace(); $('fps').textContent = Math.round(1000 / ema); $('ms').textContent = ema.toFixed(1) + ' ms'; if (!$('panel').open) return;
   const g = Object.entries(info.gpu), tot = g.reduce((a, b) => a + b[1], 0), row = (a, b, w) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); if (w != null) { const i = document.createElement('i'); i.style.width = clamp(w * 100, 1, 100) + '%'; r.append(i); } return r; };
   $('stats').replaceChildren(row('Resolution', `${G.w} × ${G.h}`), row('Rooms drawn', `${vis.length} of ${SLOTS}`), row('Triangles', Math.round(info.tris / 100) / 10 + 'k'), row('Scene draw calls', String(info.draws)), row('Probes updated per frame', (info.units * 2304).toLocaleString('en')));
   $('gpu').replaceChildren(...(G.hasTime && g.length ? [...g.map(([k, v]) => row(k, v.toFixed(2) + ' ms', v / Math.max(tot, 1))), row('GPU total', tot.toFixed(2) + ' ms')] : [row('GPU timers', 'not offered by this browser')]));
@@ -45,7 +47,7 @@ export async function costTest(frames = 80) {
   try {
     // Two frames stay queued: an idle phone GPU lowers its clock and every result would look slow.
     const base = []; for (const { name, off = 0, n = 4, k: res = 1, plain = false, pre = false, inner = false } of COSTS) {
-      $('note').textContent = `Cost test ${out.length + 1} of ${COSTS.length}: ${name.toLowerCase()}`; G.P = { ...(off || n !== 4 ? await G.build(n, off) : G.full), plain, depth: pre ? await G.buildDepth() : null }; st.scale = res; let wait = []; home(); resetBots(); if (inner) cam.z = RS + 3.1; tourStart(7); st.tour = true; st.t = 0; st.cost = { rooms: [] }; const c = st.cost;
+      $('note').textContent = `Cost test ${out.length + 1} of ${COSTS.length}: ${name.toLowerCase()}`; G.P = { ...(off || n !== 4 ? await G.build(n, off) : G.full), plain, depth: pre ? await G.buildDepth() : null }; st.scale = res; let wait = []; home(); if (inner) { const r = deck.S.rooms.filter(r => r.d === deck.d && r.type === 'corridor').sort((a, b) => Math.abs(a.x * RS - cam.x) - Math.abs(b.x * RS - cam.x))[0]; stand(r.x, r.z); } resetBots(); tourStart(7); st.tour = true; st.t = 0; st.cost = { rooms: [] }; const c = st.cost;
       for (let k = 0; k < frames; k++) { if (k === Math.min(12, frames >> 1)) c.rooms.length = 0; simulate(1 / 20); frame(1 / 20); wait.push(d.queue.onSubmittedWorkDone()); if (wait.length > 2) await wait.shift(); await new Promise(r => requestAnimationFrame(r)); if (d !== G.dev) return; }
       await Promise.all(wait); await new Promise(r => setTimeout(r, 60)); const v = med(c.rooms); if (!off && res === 1 && n === 4 && !plain && !pre && !inner) base.push(v); out.push([name, v]);
     }
@@ -57,6 +59,6 @@ export const gpuName = () => { const a = G.adapter || {}; return [a.vendor, a.ar
 export function showResult(lines) { $('result').value = [`Build ${BUILD}`, ...lines].join('\n'); $('resultBox').hidden = false; $('panel').showModal(); hud(); $('resultBox').scrollIntoView(); }
 export function benchStep(ms) {
   const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
-  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped, robots ${st.robots ? 'on' : 'off'}, ${G.half ? 16 : 32}-bit`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
+  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped, robots ${st.robots ? 'on' : 'off'}, ${G.half ? 16 : 32}-bit, ship ${deck.S.seed}, ${deck.L}x${deck.W}x${deck.S.D}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
 }
 export const resetClock = () => { ema = 16.7; ceilScale = 1; }, wake = () => { last = performance.now(); };

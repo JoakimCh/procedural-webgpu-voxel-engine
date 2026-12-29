@@ -2,7 +2,7 @@
 import { SURF } from './surfaces.js';
 
 export const STRIDE = 20;                 // bytes per vertex
-export const MAXV = 22000, MAXI = 42000;  // budget per room in the shared buffers
+export const MAXV = 24000, MAXI = 46000;  // budget per room in the shared buffers
 export const RUN = 32;                    // triangles per box, see raycast.js
 // materials: texture layers, then special cases
 export const MAT = { paint: 0, rust: 1, tread: 2, tile: 3, wood: 4, conc: 5, leaf: 6, glow: 15 };
@@ -94,5 +94,5 @@ export function mesher(stamp) {
     const ib = new Uint16Array(I.length + (I.length & 1)); ib.set(I);
       return { vb, ib: ib.buffer, nv, ni: I.length, nFar, sf: new Uint8Array(SF), box: bounds(vb, ib.buffer, 0, I.length) };
   };
-  return { vert, poly, box, tube, blade, as, into, use, pack, shift: (u, v) => { ou = u; ov = v; }, count: () => I.length };
+  return { vert, poly, box, tube, blade, as, into, use, pack, shift: (u, v) => { ou = u; ov = v; }, count: () => I.length, size: () => M.length };
 }

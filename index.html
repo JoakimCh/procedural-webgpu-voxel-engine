@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Deck: a WebGPU engine</title>
-<meta name="claude:search" content="A real-time 3D tech demo in raw WebGPU: walk through an endless, overgrown spaceship deck generated from maths. Path-traced voxel lighting, puddle reflections, a flashlight, throwable glowing orbs, a view into a giant hall and out to space. Has quality levels, debug views, GPU timings and a benchmark. Works by touch or keyboard, like a first-person walking game.">
+<meta name="claude:search" content="A real-time 3D tech demo in raw WebGPU: walk through a whole abandoned, overgrown spaceship planned and built from maths, with several decks, lifts, stairs and a choice of ships. Path-traced voxel lighting, puddle reflections, a flashlight, throwable glowing orbs, a view into a giant hall and out to space. Has quality levels, debug views, GPU timings and a benchmark. Works by touch or keyboard, like a first-person walking game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Barlow+Condensed:wght@600&display=swap">
 <style>
@@ -20,6 +20,9 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:active{tr
 #bFire{justify-self:end;width:84px;height:84px;padding:0;border-radius:50%;background:var(--hot);color:#1a0d05;font-size:18px}#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(243,237,226,.85);pointer-events:none}
 #note{margin:0;max-width:520px;padding:10px 14px;border-radius:6px;background:var(--glass);text-align:center;pointer-events:none}
 #stick{position:fixed;left:-56px;top:-56px;width:112px;height:112px;border-radius:50%;border:2px solid rgba(243,237,226,.35);pointer-events:none}#knob{position:absolute;inset:32px;border-radius:50%;background:rgba(243,237,226,.55)}
+#where{position:fixed;top:12px;right:12px;max-width:calc(100vw - 190px);padding:8px 12px;border-radius:6px;background:var(--glass);text-align:right;pointer-events:none;line-height:1.25}#where b{display:block;font:600 20px/1.1 "Barlow Condensed",sans-serif}#where span{color:var(--dim);font-size:14px}
+#ways{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}#fade{position:fixed;inset:0;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .2s}#fade.on{opacity:1;pointer-events:auto}
+.range{display:grid;grid-template-columns:5.5em 1fr 5em;gap:10px;align-items:center;min-height:44px}.range output{text-align:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--hot)}input[type=number]{width:100%;font:500 16px Barlow,sans-serif;background:#120f0c;color:var(--ink);border:0;border-radius:6px;padding:10px;min-height:44px}.range button{padding:0 8px}.tick{display:flex;gap:10px;align-items:center;min-height:40px}.tick input{width:22px;height:22px;accent-color:var(--hot)}
 #boot{position:fixed;inset:0;background:var(--bg);display:grid;align-content:end;padding:clamp(20px,6vw,64px)}#boot h1{font:600 clamp(40px,9vw,84px)/.95 "Barlow Condensed",sans-serif;margin:0 0 12px;max-width:11em;text-wrap:balance}#boot p{margin:0 0 24px;max-width:56ch;color:var(--dim)}#track{height:5px;background:#3a322a}#bar{height:100%;width:0;background:var(--hot)}.bad #track{display:none}
 dialog{border:0;border-radius:10px;padding:0;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:#1d1814;color:var(--ink)}dialog::backdrop{background:rgba(0,0,0,.25)}dialog>div{padding:18px}
 dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}h2{font:600 27px/1 "Barlow Condensed",sans-serif;margin:0}h3{font-size:16px;margin:18px 0 8px}dialog button{background:#352c24}dialog button[aria-pressed=true]{background:var(--ink)}
@@ -31,17 +34,21 @@ textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(
 </style>
 </head>
 <body>
-<canvas id="view" aria-label="3D view of the deck. Drag to look, use the left side of a touch screen or WASD to walk."></canvas>
+<canvas id="view" aria-label="3D view of the ship. Drag to look, use the left side of a touch screen or WASD to walk."></canvas>
 <button id="open" aria-label="Performance, quality and debug views"><span id="fps">0</span> fps <span id="ms"></span></button>
 <div id="stick" hidden><div id="knob"></div></div>
 <div id="foot"><p id="note">Touring by itself. Drag the left side to walk, the right side to look. Tap lockers and drawers to open them.</p>
+<div id="ways" hidden></div>
 <button id="bUse" hidden>Open</button>
 <button id="bFire" hidden>Fire</button>
 <div id="acts"><button id="bTour" aria-pressed="true">Tour</button><button id="bLamps" aria-pressed="true">Lamps</button><button id="bFlash" aria-pressed="false">Flashlight</button><button id="bOrb">Throw orb</button><button id="bTool" aria-pressed="false">Hands</button></div></div>
 <div id="dot" hidden></div>
+<div id="where" aria-live="polite"><b></b><span></span></div>
+<div id="fade"></div>
 <dialog id="panel"><div>
   <header><h2>Engine</h2><button id="close">Close</button></header>
   <div class="rows" id="stats"></div>
+  <button id="bShip" class="wide">Choose another ship</button>
   <h3>GPU time per pass</h3><div class="rows" id="gpu"></div>
   <h3>Quality</h3><div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
   <h3>Frame rate</h3><button id="bCap" class="wide" aria-pressed="true">Hold a steady 60 fps (cooler, saves battery)</button>
@@ -53,11 +60,17 @@ textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(
   <div id="resultBox" hidden><textarea id="result" readonly aria-label="Benchmark result"></textarea><button id="copy">Copy result</button></div>
   <p class="keys">Keyboard: WASD walk, Shift run, F flashlight, E orb, R open or close, L lamps, T tour, V view, 1 hands, 2 pistol, 3 crowbar, Space use it.</p>
 </div></dialog>
+<dialog id="ship"><div>
+  <header><h2>Ship</h2><button id="shipClose">Close</button></header>
+  <div id="shipForm"></div>
+  <p id="shipNow" class="keys"></p>
+  <button id="shipLoad" class="go">Load this ship</button>
+</div></dialog>
 <div id="boot"><h1 id="bootT">Building the ship from maths</h1><p id="bootS">No models or images to download. Your GPU is making the materials, the light and the view outside right now.</p><div id="track"><div id="bar"></div></div></div>
 <script type="module">
 import { boot } from './js/main.js';
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => { const { cam, st } = globalThis.engine; return { x: cam.x, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, tour: st.tour }; });
+hot?.snapshot?.(() => { const { cam, st, deck } = globalThis.engine; return { ship: deck.S?.options, d: deck.d, x: cam.x, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, tour: st.tour }; });
 if (hot?.ready) hot.ready(d => boot(d ?? {})); else boot(hot?.data ?? {});
 </script>
 </body>

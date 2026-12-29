@@ -4,11 +4,11 @@
 // What runs behind the walls is in crawl.js.
 // Electricity is in power.js, codes and signs in signs.js.
 // Order: hull -> corridors and shafts -> districts -> rooms -> doors -> lines -> damp -> condition.
-import { wire, wear } from './power.js';
+import { wire, wear, settle as repower } from './power.js';
 import { codeOf, signs } from './signs.js';
 import { crawl, ducts } from './crawl.js';
 
-export const DEFAULTS = { seed: 7, length: 66, width: 12, decks: 5 };
+export const DEFAULTS = { seed: 7, length: 66, width: 12, decks: 5, without: [] };
 export const LIMITS = { length: [36, 120], width: [8, 18], decks: [2, 9] };
 
 // at: where a zone likes to be (0 = stern .. 1 = bow, 0 = lowest .. 1 = top deck). share: part of all districts.
@@ -40,6 +40,12 @@ export const ROOMS = {
   airlock: { zone: 'transit', size: [1, 1], inside: 1 }, suits: { zone: 'transit', name: 'suit room', size: [1, 1] }, pods: { zone: 'transit', name: 'escape pods', size: [2, 1] }, service: { zone: 'transit', name: 'service space', size: [1, 1] }, station: { zone: 'transit', name: 'tram station', size: [1, 1] }, tram: { zone: 'transit', name: 'tram tunnel', size: [1, 1] }, lift: { zone: 'transit', size: [1, 1] }, stairs: { zone: 'transit', size: [1, 1] }, atrium: { zone: 'transit', size: [1, 1], light: .7 }, corridor: { zone: 'transit', size: [1, 1] },
 };
 for (const [k, r] of Object.entries(ROOMS)) { r.id = k; r.name ??= k; }
+// What a ship may be built without: options.without holds these names.
+export const FEATURES = {
+  cryo: { name: 'Cryo halls', rooms: ['cryo'] }, school: { name: 'School and nursery', rooms: ['school'] }, shops: { name: 'Shops and kiosks', rooms: ['shop'] }, leisure: { name: 'Cinema, gym, library, chapel', rooms: ['cinema', 'gym', 'library', 'chapel', 'observation'] }, hangar: { name: 'Hangar', rooms: ['hangar'] }, tram: { name: 'Tram (ships of 360 m or more)' },
+  stairs: { name: 'Stairs (without: ladder wells instead)' }, broken: { name: 'Broken lifts and blocked stairs' },
+  leaks: { name: 'Burst water pipes' }, fires: { name: 'Burnt rooms' }, faults: { name: 'Power faults' },
+};
 export const SYSTEMS = { air: 'air plant', water: 'water treatment', power: 'reactor', coolant: 'coolant plant' };
 export const OUT = -1, VOID = -2, ARCH = 'arch', DOOR = 'door', BULKHEAD = 'bulkhead', GALLERY = 'gallery', HATCH = 'hatch';
 
@@ -47,7 +53,7 @@ const step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); ret
 export function random(seed) { let a = Math.imul(seed | 0, 0x9E3779B1) ^ 0x5bf03635; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 export function planShip(options = {}) {
-  const o = { ...DEFAULTS, ...options }; for (const k in LIMITS) o[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], Math.round(o[k]))); o.width += o.width & 1;
+  const o = { ...DEFAULTS, ...options }; for (const k in LIMITS) o[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], Math.round(o[k]))); o.width += o.width & 1; o.without = Object.keys(FEATURES).filter(k => o.without?.includes(k)); const off = new Set(o.without), gone = new Set(o.without.flatMap(k => FEATURES[k].rooms || [])), USED = Object.values(ROOMS).filter(t => !gone.has(t.id));
   const L = o.length, W = o.width, D = o.decks, N = L * W * D, rnd = random(o.seed), at = (x, z, d) => x + L * (z + W * d), pick = a => a[Math.floor(rnd() * a.length)], dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const cell = new Int16Array(N).fill(OUT), above = new Int16Array(N).fill(-1), rooms = [], doors = [], inside = (x, z, d) => x >= 0 && z >= 0 && d >= 0 && x < L && z < W && d < D, get = (x, z, d) => inside(x, z, d) ? cell[at(x, z, d)] : OUT, FREE = -3;
 
@@ -65,7 +71,7 @@ export function planShip(options = {}) {
     if (d >= hallD[0] && d <= hallD[1]) for (let k = 0; k < cross.length; k++) if (cross[k] >= hall[0] && cross[k] < hall[1]) { const x0 = cross[k] + 1, w = cross[k + 1] - x0; if (d === hallD[0]) { let tall = 1; while (d + tall <= hallD[1] && Array.from({ length: w * 2 }, (_, k) => get(x0 + k % w, W / 2 - 1 + (k >= w), d + tall)).every(c => c === FREE)) tall++; add('atrium', d, x0, W / 2 - 1, w, 2, { tall }); } }
   }
   // ---- tram: on ships of 360 m and more, a tunnel under the atrium with a stop at every crossing, a few steps from its lift
-  let tram = null; if (L >= 60 && hallD[0] > 0) { const d = hallD[0] - 1, z = W / 2 - 1, xs = cross.filter(x => isWay(get(x, z, d))); if (xs.length > 2) { xs.forEach((x, k) => { const r = rooms[get(x, z, d)]; r.type = 'station'; if (k) add('tram', d, xs[k - 1] + 1, z, x - xs[k - 1] - 1, 1); }); tram = { d, z, stops: xs.map(x => ({ x })) }; } }
+  let tram = null; if (!off.has('tram') && L >= 60 && hallD[0] > 0) { const d = hallD[0] - 1, z = W / 2 - 1, xs = cross.filter(x => isWay(get(x, z, d))); if (xs.length > 2) { xs.forEach((x, k) => { const r = rooms[get(x, z, d)]; r.type = 'station'; if (k) add('tram', d, xs[k - 1] + 1, z, x - xs[k - 1] - 1, 1); }); tram = { d, z, stops: xs.map(x => ({ x })) }; } }
   // ---- shafts: lifts on one side, stairs on the other, straight through every deck they reach
   const shafts = []; cross.forEach((x, k) => { for (const [type, z] of [['lift', s0 - 1], ['stairs', s1 + 1]]) { if (type === 'stairs' && k % 2 && cross.length > 3) continue; const ds = []; for (let d = 0; d < D; d++) if (get(x, z, d) === FREE && isWay(get(x, z < W / 2 ? z + 1 : z - 1, d))) ds.push(d); if (ds.length > 1) { ds.forEach(d => add(type, d, x, z, 1, 1, { shaft: shafts.length })); shafts.push({ type, x, z, from: ds[0], to: ds.at(-1) }); } } });
 
@@ -92,7 +98,7 @@ export function planShip(options = {}) {
   const settle = (t, q, how = {}) => { const ban = new Set(), n = rooms.length, tries = t.with ? 7 : 1; for (let k = 0; k < tries; k++) { const last = k === tries - 1, r = place(t, q, { must: true, ...how, ban: last ? null : ban }); if (!r) { if (k && !last) { k = tries - 2; continue; } return false; } if (!members(r, q) || last && !how.whole) return true; ban.add(r.x + ',' + r.z + ',' + r.w); undo(n); } return false; };
   const home = t => [...districts].map(q => ({ q, s: (q.zone === t.zone ? 100 : 0) + (t.likes === 'atrium' && rooms.some(r => r.type === 'atrium' && r.x >= q.x0 && r.x <= q.x1 && r.d <= q.d && r.d + r.tall > q.d) ? 40 : 0) - Math.max(0, q.d + (t.tall || 1) - D) * 30 + (t.likes === 'bow' ? q.x1 + q.d : t.likes === 'stern' ? -q.x0 : Math.min(gap(t, (q.x0 + q.x1) / 2, W / 2, q.d), 60)) + rnd() * 6 })).sort((a, b) => b.s - a.s).map(e => e.q);
   for (const q of districts.filter(q => q.k === 0 && q.zone === 'engineering' && !rooms.some(r => r.type === 'engines' && r.d + r.tall > q.d))) for (let k = 0; k < 2; k++) settle(ROOMS.engines, q, { apart: 3 }); if (!rooms.some(r => r.type === 'engines')) for (const q of home(ROOMS.engines)) if (settle(ROOMS.engines, q)) break;
-  const vital = t => (t.once && t.zone !== 'medical' && area(t) > 4) || t.feeds ? 1 : 0; for (const t of Object.values(ROOMS).filter(t => (t.once || t.per) && people >= (t.from || 0)).sort((a, b) => vital(b) - vital(a) || area(b) - area(a))) for (let k = t.once || Math.max(1, Math.round(people / t.per)), n = 0; n < k; n++) {
+  const vital = t => (t.once && t.zone !== 'medical' && area(t) > 4) || t.feeds ? 1 : 0; for (const t of USED.filter(t => (t.once || t.per) && people >= (t.from || 0)).sort((a, b) => vital(b) - vital(a) || area(b) - area(a))) for (let k = t.once || Math.max(1, Math.round(people / t.per)), n = 0; n < k; n++) {
     // The best first: whole group, full height, at the hull, far from its like. Then less and less.
     const T = t.tall || 1, apart = n ? t.id === 'washroom' ? 4 : t.id === 'shop' ? 1 : 9 : 0, H = !!t.hull, wishes = [{ apart, high: T, hull: H, whole: 1 }, { apart, high: 1, hull: H, whole: 1 }, { apart, high: 1, hull: H }, ...(n ? [] : [{ high: 1 }])]; let done = false;
     for (const how of wishes) { for (const q of home(t)) { if (q.zone !== t.zone && !(vital(t) && !n && !how.hull && !how.whole)) break; if (done = settle(t, q, how)) break; } if (done) break; }
@@ -102,7 +108,7 @@ export function planShip(options = {}) {
   // Escape pods for everyone aboard: 30 people a room, along the hull of every deck
   let need = Math.ceil(people * 1.5 / 30); for (const how of [{ must: true, hull: true, apart: 2.5 }, { must: true, hull: true }, { must: true }]) for (let on = districts; need > 0 && on.length;) on = on.filter(q => need > 0 && place(ROOMS.pods, q, how) && need--);   // one per district in turn, until all have a seat
   for (const q of districts) {
-    for (const t of Object.values(ROOMS)) if (t.every) for (let n = Math.max(1, Math.round(q.cells / t.every)); n > 0; n--) place(t, q, { must: true, apart: 3 }) || n === 1 && place(t, q, { apart: 3 });
+    for (const t of USED) if (t.every) for (let n = Math.max(1, Math.round(q.cells / t.every)); n > 0; n--) place(t, q, { must: true, apart: 3 }) || n === 1 && place(t, q, { apart: 3 });
     const own = Object.values(ROOMS).filter(t => t.zone === q.zone);
     const fill = own.filter(t => t.fill), bag = fill.flatMap(t => Array(t.fill).fill(t)); for (let k = 0; k < 400; k++) { const t = pick(bag); if (!place(t, q, { must: k < 60 })) { if (k < 60) continue; if (!place(fill.find(t => t.size[0] * t.size[1] === 1), q)) break; } }
   }
@@ -126,12 +132,16 @@ export function planShip(options = {}) {
   let seen = reach(); for (let k = 0; k < 60 && seen.size < rooms.length; k++) { let done = false; const now = new Set(seen); for (const r of rooms) if (!now.has(r.id)) { const c = [...r.sides].filter(([c]) => now.has(c) && !['lift', 'stairs', 'tram', 'station'].includes(rooms[c].type)); const good = c.filter(([c]) => !ROOMS[rooms[c].type].inside), last = k > 20, use = good.length ? good : last ? c : []; if (use.length) { const [b, w] = pick(use), trapped = !good.length && ROOMS[r.type].fill; if (trapped) { r.type = 'service'; r.zone = 'transit'; } join(r.id, b, r.d, ...pick(w), trapped ? HATCH : DOOR); now.add(r.id); done = true; continue; }
     const up = []; around(r.x, r.z, r.w, r.h, r.d, (a, b, u, v) => { if (get(a, b, r.d) === VOID && now.has(above[at(a, b, r.d)])) up.push([a, b, u, v]); }); if (up.length) { const [a, b, u, v] = pick(up); join(r.id, above[at(a, b, r.d)], r.d, a, b, u, v, GALLERY); now.add(r.id); done = true; } } seen = reach(); if (!done && k < 21) k = 20; else if (!done) break; }
 
+  // Ladders: between two crossings, a hatch and rungs on a blank corridor wall lead to the next deck. They need no power.
+  const ladders = [], taken = new Set(doors.flatMap(q => [q.d + ',' + q.x + ',' + q.z + ',' + q.ax])), blank = (x, z, d, side) => isWay(get(x, z, d)) && get(x, z + side, d) >= 0 && !taken.has(d + ',' + x + ',' + Math.min(z, z + side) + ',1');
+  for (let d = 0; d + 1 < D; d++) for (let k = 0; k <= cross.length; k++) { const a = k ? cross[k - 1] : 0, b = cross[k] ?? L - 1, mid = (a + b) >> 1, z = (d + k) & 1 ? s1 : s0, near = Array.from({ length: Math.max(0, b - a - 1) }, (_, e) => a + 1 + e).sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid)); let done = false; for (const x of near) { for (const side of [-1, 1]) if (blank(x, z, d, side) && blank(x, z, d + 1, side) && !ladders.some(l => l.x === x && l.z === z && l.d > d - 2)) { ladders.push({ x, z, d, side }); done = true; break; } if (done) break; } }
+
   // ---- ranks: officers near the bridge, bunkrooms without a view far from it
   const helm = rooms.find(r => r.type === 'bridge'), far = r => Math.abs(helm.x - r.x) + Math.abs(helm.d - r.d) * 6, cabin = (t, k) => rooms.filter(r => r.type === t).sort((a, b) => (far(a) - far(b)) * k), dull = r => { let n = 0; around(r.x, r.z, r.w, r.h, r.d, (a, b) => { if (get(a, b, r.d) === OUT) n++; }); return !n; };
   const singles = cabin('cabin', 1), family = cabin('cabins', -1); for (const r of singles.slice(0, Math.ceil(singles.length * .15))) r.type = 'officer'; for (const r of family.filter(dull).slice(0, Math.floor(family.length * .2))) r.type = 'bunks';
   for (const r of rooms) if (ROOMS[r.type].kinds) r.kind = pick(ROOMS[r.type].kinds);
   // Kiosks: stands in the open, in the atrium, at tram stops, or at crossings where there is neither
-  const kiosks = [], spots = (rooms.some(r => r.type === 'atrium') ? rooms.filter(r => r.type === 'atrium' || r.type === 'station') : rooms.filter(r => r.type === 'corridor' && cross.includes(r.x))).flatMap(r => Array.from({ length: r.w * r.h }, (_, k) => ({ x: r.x + k % r.w, z: r.z + Math.floor(k / r.w), d: r.d, room: r.id }))); for (let k = Math.max(2, Math.round(people / 110)); k > 0 && spots.length; k--) { const s = spots.splice(Math.floor(rnd() * spots.length), 1)[0]; if (kiosks.some(q => q.d === s.d && Math.hypot(q.x - s.x, q.z - s.z) < 2)) { k++; continue; } kiosks.push({ ...s, sells: pick(['coffee', 'noodles', 'snacks', 'drinks', 'flowers', 'small repairs', 'magazines', 'fruit']) }); }
+  const kiosks = [], spots = (rooms.some(r => r.type === 'atrium') ? rooms.filter(r => r.type === 'atrium' || r.type === 'station') : rooms.filter(r => r.type === 'corridor' && cross.includes(r.x))).flatMap(r => Array.from({ length: r.w * r.h }, (_, k) => ({ x: r.x + k % r.w, z: r.z + Math.floor(k / r.w), d: r.d, room: r.id }))); for (let k = off.has('shops') ? 0 : Math.max(2, Math.round(people / 110)); k > 0 && spots.length; k--) { const s = spots.splice(Math.floor(rnd() * spots.length), 1)[0]; if (kiosks.some(q => q.d === s.d && Math.hypot(q.x - s.x, q.z - s.z) < 2)) { k++; continue; } kiosks.push({ ...s, sells: pick(['coffee', 'noodles', 'snacks', 'drinks', 'flowers', 'small repairs', 'magazines', 'fruit']) }); }
 
   // ---- lines: from their source to every room that needs them, along corridors, up and down only at shafts.
   // Every stretch therefore belongs to a way from a source to a user: nothing stops in the middle of nowhere.
@@ -145,18 +155,22 @@ export function planShip(options = {}) {
     lines[sys] = [...load].map(([a, n]) => ({ a, b: up[a], n })); }
 
   // ---- damp: from wet rooms and from burst water pipes. It passes doors easily, walls badly, and seeps down through the decks.
-  const damp = new Float32Array(N), leaks = [], big = lines.water.filter(e => Math.abs(e.a - e.b) < L * W); for (let k = 0; k < Math.round(N / 200) && big.length; k++) { const e = pick(big), w = .8 + .25 * rnd(); leaks.push({ a: e.a, w }); damp[e.a] = Math.max(damp[e.a], w); }
+  const damp = new Float32Array(N), leaks = [], big = lines.water.filter(e => Math.abs(e.a - e.b) < L * W); for (let k = 0; k < (off.has('leaks') ? 0 : Math.round(N / 200)) && big.length; k++) { const e = pick(big), w = .8 + .25 * rnd(); leaks.push({ a: e.a, w }); damp[e.a] = Math.max(damp[e.a], w); }
   rooms.forEach(r => { const w = ROOMS[r.type].damp; if (w) { const v = w * (.55 + .7 * rnd()); for (let x = r.x; x < r.x + r.w; x++) for (let z = r.z; z < r.z + r.h; z++) damp[at(x, z, r.d)] = Math.max(damp[at(x, z, r.d)], v); } });
   const open = new Map(doors.map(q => [at(q.x, q.z, q.d) * 2 + q.ax, q.t])), pass = (a, b, ax) => own(a) === own(b) ? .95 : { arch: .8, door: .6, bulkhead: .4 }[open.get(Math.min(a, b) * 2 + ax)] || .28;
   for (let turn = 0, moved = true; moved && turn < 60; turn++) { moved = false; for (let a = 0; a < N; a++) { if (cell[a] < 0) { if (cell[a] !== VOID) continue; } const x = a % L, z = Math.floor(a / L) % W, d = Math.floor(a / L / W), v = damp[a]; if (v < .05) continue; const give = (b, k) => { if (cell[b] !== OUT && v * k > damp[b] + .002) { damp[b] = v * k; moved = true; } }; if (x + 1 < L) give(a + 1, pass(a, a + 1, 0)); if (x) give(a - 1, pass(a, a - 1, 0)); if (z + 1 < W) give(a + L, pass(a, a + L, 1)); if (z) give(a - L, pass(a, a - L, 1)); if (d) give(a - L * W, cell[a] === VOID ? .9 : .6); if (d + 1 < D) give(a + L * W, .15); } }
 
   // ---- condition: follows from damp, daylight, what the room is made of, and a few old fires
-  const burnt = new Set(), hot = rooms.filter(r => ROOMS[r.type].fire); for (let k = 0; k < Math.max(1, Math.round(hot.length * .22)) && hot.length; k++) { const r = pick(hot); burnt.add(r.id); for (const c of next.get(r.id)) if (rooms[c].type !== 'corridor' && rnd() < .5) burnt.add(c); }
+  const burnt = new Set(), hot = rooms.filter(r => ROOMS[r.type].fire); for (let k = 0; k < (off.has('fires') ? 0 : Math.max(1, Math.round(hot.length * .22))) && hot.length; k++) { const r = pick(hot); burnt.add(r.id); for (const c of next.get(r.id)) if (rooms[c].type !== 'corridor' && rnd() < .5) burnt.add(c); }
   const way = {}; for (const r of rooms) { const T = ROOMS[r.type]; let s = 0, win = 0; for (let x = r.x; x < r.x + r.w; x++) for (let z = r.z; z < r.z + r.h; z++) s += damp[at(x, z, r.d)]; around(r.x, r.z, r.w, r.h, r.d, (a, b) => { const c = get(a, b, r.d); if ((c === OUT || c === VOID) && r.shaft === undefined) win++; }); const w = r.damp = s / (r.w * r.h), light = r.light = Math.max(T.light || 0, win ? .75 : .12); r.windows = win; r.layout = Math.floor(rnd() * 4);
     r.growth = step(.3, .75, w) * light; r.mould = step(.35, .8, w) * (1 - light); r.rust = step(.15, .6, w); r.rot = T.wood ? step(.3, .7, w) : 0;
     r.state = burnt.has(r.id) && w < .75 ? 'burnt' : w > .78 ? 'flooded' : r.growth > .35 ? 'overgrown' : r.rot > .4 ? 'rotten' : r.mould > .4 ? 'mouldy' : w > .3 ? 'rusted' : w > .12 ? 'worn' : 'dusty'; way[r.state] = (way[r.state] || 0) + 1; }
-  const P = { ...o, L, W, D, cell, rooms, doors, shafts, districts, lines, ends, leaks, damp, power, tram, kiosks, sleepers: rooms.reduce((n, r) => n + Math.round((ROOMS[r.type].sleepers || 0) * r.w * r.h * r.tall / 2), 0), types: ROOMS, states: way, reached: seen.size, own: (x, z, d) => inside(x, z, d) ? own(at(x, z, d)) : OUT, people: rooms.reduce((n, r) => n + (ROOMS[r.type].beds || 0), 0), at, get, cross };
-  for (const r of rooms) r.code = codeOf(P, r); wear(P, rnd);
+  const P = { ...o, options: o, L, W, D, cell, rooms, doors, shafts, ladders, districts, lines, ends, leaks, damp, power, tram, kiosks, sleepers: rooms.reduce((n, r) => n + Math.round((ROOMS[r.type].sleepers || 0) * r.w * r.h * r.tall / 2), 0), types: ROOMS, states: way, reached: seen.size, own: (x, z, d) => inside(x, z, d) ? own(at(x, z, d)) : OUT, people: rooms.reduce((n, r) => n + (ROOMS[r.type].beds || 0), 0), at, get, cross };
+  for (const r of rooms) r.code = codeOf(P, r); wear(P, rnd); if (off.has('faults')) { for (const n of [...P.power.nodes, ...P.power.batteries]) n.fault = null; repower(P); }
   if (tram) { tram.stops.forEach(s => { const q = districts.find(q => q.d === tram.d + 1 && s.x >= q.x0 && s.x <= q.x1), t = P.shafts.find(t => t.x === s.x && t.type === 'lift'); s.name = 'T' + (tram.stops.indexOf(s) + 1) + ' ' + q.zone; s.lift = !!t; }); const dark = rooms.filter(r => r.type === 'tram' && !r.live), r = dark.length ? pick(dark) : pick(rooms.filter(r => r.type === 'tram')); tram.car = { x: r.x + Math.floor(rnd() * r.w), stranded: !r.live }; }   // it stopped where the power went
+  // Some lifts are stuck, some stairs are buried between two decks. Ladders always leave a way, or the rubble is taken away again.
+  const luck = random(o.seed + 4711); for (const s of shafts) { s.stuck = false; s.blocked = []; if (s.type === 'stairs') { if (off.has('stairs')) { s.type = 'well'; for (let d = s.from; d <= s.to; d++) rooms[get(s.x, s.z, d)].kind = 'ladder well'; } else if (!off.has('broken')) for (let d = s.from; d < s.to; d++) if (luck() < .3) s.blocked.push(d); } else if (!off.has('broken')) s.stuck = luck() < .35; }
+  P.climbable = () => { next.forEach(a => a.length = 0); const both = (a, b) => { next.get(a).push(b); next.get(b).push(a); }; for (const k of linked.keys()) both(Math.floor(k / 32768), k % 32768); for (const s of shafts) for (let d = s.from; d < s.to; d++) if (!s.blocked.includes(d)) both(get(s.x, s.z, d), get(s.x, s.z, d + 1)); for (const l of ladders) both(get(l.x, l.z, l.d), get(l.x, l.z, l.d + 1)); const f = rooms.find(r => r.type === 'corridor').id, seen = new Set([f]), Q = [f]; for (const a of Q) for (const b of next.get(a)) if (!seen.has(b)) { seen.add(b); Q.push(b); } return seen.size; };   // rooms a person can get to without any lift running
+  for (const s of shafts) if (s.blocked.length && P.climbable() < seen.size) s.blocked = [];
   P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.signs = signs(P); return P;
 }

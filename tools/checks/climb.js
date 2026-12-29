@@ -1,5 +1,6 @@
 // Ladders and stairs, up and down again, through the hole between two decks: you must arrive, without a jump in where you are and without a loading pause.
 import { E, cam, keys, deck, st, S, calm, put, visit, settle } from './kit.js';
+import { body } from '../../js/body.js';
 import { climbsAt, holesAt, PATHS, local } from '../../js/deck.js';
 async function climb(kind, list, count) {
   calm(); const bad = []; let n = 0; for (let e = 0; e < count; e++) { const [d, i, j] = list[Math.floor(e * list.length / count)]; await visit(d, i, j); for (const up of [true, false]) {
@@ -13,7 +14,15 @@ async function look(kind, up) {
   const [d, i, j] = list[0]; await visit(d, i, j); const c = climbsAt(i, j).find(c => c.up === up), h = holesAt(i, j).find(h => h.up === up && !h.inner), mx = (h.x0 + h.x1) / 2, mz = (h.z0 + h.z1) / 2, dx = 3 - mx, dz = 3 - mz, l = Math.hypot(dx, dz), far = up ? 1.5 : 1.3, x = mx + dx / l * far, z = mz + dz / l * far;
   put(i * 6 + x, j * 6 + z, Math.atan2(mx - x, z - mz), up ? .9 : -.85); await settle(); return { ok: !!c && E.vis.some(v => v.s.d === d + (up ? 1 : -1)), at: [d, i, j], drawn: E.vis.length, beyond: E.vis.filter(v => v.s.d !== d).length };
 }
+// Let go of a ladder with a jump, halfway up from the floor or from the deck above, and land on the floor below without getting stuck.
+async function drop(high) {
+  calm(); const bad = [], L = S().ladders; let n = 0; for (let e = 0; e < 4; e++) { const l = L[Math.floor(e * L.length / 4)]; await visit(l.d, l.x, l.z); const c = climbsAt(l.x, l.z).find(c => c.up && c.kind === 'ladder'); if (!c || c.blocked) continue; n++; const P = PATHS.ladder, f = local(c.at, ...P[0]), g = local(c.at, ...P[1]), fx = g[0] - f[0], fz = g[1] - f[1], len = Math.hypot(fx, fz);
+    put(l.x * 6 + f[0] - fx / len * .5, l.z * 6 + f[1] - fz / len * .5, Math.atan2(fx, -fz)); keys.KeyW = 1; const top = () => (deck.d - l.d) * 4 + cam.y - 1.45, goal = high ? 3.2 : 1.2; for (let k = 0; k < 600 && top() < goal; k++) { E.simulate(1 / 60); st.frame++; } keys.KeyW = 0; const from = top(), was = deck.d; E.jump(); let t = 0; do { E.simulate(1 / 60); st.frame++; t += 1 / 60; } while (t < 4 && (body.air || t < .1)); for (let k = 0; k < 40; k++) E.simulate(1 / 60);
+    if (from < goal || deck.d !== l.d || high && was === l.d || Math.abs(body.y - .25) > .02 || E.climbing() || t > 1.2) bad.push([l.d, l.x, l.z, 'let go at', +from.toFixed(2), 'deck', was, deck.d, 'feet', +body.y.toFixed(2), 'after', +t.toFixed(2)]); await settle(1); }
+  return { ok: n > 0 && !bad.length, drops: n, bad };
+}
 export const checks = {
+  drop: () => drop(false), dropthrough: () => drop(true),
   stairsup: () => look('stairs', true), stairsdown: () => look('stairs', false), ladderup: () => look('ladder', true), ladderdown: () => look('ladder', false),
   ladders: () => climb('ladder', S().ladders.map(l => [l.d, l.x, l.z]), 4),
   stairs: () => climb('stairs', S().shafts.filter(q => q.type === 'stairs').flatMap(q => Array.from({ length: q.to - q.from }, (_, k) => k + q.from).filter(d => !q.blocked.includes(d)).map(d => [d, q.x, q.z])), 4),

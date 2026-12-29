@@ -28,7 +28,7 @@ import { bots, resetBots } from './bots.js';
 import { life, moveLife, birth, resetLife, SPECIES } from './life.js';
 import { bodiesInfo } from './bodies.js';
 import { crawling, freed } from './crawlway.js';
-import { body, jump, crouch } from './body.js';
+import { body, carry, jump, crouch } from './body.js';
 import { climbing } from './climb.js';
 import { tram, go as driveTo, tramWays, tramTip, aboard } from './tram.js';
 import { frame } from './frame.js';
@@ -56,7 +56,7 @@ travel.go = async (d, place) => {
 // On foot from one deck to the next, up (1) or down (-1), while you look: only what heights are counted from changes. False when the other side is not there yet.
 travel.cross = up => {
   if (!readyAt(Math.floor(cam.x / 6), Math.floor(cam.z / 6), up)) return false; resetBots(); resetLife(); clearDebris(); clearPanes(); crossDeck(up);
-  const y = -up * 4; cam.y += y; for (const o of orbs) o.p[1] += y; shiftMarks(y); return true;
+  const y = -up * 4; cam.y += y; for (const o of orbs) o.p[1] += y; shiftMarks(y); carry(y); return true;
 };
 travel.load = async options => { if (travel.busy || !st.run) return; $('fade').className = 'on'; await loadShip(options); forget(); mendAll(); dryAll(); const s = startOf(); await travel.go(s.d, home); };
 async function start(q) {

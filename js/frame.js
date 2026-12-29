@@ -15,7 +15,7 @@ import { drawDebris } from './debris.js';
 import { hand, TOOLS, heldRow } from './tools.js';
 import { MAXPARTS } from './objects.js';
 
-const { RS, VR, VY, NX } = W;
+const { RS, VR, VY, NX } = W, reflList = [];
 
 const U = new Float32Array(600), UM = new Float32Array(600), UR = new Float32Array(600), rooms = new Float32Array(SLOTS * 5 * W.INST), HELD = SLOTS * 5 + MAXPARTS, heldF = new Float32Array(W.INST), tints = new Uint32Array(rooms.buffer)   /* rooms, then door halves */, unitsF = new Float32Array(256);
 new Uint32Array(heldF.buffer)[8] = 0x7f7f7f7f; for (let k = 8; k < tints.length; k += W.INST) tints[k] = 0x7f7f7f7f;
@@ -39,8 +39,8 @@ export function frame(dt, boot = false) {
   const glass = !boot && G.pPane ? pickMirror(vp, vis) : null; reflTarget(!!glass); let reflRooms = null, reflDoors, reflThings; if (glass) {
     const { n, c } = glass.s.f, k = n[0] * c[0] + n[2] * c[2], flip = (a, o) => { const d = 2 * (a[o] * n[0] + a[o + 2] * n[2]); a[o] -= d * n[0]; a[o + 2] -= d * n[2]; };
     UR.set(U); for (let r = 0; r < 4; r++) { const x = vp[r], z = vp[8 + r], d = 2 * (x * n[0] + z * n[2]); UR[r] = x - d * n[0]; UR[8 + r] = z - d * n[2]; UR[12 + r] = vp[12 + r] + d * k; } const e2 = 2 * (e[0] * n[0] + e[2] * n[2] - k); UR[32] = e[0] - e2 * n[0]; UR[34] = e[2] - e2 * n[2]; for (const o of [36, 40, 44]) flip(UR, o); UR[75] = 5; q.writeBuffer(G.ubR, 0, UR);
-    const mi = Math.floor(glass.s.o.x / RS), mj = clamp(Math.floor(glass.s.o.z / RS), 0, W.NZ - 1), side = (x, z) => x * n[0] + z * n[2] - k; reflRooms = slots.map((s, id) => ({ s, id, d: Math.abs(s.i - mi) + Math.abs(s.j - mj) })).filter(v => v.s.ready && v.d < 3 && side(v.s.i * RS + 3, v.s.j * RS + 3) > 0).sort((a, b) => a.d - b.d);
-    const seen = reflRooms.map(v => ({ ...v, d: 0 })); reflDoors = doorsSeen(seen).filter(d => side(d.i * RS + (d.ax ? 3 : 0), d.j * RS + (d.ax ? 0 : 3)) > .5); reflThings = objectsSeen(seen).filter(o => o !== glass.s.o); }
+    const mi = Math.floor(glass.s.o.x / RS), mj = clamp(Math.floor(glass.s.o.z / RS), 0, W.NZ - 1), side = (x, z) => x * n[0] + z * n[2] - k; reflRooms = cull(UR, reflList, [mi, mj], glass.rect).filter(v => side(v.s.i * RS + 3, v.s.j * RS + 3) > 0);
+    const seen = reflRooms; reflDoors = doorsSeen(seen).filter(d => side(d.i * RS + (d.ax ? 3 : 0), d.j * RS + (d.ax ? 0 : 3)) > .5); reflThings = objectsSeen(seen).filter(o => o !== glass.s.o); }
   placeDoors(rooms); q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 || G.Qs.Q === 0 ? .7 : .4, .3, st.view]));
 
   const held = !boot && G.pHeld && TOOLS[hand.tool]; if (held) { heldRow(heldF, 0); q.writeBuffer(G.rooms, HELD * W.INST * 4, heldF); }

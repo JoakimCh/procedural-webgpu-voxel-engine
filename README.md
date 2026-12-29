@@ -6,18 +6,18 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 
 - `js/mesh.js`: mesh builder. `js/props.js`, `js/objects.js`: things that can be pushed or opened.
 - `js/world.js`: room generator (mesh, voxels, decay map, lamp). Pure maths, runs in a worker.
-- `js/shaders.js`: all WGSL. Order: shared, rooms, probes, fog, far view, materials, post.
+- `js/shaders.js`: all WGSL. Order: shared, rooms, probes, fog, space, materials, post.
 - `js/config.js`: quality levels and other tuning. `js/main.js`: start-up.
 - `js/rooms.js`: streaming and portal culling. `js/doors.js`: sliding doors. `js/bots.js`: maintenance robots. `js/game.js`: player, tour, orbs.
-- `js/frame.js`: the GPU passes of one frame. `js/gpu.js`: textures and pipelines. `js/light.js`: which light and far view to refresh.
+- `js/frame.js`: the GPU passes of one frame. `js/gpu.js`: textures and pipelines. `js/light.js`: which light to refresh, and the map of space.
 - `js/measure.js`: frame loop, adaptive resolution, benchmark, cost test. `js/controls.js`: input and buttons.
-- `js/state.js`, `js/maths.js`: shared state and helpers. The world's layout is defined once, in `world.js`; the shaders read it from there.
+- `js/state.js`, `js/maths.js`: shared state and helpers. The world's layout comes from the ship's plan (`deck.js`); the shaders read it from there.
 - `tools/shot.js`: renders fixed views headless with Playwright, for checking changes.
 
 ## Frame
 1. Flashlight shadow map (only when it moved). Sun shadow map only when rooms stream in.
 2. Light probes: N blocks of 24x4x24, three quarters of them in visible rooms, a quarter of the budget once the light has settled. Rays leap: every empty voxel stores its distance to the nearest solid.
-3. Far view: a few 64x64 tiles into the spare panorama, cross-faded when complete.
+3. Space (stars, planet, moon, sun) is drawn once, into one map, while loading. Nothing per frame. The ray-marched landscapes of Build 14 and earlier are in the git history.
 4. Fog volume, one march per column.
 5. Floor mirror: all floors share one plane, so one small mirrored picture serves every puddle. Skipped when no wet or glossy floor is visible.
 6. Rooms (nearest first), orbs, sky in one 4x MSAA pass. Depth and MSAA colour are discarded, never written to memory.
@@ -87,9 +87,26 @@ Lenovo TB310FU, Mali-G52 MC2 (Bifrost, much slower than the phone), low, 736x102
 Helper functions cost nothing: the compiler already pastes them in, so one source serves both precisions. The pictures differ by 45 to 58 dB PSNR from 32 bit. If a 16-bit shader fails to start, the engine starts again in 32 bit and remembers it. 
 On high the tablet goes from 46.1 to 43.3 ms and 22.8 to 24.3 fps. The Galaxy A26 (Mali, Valhall) at high, 960x1736: rooms 7.07 ms in 32 bit, 6.30 with colours in 16 bit, 6.38 with everything. It holds its 60 fps screen limit either way.
 
+## The ship
+
+A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. "Choose another ship" sets seed, size and what is aboard.
+
+| File | Job |
+|---|---|
+| `js/ship.js` | the planner: rooms, corridors, lifts, stairs, ladders, tram, wear, damp. Same options, same ship |
+| `js/power.js`, `js/crawl.js`, `js/signs.js` | electrical systems, bot ways and big ducts, room codes and signs |
+| `js/deck.js` | the plan as the game reads it: what is on each side of a cell, routes, ways up and down |
+| `js/interior.js` | looks per room type, and the pieces of furniture |
+| `js/travel.js`, `js/climb.js` | lifts, tram and the ship panel; climbing by hand |
+
+- One deck is loaded at a time, as a window of 7x5 cells that follows the player.
+- Ladders and stairs are paths the feet follow (`PATHS`), used for both the mesh and the climbing. Walk into one to climb; back turns round.
+- Some lifts are stuck and some stairs blocked. The planner takes rubble away again if a room could then not be reached without a lift.
+- `plan.lock` on a door is respected but never set yet.
+
 ## Memory
 
-Only 28 rooms exist at a time. Each has a fixed slot in buffers and textures that are allocated once, and a new room overwrites the slot of the one left behind. Measured over 300 columns (1,200 rooms): no new GPU buffers or textures, room data constant at 2.8 MB, JavaScript heap 2.5 to 2.8 MB. The one thing that grows is the list of objects somebody moved or opened, which is what makes them stay put. Opening everything in 40 columns added about 0.4 MB.
+Only 35 rooms exist at a time (the measurements below are from the older world, with 28). Each has a fixed slot in buffers and textures that are allocated once, and a new room overwrites the slot of the one left behind. Measured over 300 columns (1,200 rooms): no new GPU buffers or textures, room data constant at 2.8 MB, JavaScript heap 2.5 to 2.8 MB. The one thing that grows is the list of objects somebody moved or opened, which is what makes them stay put. Opening everything in 40 columns added about 0.4 MB.
 
 Garbage matters as much as leaks: collecting it can cost a frame. Code that runs per object per step should compare numbers first and only then build arrays (`close` before `boxOf` in `js/objects.js`), and `sizeOf` returns shared objects.
 

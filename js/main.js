@@ -4,7 +4,7 @@
 import * as W from './world.js';
 import { clamp } from './maths.js';
 import { QUALITY } from './config.js';
-import { cam, st, orbs, slots, info, G, grid, $, store, SLOTS } from './state.js';
+import { cam, st, orbs, slots, info, G, grid, keys, solid, $, store, SLOTS } from './state.js';
 import { deck, roomId, start as startOf } from './deck.js';
 import { travel, shipPanel, savedShip } from './travel.js';
 import { startWorker, loadShip, goDeck, turnDeck, vis } from './rooms.js';
@@ -22,6 +22,7 @@ import { playHit, soundInfo } from './sound.js';
 import { hand, hold, useTool } from './tools.js';
 import { defineSurface, SURFACES } from './surfaces.js';
 import { bots, resetBots } from './bots.js';
+import { climbing } from './climb.js';
 import { frame } from './frame.js';
 import { simulate, throwOrb, tourStart, home, stand } from './game.js';
 import { loop, costTest, resetClock, wake } from './measure.js';
@@ -64,4 +65,4 @@ export async function boot(keep = {}) {
   G.canvas = $('view'); startWorker(); await loadShip(keep.ship ?? savedShip()); goDeck(clamp(keep.d ?? startOf().d, 0, deck.S.D - 1)); home(); if (keep.x != null && roomId(Math.floor(keep.x / 6), Math.floor(keep.z / 6)) >= 0) { Object.assign(cam, { x: keep.x, z: keep.z, yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(restart); shipPanel(); st.cap = store.get('deck-cap') !== '0';
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { deck, travel, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };
+globalThis.engine = { deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };

@@ -6,7 +6,7 @@ import { deck, climbsAt, anchor, local, PATHS } from './deck.js';
 import { travel } from './travel.js';
 
 const SPEED = { ladder: 1.25, stairs: 1.5 }, HATCH = 1.75;      // HATCH: how high the feet are when the head goes through the ceiling
-let on = null, push = 0;                                        // on: { c, pts, len, s, way } while climbing; s: metres along the path
+let on = null, push = 0, rest = false;                                        // on: { c, pts, len, s, way } while climbing; s: metres along the path. rest: just stepped off, so let go of forward first
 export const climbing = () => !!on;
 export const letGo = () => { on = null; push = 0; };
 // The path in the world, always from the lower deck to the upper. Heights count from this deck's floor.
@@ -17,10 +17,10 @@ export function climbTip() { if (on) return `On the ${on.c.kind === 'stairs' ? '
 export function moveClimb(dt, v, ahead) { // v: the walking speed asked for, ahead: forward (1) to back (-1). Returns true while it moves the player
   if (st.tour || travel.busy) { on = null; return false; }
   if (!on) {
-    const n = near(), sp = Math.hypot(...v); let dir = null; if (n && !n.L.c.blocked && n.d < .75 && sp > .5) { dir = [n.into[0] - cam.x, n.into[2] - cam.z]; const l = Math.hypot(...dir) || 1; if ((dir[0] * v[0] + dir[1] * v[1]) / l / sp < .6) dir = null; }
+    const n = near(), sp = Math.hypot(...v); let dir = null; if (sp < .3) rest = false; if (n && !rest && !n.L.c.blocked && n.d < .75 && sp > .5) { dir = [n.into[0] - cam.x, n.into[2] - cam.z]; const l = Math.hypot(...dir) || 1; if ((dir[0] * v[0] + dir[1] * v[1]) / l / sp < .6) dir = null; }
     push = dir ? push + dt : 0; if (push < .18) return false; push = 0; const { L } = n; on = { ...L, s: L.c.up ? 0 : L.end, way: L.c.up ? 1 : -1 }; cam.vx = cam.vz = 0;
   }
-  const was = on.s; on.s += on.way * ahead * SPEED[on.c.kind] * dt; if (on.s <= 0 && on.c.up || on.s >= on.end && !on.c.up) { const p = along(on, on.c.up ? 0 : on.end); cam.x = p[0]; cam.z = p[2]; cam.y = EYE; letGo(); return true; }   // back on this deck's floor
+  const was = on.s; on.s += on.way * ahead * SPEED[on.c.kind] * dt; if (on.s <= 0 && on.c.up || on.s >= on.end && !on.c.up) { const p = along(on, on.c.up ? 0 : on.end); cam.x = p[0]; cam.z = p[2]; cam.y = EYE; letGo(); rest = true; return true; }   // back on this deck's floor
   const p = along(on, on.s), k = Math.min(1, dt * 10); cam.x += (p[0] - cam.x) * k; cam.z += (p[2] - cam.z) * k; cam.y += (p[1] + EYE - cam.y) * k; cam.walk = (cam.walk || 0) + Math.abs(on.s - was); cam.bob = Math.sin(cam.walk * 7) * .02;
   if (on.c.up ? p[1] > HATCH : p[1] < HATCH - 4 + .3) pass(); return true;
 }

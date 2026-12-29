@@ -212,7 +212,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   let rs = F.b * 1.05 - .42 - h * .5 + edge; let ms = F.g * low * 1.25 - .32 - h * .42; var rn = H4(.5); var mo = H4(.5);
   // Each has a second, finer look at the same picture that fades in where you stand close.
   let worn = on(1) && !leaf && !glow; let fine = near > 0. && on(2); let cl = max(lod - .45, 0.); let ruv = uv * .73 + .31;
-  if (worn && rs > -.36 && i.m < 3u) { rn = H4(textureSampleLevel(tMA, sLinW, ruv, 6, cl)); if (fine) { rn += (H4(textureSampleLevel(tMA, sLinW, ruv * 3.7, 6, cl + 1.9)) - .5) * H4(.7, .7, .3, .45) * H(near); } }
+  if (worn && rs > -.36 && i.m < 3u) { rn = H4(textureSampleLevel(tMA, sLinW, ruv, 6, cl)); if (fine) { rn += (H4(textureSampleLevel(tMA, sLinW, ruv * 3.7, 6, cl + 1.9)) - .5) * H4(.8, .8, .4, .7) * H(near); } }
   if (worn && ms > -.45) { mo = H4(textureSampleLevel(tMN, sLinW, ruv, 6, cl)); if (fine) { mo += (H4(textureSampleLevel(tMN, sLinW, ruv * 3.1, 6, cl + 1.6)) - .5) * H4(.8, .8, .4, .2) * H(near); } }
   var micro = H2(0.); if (Q > 0 && on(2) && near > 0.) { micro = H2((textureSampleLevel(tMN, sLinW, uv * 5.3, 5, lod + 2.4).xy - .5) * near); }
 
@@ -220,7 +220,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   var alb = ma.rgb * ma.rgb * vc.rgb * vc.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1.; var cav = mn.a;
   let stain = F.a * .925; alb *= 1. - .45 * stain * (1. - .5 * h);
   let metal = i.m < 3u;
-  let rk = select(0., smoothstep(.0, .22, rs + (rn.a - .5) * .55), metal);
+  let rk = select(0., smoothstep(.0, .1, rs + (rn.a - .5) * .55), metal);
   // Rust: near black where it is deep, brown, then orange and pale dust. Its rim is where paint lifts: darker, with an edge.
   let rc = mix(mix(H3(.03, .018, .013), H3(.17, .062, .026), smoothstep(.1, .5, rn.a)), H3(.36, .17, .07), smoothstep(.5, .95, rn.a)) * (.55 + .8 * clamp(rn.b, 0., 1.));
   alb = mix(alb, rc, rk); alb *= 1. - 1.2 * rk * (1. - rk); rough = mix(rough, .88, rk); nt = mix(nt, rn.xy * 2. - 1., rk); cav = mix(cav, .45 + .55 * clamp(rn.b, 0., 1.), rk);
@@ -525,7 +525,7 @@ override BOTS: i32 = 0;                                 // 1: also a robot's hea
 var<private> c0: vec3f; var<private> d1: vec3f;
 fn add(e: vec3f, l: vec3f) { c0 += e; d1 += l * lum(e); }
 fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
-  let v = q - p; let r2 = dot(v, v); let l = v / sqrt(r2); let e = col * mix(1., max(l.y, 0.) + .06, face) / (12.566 * (r2 + near));
+  let v = q - p; let r2 = dot(v, v); let l = v / sqrt(r2); let e = col * mix(1., max(l.y, 0.), face) / (12.566 * (r2 + near));                                     // face 1: a flat lamp, which shines down only
   if (max(e.r, max(e.g, e.b)) < .0008) { return; } if (!blocked(p, q)) { add(e, l); }
 }
 // Random numbers in turn: every place has its own start, and each update takes the next step of a sequence that fills the range evenly.

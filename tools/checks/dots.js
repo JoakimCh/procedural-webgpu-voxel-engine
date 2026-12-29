@@ -5,7 +5,7 @@ import { WAYS } from '../../js/shipmap.js';
 let light = 0;   // the mean brightness seen, for a blank picture has no dots either
 const look = document.createElement('canvas'), W = look.width = 640, H = look.height = 360, g = look.getContext('2d', { willReadFrequently: true });
 function dots() { // bright, with only dark around it two pixels away
-  const c = E.G.canvas; E.frame(1 / 60, true); g.drawImage(c, (c.width - W) >> 1, (c.height - H) >> 1, W, H, 0, 0, W, H); const p = g.getImageData(0, 0, W, H).data, at = (x, y) => { const o = (x + y * W) * 4; return (p[o] + p[o + 1] + p[o + 2]) / 3; }, out = [];
+  const c = E.G.canvas; E.frame(1 / 60); g.drawImage(c, (c.width - W) >> 1, (c.height - H) >> 1, W, H, 0, 0, W, H); const p = g.getImageData(0, 0, W, H).data, at = (x, y) => { const o = (x + y * W) * 4; return (p[o] + p[o + 1] + p[o + 2]) / 3; }, out = [];
   for (let y = 4; y < H; y += 24) for (let x = 4; x < W; x += 24) light += at(x, y) / (15 * 27);
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (at(x, y) > 200 && at(x - 2, y) < 70 && at(x + 2, y) < 70 && at(x, y - 2) < 70 && at(x, y + 2) < 70) out.push([x, y]); return out;
 }

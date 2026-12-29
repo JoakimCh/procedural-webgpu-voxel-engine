@@ -115,7 +115,7 @@ export const vis = [];
 // Also used for mirrors: then the search starts in the mirror's room, inside the mirror's outline.
 export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
   let fl = 0;                       // the floor of the deck being looked at
-  out.length = 0; const [ci, cj] = start ?? [floor(cam.x / RS), floor(cam.z / RS)], seen = new Set();
+  out.length = 0; const own = deck.d, [ci, cj] = start ?? [floor(cam.x / RS), floor(cam.z / RS)], seen = new Set();
   const rectOf = (ax, pl, a, b, y0, y1) => { // clip the doorway to the near plane, then take its screen rectangle
     return outline([[a, y0], [b, y0], [b, y1], [a, y1]].map(([s, y]) => ax ? [s, fl + y, pl] : [pl, fl + y, s]));
   };
@@ -123,7 +123,7 @@ export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
     const o = []; P.forEach((p, k) => { const q = P[(k + 1) % 4], pi = p[2] > .05, qi = q[2] > .05; if (pi) o.push(p); if (pi !== qi) { const t = (.05 - p[2]) / (q[2] - p[2]); o.push(p.map((v, e) => v + (q[e] - v) * t)); } });
     if (!o.length) return null; const r = [9, 9, -9, -9]; for (const [x, y, w] of o) { r[0] = Math.min(r[0], x / w); r[1] = Math.min(r[1], y / w); r[2] = Math.max(r[2], x / w); r[3] = Math.max(r[3], y / w); } return r;
   };
-  const visit = (i, j, r, depth, up) => { const s = slotOf(i, j, up); if (!s || s.i !== i || s.j !== j || s.out) return; const was = fl; fl = up * 4; onDeck(deck.d + up, () => go(s, i, j, r, depth, up)); fl = was; };
+  const visit = (i, j, r, depth, up) => { const s = slotOf(i, j, up); if (!s || s.i !== i || s.j !== j || s.out) return; const was = fl; fl = up * 4; onDeck(own + up, () => go(s, i, j, r, depth, up)); fl = was; };
   const go = (s, i, j, r, depth, up) => {
     const k = i + j * 1000 + (up + 1) * 1e6; if (!seen.has(k)) { seen.add(k); if (s.ready) out.push({ id: s.id, s }); } if (depth > 9) return;
     for (const [ax, di, type, pl] of [[0, -1, W.edgeX(i, j), i * RS], [0, 1, W.edgeX(i + 1, j), i * RS + RS], [1, -1, W.edgeZ(i, j), j * RS], [1, 1, W.edgeZ(i, j + 1), j * RS + RS]]) {

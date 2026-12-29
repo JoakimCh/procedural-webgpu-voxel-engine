@@ -3,6 +3,7 @@ import * as W from './world.js';
 import { mod, clamp } from './maths.js';
 import { cam, G, grid, slots, slotOf } from './state.js';
 import { resetDoors, doorGap } from './doors.js';
+import { shapeOf } from './raycast.js';
 import { loadRoom, dropRoom, markDirty } from './objects.js';
 
 const { RS, VR, VY, NX, NZ, FR } = W;
@@ -28,7 +29,7 @@ export function stream(max) {
     q.writeBuffer(G.vb, id * W.MAXV * W.STRIDE, r.vb); q.writeBuffer(G.ib, id * W.MAXI * 2, r.ib);
     q.writeTexture({ texture: G.vox, origin: [mod(r.i, NX) * VR, 0, r.j * VR] }, r.vox, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     q.writeTexture({ texture: G.field, origin: [mod(r.i, NX) * FR, r.j * FR] }, r.field, { bytesPerRow: FR * 4 }, [FR, FR]);
-    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.age = [0, 0, 0, 0]; resetDoors(id, r.i, r.j); if (loadRoom(s, r.objs)) markDirty(s); if (r.j > 1) grid.sunRooms = true;
+    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.shape = shapeOf(r); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.age = [0, 0, 0, 0]; resetDoors(id, r.i, r.j); if (loadRoom(s, r.objs)) markDirty(s); if (r.j > 1) grid.sunRooms = true;
   }
 }
 

@@ -124,5 +124,9 @@ export function placeObjects() {
   }
   objects.count = n; if (n) G.dev.queue.writeBuffer(G.rooms, SLOTS * 5 * W.INST * 4, F, 0, n * W.INST);
 }
+// One part's place, straight from the row the GPU draws it with.
+export function partRow(o, k, out) { const w = (o.first + k) * W.INST; out[0] = F[w]; out[1] = F[w + 1]; out[2] = F[w + 2]; out[3] = F[w + 4]; out[4] = F[w + 5]; return out; }
+export const partMoves = o => o.t > 0;
+export function push(o, v) { if (KINDS[o.k].push) { o.vx += v[0]; o.vz += v[2]; wake(o); } }
 export function objectsSeen(vis) { const seen = new Set(vis.map(v => v.s)); return live.filter(o => { if (!KINDS[o.k].parts.length) return false; if (seen.has(slotOf(roomI(o), roomJ(o)))) return true; for (const s of seen) if (touching(o, s)) return true; return false; }); }
 export function drawObject(p, o) { let t = 0; KINDS[o.k].parts.forEach((q, k) => { if (q.inside && !o.t) return; const [first, n] = G.meshes.props[q.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + first, SLOTS * W.MAXV, SLOTS * 5 + o.first + k); t += n / 3; }); return t; }

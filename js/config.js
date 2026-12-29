@@ -10,3 +10,7 @@ export const QUALITY = {
 export const EYE = 1.9, VIEWS = ['Final', 'Light', 'Normals', 'Colour', 'Voxels'];
 export const HOME = [-17, 3, 2.4];          // start: room i, room j, yaw
 export const SUN_DIR = [.42, .4, 1];
+
+// Hits: at most this much, whatever happens. marks: how many stay, verts: triangles x 3 each may be cut into, bits: flying pieces,
+// perFrame: impacts answered in one frame, share: how many of the pieces a surface asks for are made at each quality.
+export const FX = { marks: 256, verts: 24, bits: 512, perFrame: 6, share: [.6, .8, 1], voices: 12 };

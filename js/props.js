@@ -1,16 +1,18 @@
 // Objects that can move or open: their sizes, meshes and voxels. Pure maths, shared by the worker and the engine.
 // Local space: origin at the middle of the base, y up, the front faces +z.
 import { MAT } from './mesh.js';
+import { SURF } from './surfaces.js';
 
 // hx, hz: half size; h: height; push: how easily it slides (0 = fixed); parts: what is drawn, and how each part opens.
+// tone: pitch of the sound when hit, lower for big hollow things.
 // A part turns about a hinge ({ at, turn }) or slides out ({ slide }). `spin` names the object's own angle for a part. `delay` staggers parts. `inside`: drawn only once open, untinted. col: its colour in the voxels.
 export const KINDS = {
   crateW: { hx: .35, hz: .35, h: .7, push: .6, col: [.5, .36, .22], parts: [{ mesh: 'crateW' }] },
   crateM: { hx: .35, hz: .35, h: .66, push: .5, col: [.36, .4, .38], parts: [{ mesh: 'crateM' }] },
   crateS: { hx: .23, hz: .23, h: .4, push: .85, col: [.42, .38, .3], parts: [{ mesh: 'crateS' }] },
-  drum: { hx: .3, hz: .3, h: .88, push: .7, col: [.5, .5, .5], parts: [{ mesh: 'drum' }] },
+  drum: { hx: .3, hz: .3, h: .88, push: .7, tone: .62, col: [.5, .5, .5], parts: [{ mesh: 'drum' }] },
   stool: { hx: .19, hz: .19, h: .5, push: .95, col: [.3, .3, .3], cells: false, parts: [{ mesh: 'stool' }] },
-  locker: { hx: .32, hz: .28, h: 2.1, push: 0, col: [.4, .4, .4], open: 'locker', parts: [{ mesh: 'locker' }, { mesh: 'lockerDoor', at: [-.315, 0, .255], turn: -1.55 }, { mesh: 'lockerIn', inside: true }] },
+  locker: { hx: .32, hz: .28, h: 2.1, tone: .8, push: 0, col: [.4, .4, .4], open: 'locker', parts: [{ mesh: 'locker' }, { mesh: 'lockerDoor', at: [-.315, 0, .255], turn: -1.55 }, { mesh: 'lockerIn', inside: true }] },
   cabinet: { hx: .52, hz: .26, h: .98, push: 0, col: [.4, .4, .4], open: 'cabinet', parts: [{ mesh: 'cabinet' }, { mesh: 'cabinetL', at: [-.505, 0, .235], turn: -1.52 }, { mesh: 'cabinetR', at: [.505, 0, .235], turn: 1.52, delay: .2 }, { mesh: 'cabinetIn', inside: true }] },
   drawers: { hx: .31, hz: .27, h: 1.02, push: 0, col: [.4, .4, .4], open: 'drawers', parts: [{ mesh: 'chest' }, { mesh: 'drawer', at: [0, .06, 0], slide: .36 }, { mesh: 'drawer', at: [0, .37, 0], slide: .3, delay: .15 }, { mesh: 'drawer', at: [0, .68, 0], slide: .22, delay: .3 }] },
   robot: { hx: .24, hz: .24, h: .76, push: .4, bot: true, col: [.5, .3, .12], parts: [{ mesh: 'botBody' }, { mesh: 'botBrush', at: [0, .02, .27], spin: 'brush' }, { mesh: 'botHead', at: [0, .47, -.02], spin: 'head' }] },
@@ -31,7 +33,7 @@ export function stampProp(vox, o, i, j) {
   for (let z = c[4]; z < c[5]; z++) for (let y = c[2]; y < c[3]; y++) for (let x = c[0]; x < c[1]; x++) { const p = (x + 24 * (y + 16 * z)) * 4; vox[p] = col[0]; vox[p + 1] = col[1]; vox[p + 2] = col[2]; vox[p + 3] = 128; }
 }
 
-export function propMeshes({ box, tube, poly, count }) {
+export function propMeshes({ box, tube, poly, count, as }) {
   const out = {}, make = (name, f) => { const a = count(); f(); out[name] = [a, count() - a]; }, P = MAT.paint, dark = [.12, .12, .12], grey = [.42, .42, .42], base = [.5, .5, .5];
   const ring = (r, y, t, m, c, seg = 16) => { const q = []; for (let k = 0; k <= seg; k++) q.push([Math.cos(k / seg * 2 * Math.PI) * r, y, Math.sin(k / seg * 2 * Math.PI) * r]); tube(q, t, 5, m, c); };
   const disc = (r, y, m, c, n = 1, seg = 16) => { const q = []; for (let k = 0; k < seg; k++) q.push([Math.cos(k / seg * 2 * Math.PI) * r, y, Math.sin(k / seg * 2 * Math.PI) * r]); poly(q, [0, n, 0], m, c); };
@@ -54,7 +56,7 @@ export function propMeshes({ box, tube, poly, count }) {
   // Furniture shells are hollow, so there is something to find inside.
   const shell = (w, d, h, t) => { box([-w, .04, -d], [w, h, -d + t], P, base, .004); for (const s of [-1, 1]) box([s < 0 ? -w : w - t, .04, -d + t], [s < 0 ? -w + t : w, h, d], P, base, .006); box([-w + t, h - t, -d + t], [w - t, h, d], P, base, .006); box([-w + t, .04, -d + t], [w - t, .04 + t, d], P, base, .006); box([-w + .02, 0, -d + .02], [w - .02, .05, d - .04], P, dark, 0); };
   const cap = (x, y, z, w, c, n) => { const q = []; for (let k = 0; k < n; k++) q.push([x + Math.cos(k / n * 6.2832) * w, y, z + Math.sin(k / n * 6.2832) * w]); poly(q, [0, 1, 0], P, c); };
-  const things = (x0, x1, y, z, seed) => { let x = x0; for (let k = 0; x < x1 - .1; k++) { const a = (seed * 37 + k * 61) % 100 / 100, w = .07 + .08 * a, c = [[.85, .32, .15], [.3, .52, .7], [.88, .74, .24], [.75, .74, .68], [.4, .62, .42]][(seed + k * 2) % 5]; if (k % 3 === 1) { tube([[x + .04, y, z], [x + .04, y + .15, z]], .032, 9, P, c); cap(x + .04, y + .15, z, .032, c.map(v => v * .8), 9); tube([[x + .04, y + .15, z], [x + .04, y + .2, z]], .013, 7, P, c); cap(x + .04, y + .2, z, .013, dark, 7); x += .1; } else { box([x, y, z - .08], [x + w, y + .09 + .12 * a, z + .06], k % 2 ? P : MAT.wood, c, .006); x += w + .03; } } };
+  const things = (x0, x1, y, z, seed) => { let x = x0; for (let k = 0; x < x1 - .1; k++) { const a = (seed * 37 + k * 61) % 100 / 100, w = .07 + .08 * a, c = [[.85, .32, .15], [.3, .52, .7], [.88, .74, .24], [.75, .74, .68], [.4, .62, .42]][(seed + k * 2) % 5]; if (k % 3 === 1) { as(SURF.glass, () => { tube([[x + .04, y, z], [x + .04, y + .15, z]], .032, 9, P, c); cap(x + .04, y + .15, z, .032, c.map(v => v * .8), 9); tube([[x + .04, y + .15, z], [x + .04, y + .2, z]], .013, 7, P, c); cap(x + .04, y + .2, z, .013, dark, 7); }); x += .1; } else { as(k % 2 ? SURF.soft : SURF.wood, () => box([x, y, z - .08], [x + w, y + .09 + .12 * a, z + .06], k % 2 ? P : MAT.wood, c, .006)); x += w + .03; } } };
   make('locker', () => { shell(.32, .25, 2.1, .02); for (const y of [.5, 1.0, 1.5]) box([-.3, y, -.23], [.3, y + .015, .2], P, base, .003); });
   make('lockerIn', () => { for (const [y, k] of [[.515, 1], [1.015, 2], [1.515, 4]]) things(-.27, .24, y, 0, k); box([-.27, .06, -.1], [.0, .24, .14], P, [.9, .5, .2], .012); for (const y of [.44, .94, 1.44, 2.02]) box([-.28, y, -.229], [.28, y + .02, -.222], MAT.glow, [.8, .62, .38], 0); });
   make('lockerDoor', () => { box([0, .055, 0], [.63, 2.085, .025], P, base, .006); box([.05, .2, .025], [.58, 1.35, .033], P, base.map(x => x * .92), .004); for (let k = 0; k < 6; k++) { box([.12, 1.62 + k * .055, .025], [.51, 1.65 + k * .055, .042], P, base.map(x => x * .75), .004); } box([.53, .98, .025], [.565, 1.2, .06], P, dark, .006); box([.16, 1.42, .025], [.38, 1.52, .032], P, [.7, .66, .5], 0); box([.45, 1.45, .025], [.48, 1.48, .035], MAT.glow, [.1, .5, .42], 0); for (const y of [.25, 1.85]) tube([[0, y, .02], [0, y + .1, .02]], .012, 6, P, dark); });
@@ -63,10 +65,16 @@ export function propMeshes({ box, tube, poly, count }) {
   for (const [n, s] of [['cabinetL', 1], ['cabinetR', -1]]) make(n, () => { const b = (a, c, m, col, bev) => box([Math.min(a[0] * s, c[0] * s), a[1], a[2]], [Math.max(a[0] * s, c[0] * s), c[1], c[2]], m, col, bev); b([0, .055, 0], [.502, .93, .022], P, base, .006); b([.05, .12, .022], [.45, .86, .03], P, base.map(x => x * .9), .004); b([.455, .5, .022], [.48, .7, .05], P, dark, .006); });
   make('chest', () => { shell(.3, .24, 1.02, .02); for (const y of [.355, .665]) box([-.28, y, -.22], [.28, y + .012, .23], P, base, .002); });
   make('drawer', () => { box([-.275, .01, -.2], [.275, .02, .235], P, base, 0); for (const x of [-.275, .265]) box([x, .02, -.2], [x + .01, .2, .235], P, base, 0); box([-.265, .02, -.2], [.265, .2, -.19], P, base, 0); box([-.29, 0, .235], [.29, .304, .262], P, base.map(x => x * 1.1), .008); box([-.09, .17, .262], [.09, .195, .285], P, dark, .006); box([-.07, .075, .262], [.07, .13, .266], P, [.7, .66, .5], 0); things(-.25, .22, .02, .1, 5); });
+  // Tools in the hand. The grip is near the origin, the business end points to -z.
+  make('pistol', () => { const steel = [.3, .31, .33], black = [.13, .13, .14];
+    box([-.013, .018, -.2], [.013, .05, .012], P, steel, .005); box([-.011, .0, -.185], [.011, .02, .0], P, black, .003); tube([[0, .034, -.19], [0, .034, -.207]], .0085, 10, P, black); box([-.0135, .03, -.05], [.0135, .044, -.02], P, black, 0);
+    as(SURF.plastic, () => { box([-.0125, -.05, -.036], [.0125, .008, .008], P, black, .005); box([-.0125, -.1, -.026], [.0125, -.048, .02], P, black, .005); }); for (let k = 0; k < 5; k++) box([-.0142, .024, -.012 + k * .005], [.0142, .046, -.0095 + k * .005], P, black, 0);
+    tube([[0, .0, -.04], [0, -.024, -.048], [0, -.03, -.068], [0, -.02, -.085], [0, .0, -.088]], .003, 6, P, black); box([-.002, -.02, -.06], [.002, .0, -.055], P, steel, 0); box([-.002, .05, -.194], [.002, .057, -.186], P, [.9, .85, .7], 0); for (const x of [-.007, .003]) box([x, .05, -.002], [x + .004, .057, .004], P, black, 0); });
+  make('crowbar', () => { const red = [.6, .13, .07], bare = [.55, .55, .56], r = .0115; tube([[0, -.16, .1], [0, -.05, .03], [0, .28, -.18], [0, .33, -.215]], r, 8, P, red); tube([[0, .33, -.215], [0, .362, -.25], [0, .366, -.29], [0, .345, -.32], [0, .315, -.332]], r * .95, 8, P, bare); for (const s of [-1, 1]) box([s < 0 ? -.014 : .003, .285, -.345], [s < 0 ? -.003 : .014, .325, -.325], P, bare, .002); tube([[0, -.16, .1], [0, -.18, .118], [0, -.2, .128]], r * .9, 8, P, bare); });
   // The maintenance robot: tracks, a painted body, a floor brush and a head with one eye.
   const orange = [.78, .42, .1], face = (r, z, m, c, seg = 14) => { const q = []; for (let k = 0; k < seg; k++) q.push([Math.cos(k / seg * 6.2832) * r, .085 + Math.sin(k / seg * 6.2832) * r, z]); poly(q, [0, 0, 1], m, c); };
   make('botBody', () => {
-    for (const s of [-1, 1]) { const x0 = s < 0 ? -.24 : .15, x1 = x0 + .09; box([x0, .03, -.2], [x1, .17, .2], P, [.09, .09, .09], .04); for (let k = 0; k < 7; k++) { const z = -.17 + k * .053; box([x0 - .004, .165, z], [x1 + .004, .18, z + .025], P, dark, 0); box([x0 - .004, .018, z], [x1 + .004, .035, z + .025], P, dark, 0); }
+    for (const s of [-1, 1]) { const x0 = s < 0 ? -.24 : .15, x1 = x0 + .09; as(SURF.soft, () => box([x0, .03, -.2], [x1, .17, .2], P, [.09, .09, .09], .04)); for (let k = 0; k < 7; k++) { const z = -.17 + k * .053; box([x0 - .004, .165, z], [x1 + .004, .18, z + .025], P, dark, 0); box([x0 - .004, .018, z], [x1 + .004, .035, z + .025], P, dark, 0); }
       for (const z of [-.13, 0, .13]) { const x = s < 0 ? -.247 : .24; box([x, .06, z - .035], [x + .007, .13, z + .035], P, grey, .003); } }
     box([-.15, .08, -.2], [.15, .4, .18], P, orange, .035); box([-.12, .4, -.16], [.12, .425, .13], P, dark, .01); box([-.17, .19, -.16], [.17, .23, .14], P, dark, .008);
     box([-.1, .27, .175], [.1, .36, .187], P, dark, .005); for (let k = 0; k < 4; k++) box([-.08 + k * .042, .295, .185], [-.055 + k * .042, .335, .192], k === 3 ? MAT.glow : P, k === 3 ? [.1, .5, .42] : [.7, .62, .4], 0);

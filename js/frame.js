@@ -8,13 +8,18 @@ import { SUN, pano, panoStep, panoFade, stir, probeUnits } from './light.js';
 import { doors, doorsSeen, placeDoors, drawDoor } from './doors.js';
 import { live, SUNNY, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
 import { headlamp } from './bots.js';
+import { runImpacts } from './impact.js';
+import { moveMarks, drawMarks } from './marks.js';
+import { drawDebris } from './debris.js';
+import { hand, TOOLS, heldRow } from './tools.js';
+import { MAXPARTS } from './objects.js';
 
 const { RS, VR, VY, NX } = W;
 
-const U = new Float32Array(600), UM = new Float32Array(600), rooms = new Float32Array(SLOTS * 5 * W.INST), tints = new Uint32Array(rooms.buffer)   /* rooms, then door halves */, unitsF = new Float32Array(256);
-for (let k = 8; k < tints.length; k += W.INST) tints[k] = 0x7f7f7f7f;
+const U = new Float32Array(600), UM = new Float32Array(600), rooms = new Float32Array(SLOTS * 5 * W.INST), HELD = SLOTS * 5 + MAXPARTS, heldF = new Float32Array(W.INST), tints = new Uint32Array(rooms.buffer)   /* rooms, then door halves */, unitsF = new Float32Array(256);
+new Uint32Array(heldF.buffer)[8] = 0x7f7f7f7f; for (let k = 8; k < tints.length; k += W.INST) tints[k] = 0x7f7f7f7f;
 export function frame(dt, boot = false) {
-  st.frame++; st.t += dt; st.lamps += (st.lampT - st.lamps) * Math.min(1, dt * 8); stream(boot ? 8 : 1); rebuildRooms(); placeObjects(); resize();
+  st.frame++; st.t += dt; st.lamps += (st.lampT - st.lamps) * Math.min(1, dt * 8); stream(boot ? 8 : 1); rebuildRooms(); placeObjects(); if (!boot) runImpacts(); moveMarks(); resize();
   const B = basis(cam.yaw, cam.pitch), e = [cam.x, cam.y + (cam.bob || 0), cam.z], asp = G.canvas.width / G.canvas.height, ty = Math.tan(asp < 1 ? .62 : .54) * (asp < 1 ? 1.12 : 1), tx = ty * asp; st.lens = [tx, ty]; const vp = viewProj(B, e, tx, ty, .05, 90); cull(vp); const near = doorsSeen(vis), things = objectsSeen(vis);
   const FB = basis(cam.yaw + (cam.sway || 0), cam.pitch - .02), fp = add(add(add(e, B.r, .24), B.u, -.2), B.f, .05), fvp = viewProj(FB, fp, .76, .76, .08, 26);
   let bp = [0, 0, 0], bc = [0, 0, 0];
@@ -30,6 +35,8 @@ export function frame(dt, boot = false) {
   // The mirror pass uses the same camera, reflected in the floor plane y = 0.25.
   if (mirror) { UM.set(U); for (let r = 0; r < 4; r++) { UM[12 + r] = vp[12 + r] + vp[4 + r] * .5; UM[4 + r] = -vp[4 + r]; } UM[33] = .5 - e[1]; for (const k of [37, 41, 45]) UM[k] = -U[k]; UM[75] = 5; q.writeBuffer(G.ubM, 0, UM); }
   placeDoors(rooms); q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 || G.Qs.Q === 0 ? .7 : .4, .3, st.view]));
+
+  const held = !boot && G.pHeld && TOOLS[hand.tool]; if (held) { heldRow(heldF, 0); q.writeBuffer(G.rooms, HELD * W.INST * 4, heldF); }
 
   const enc = G.dev.createCommandEncoder(), used = [], tw = (n, name) => { if (!G.hasTime) return; used.push([n, name]); return { querySet: G.qs, beginningOfPassWriteIndex: n * 2, endOfPassWriteIndex: n * 2 + 1 }; };
   const drawRooms = (p, list, ds, os, lod = 9, pipes = null) => { let cur = null; const pick = j => { const want = pipes && pipes[(st.flash ? 0 : 1) + (j > 1 ? 0 : 2)]; if (want && want !== cur) p.setPipeline(cur = want); }; p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); let t = 0; for (const { id, s, d } of list) { const n = d > lod ? s.nFar : s.ni; pick(s.j); p.drawIndexed(n, 1, id * W.MAXI, id * W.MAXV, id); t += n / 3; } for (const d of ds) { pick(d.j); t += drawDoor(p, d); } for (const o of os) { pick(o.z > (W.NZ - 2) * RS - .4 ? 3 : 0); t += drawObject(p, o); } return t; };
@@ -57,8 +64,11 @@ export function frame(dt, boot = false) {
   { const p = enc.beginComputePass({ timestampWrites: tw(3, 'Fog') }); p.setPipeline(G.pFog); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgFog); p.dispatchWorkgroups(Math.ceil(G.Qs.fog[0] / 8), Math.ceil(G.Qs.fog[1] / 8)); p.end(); }
   if (!boot) {
     const scene = (P, group, color, z, w, lod) => {
-      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, near, things, lod); } const t = drawRooms(p, vis, near, things, lod, P.main);
-      orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); p.setPipeline(P.sky); p.draw(3); p.end(); return t;
+      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); const main = z === G.vZ && P.count === 4;
+      if (main && held) { p.setPipeline(G.pHeld); p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); const [a, n] = G.meshes.props[held.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + a, SLOTS * W.MAXV, HELD); }   // nearest, so first
+      if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, near, things, lod); } const t = drawRooms(p, vis, near, things, lod, P.main);
+      if (main) drawMarks(p, vis);
+      orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); p.setPipeline(P.sky); p.draw(3); if (main) drawDebris(p); p.end(); return t;
     };
     if (mirror) scene(G.pMirror, G.bgMirror, { view: G.vMir, storeOp: 'store' }, G.vMz, tw(6, 'Floor mirror'), 5);
     info.tris = scene(st.view && G.debug || G.P, G.bgScene, G.sc > 1 ? { view: G.vMS, resolveTarget: G.vCol, storeOp: 'discard' } : { view: G.vCol, storeOp: 'store' }, G.vZ, tw(4, 'Rooms')); info.draws = vis.length + near.length * 2 + things.length + 1 + orbs.filter(o => o.on).length;

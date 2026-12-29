@@ -46,7 +46,10 @@ async function tab(d) { // the only tab, empty
   }
   let old; for (let k = 0; ; k++) try { old = await pages(p); break; } catch (e) { if (k > 20) throw new Error('Chrome does not answer: is it open, with USB debugging allowed?'); await wait(300); }
   if (d.kind !== 'pc' && !opt['close-tabs'] && old.some(t => !/^(about:blank|chrome:|chrome-native:|http:\/\/localhost)/.test(t.url))) throw new Error(`${old.length} tabs are open in Chrome. Close them, or add --close-tabs`);
-  const t = await (await fetch(`http://127.0.0.1:${p}/json/new?about:blank`, { method: 'PUT' })).json(); for (const o of old) await fetch(`http://127.0.0.1:${p}/json/close/${o.id}`); await wait(300); const n = (await pages(p)).length; if (n !== 1) throw new Error(`${n} tabs are open, should be one`); await fetch(`http://127.0.0.1:${p}/json/activate/${t.id}`); return t.webSocketDebuggerUrl;
+  let t; if (d.kind === 'pc') t = await (await fetch(`http://127.0.0.1:${p}/json/new?about:blank`, { method: 'PUT' })).json();
+  else { // Chrome on Android opens no tabs over this door, so Android is asked to. The mark tells it from an older one
+    const mark = `http://localhost:${port}/README.md?${Date.now()}`; await run('adb', '-s', d.serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', mark, '-p', 'com.android.chrome'); for (let k = 0; k < 40 && !t; k++) { await wait(250); t = (await pages(p)).find(t => t.url === mark); } if (!t) throw new Error('Chrome did not open the page'); }
+  for (const o of await pages(p)) if (o.id !== t.id) await fetch(`http://127.0.0.1:${p}/json/close/${o.id}`); await wait(500); const n = (await pages(p)).length; if (n !== 1) throw new Error(`${n} tabs are open, should be one`); await fetch(`http://127.0.0.1:${p}/json/activate/${t.id}`); return t.webSocketDebuggerUrl;
 }
 async function test(d) {
   const rows = [], [file, some] = what.split(':'), say = (n, r) => { rows.push([n, r]); const { ok, ...rest } = r; console.log(`${d.kind.padEnd(7)} ${ok ? 'ok  ' : 'FAIL'} ${n}  ${Object.entries(rest).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ')}`); };

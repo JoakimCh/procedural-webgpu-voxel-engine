@@ -28,7 +28,7 @@ export function frame(dt, boot = false) {
   let bp = [0, 0, 0], bc = [0, 0, 0];
   if (st.flash) { let t = .1; for (; t < 14 && !solid(...add(fp, FB.f, t)); t += .12); bp = add(fp, FB.f, Math.max(t - .35, 0)); const q = add(fp, FB.f, t), i = Math.floor(q[0] / RS), j = Math.floor(q[2] / RS), s = slotOf(i, j), vy = Math.floor(q[1] * 4); let a = [.5, .5, .5]; if (s.vox && s.i === i && s.j === j && vy >= 0 && vy < VY) { const o = ((Math.floor(q[0] * 4) - i * VR) + VR * (vy + VY * (Math.floor(q[2] * 4) - j * VR))) * 4; if (o >= 0 && s.vox[o + 3] > 127) a = [0, 1, 2].map(k => s.vox[o + k] / 255); } const pw = 3.2 * Math.min(1, 3 * t * t / (t * t + 6) / 2); bc = [a[0] * pw, a[1] * .94 * pw, a[2] * .84 * pw]; }
   U.set(vp, 0); U.set(fvp, 16); U.set([...e, st.t % 1e4, ...B.r, tx, ...B.u, ty, ...B.f, 0, ...fp, st.flash ? 1 : 0, ...FB.f, 0, ...bp, 0, ...bc, 0, ...SUN, 0, 3.6, 3.05, 2.4, 0], 32);
-  U.set([grid.i0 * RS, grid.j0 * RS, st.frame % 65536, st.view, ...deck.hull, 0, 0, G.w, G.h, G.Qs.refl, st.lamps], 72);
+  U.set([grid.i0 * RS, grid.j0 * RS, st.frame % 65536, st.view, ...deck.hull, Math.floor(grid.i0 / NX) * NX * VR, Math.floor(grid.j0 / NZ) * NZ * VR, G.w, G.h, G.Qs.refl, st.lamps], 72);
   orbs.forEach((o, k) => { U.set([...o.p, o.on], 84 + k * 4); U.set([...o.c, 0], 100 + k * 4); });
   slots.forEach((s, k) => { if (!s.lamp || !s.ready) { U.fill(0, 116 + k * 12, 128 + k * 12); return; } const l = s.lamp, f = l.flicker ? (Math.sin(st.t * 9 + k) + Math.sin(st.t * 23.7) > .9 ? .35 : 1) : 1; U.set([l.x, l.y, l.z, 0, l.r * f, l.g * f, l.b * f, 0, l.hx, l.hz, 0, 0], 116 + k * 12); rooms.set([s.i * RS, 0, s.j * RS, f, 1, 0, 0, 0], k * W.INST); });
   const bot = headlamp(U, 116 + SLOTS * 12), q = G.dev.queue; q.writeBuffer(G.ub, 0, U);

@@ -28,7 +28,7 @@ struct U {
   bounceP: vec4f, bounceC: vec4f,                       // the flashlight's one bounce light
   sunD: vec4f, sunC: vec4f,
   grid: vec4f,       // loaded window: min x (m), min z (m), frame number, view mode
-  hull: vec4f,       // z of the ship's two outer sides on this deck
+  hull: vec4f,       // z of the ship's two outer sides on this deck, then the voxel where the ring buffer's copy starts (x, z)
   res: vec4f,        // render size, reflection steps, lamp scale
   orbP: array<vec4f,4>, orbC: array<vec4f,4>,
   lamps: array<Lamp,${NX * NZ}>,
@@ -73,7 +73,9 @@ fn irr(s: Pr, n: vec3f) -> vec3f {                      // non-linear L1 reconst
 
 // ---- voxel ray march (exact grid traversal)
 struct Hit { t: f32, n: vec3f, alb: vec3f, a: f32, z: f32 };  // a: 0 miss, .5 solid, 1 glowing; z: 1 where it left the ship
-fn vox(c: vec3i) -> vec4f { return textureLoad(tVox, vec3i(((c.x % VOX.x) + VOX.x) % VOX.x, c.y, ((c.z % VOX.z) + VOX.z) % VOX.z), 0); }
+// Where a voxel lives in the ring buffer. No division: this runs in every step of every ray.
+fn ring(c: vec3i) -> vec3i { let m = vec3i(c.x - i32(u.hull.z), c.y, c.z - i32(u.hull.w)); let k = m - select(vec3i(0), VOX, m >= VOX); return vec3i(k.x + select(0, VOX.x, k.x < 0), k.y, k.z + select(0, VOX.z, k.z < 0)); }
+fn vox(c: vec3i) -> vec4f { return textureLoad(tVox, ring(c), 0); }
 fn leap(a: f32) -> i32 { return select(0, max(i32(a * 255. + .5) - 1, 0), a < .1); }   // empty voxels know how far away the nearest solid is
 fn trace(o: vec3f, d: vec3f, maxT: f32, steps: i32) -> Hit {
   let p = o * 4.; var c = vec3i(floor(p)); let fw = d >= vec3f(0.); let sg = select(vec3i(-1), vec3i(1), fw);
@@ -495,7 +497,7 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
     else if (h.a > .1) { let q = p + d * h.t + h.n * .126; add(h.alb * h.alb * 1.3 * w * (irr(probe(q), h.n) + u.sunC.rgb * sunVis(q) * max(dot(h.n, u.sunD.xyz), 0.)), d); }
     else if (h.z != 0.) { add(min(sky(d), vec3f(3.)) * w, d); }
   }
-  let m = vec3i(((c.x % VOX.x) + VOX.x) % VOX.x, c.y, ((c.z % VOX.z) + VOX.z) % VOX.z); var na = c0; var nb = d1 / max(lum(c0), 1e-5);
+  let m = ring(c); var na = c0; var nb = d1 / max(lum(c0), 1e-5);
   let oa = textureLoad(tPA, m, 0); let ob = textureLoad(tPB, m, 0).xyz;
   if (un.w < 1. && oa.a > .5) { let mx = max(lum(oa.rgb), .02) * 6.; na *= min(1., mx / max(lum(na), 1e-5)); let ol = lum(oa.rgb); let nl = lum(na); na = mix(oa.rgb, na, un.w); nb = mix(ob * ol, nb * nl, un.w) / max(mix(ol, nl, un.w), 1e-5); }
   textureStore(oA, id, vec4f(na, 1.)); textureStore(oB, id, vec4f(nb, 0.));

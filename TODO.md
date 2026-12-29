@@ -10,7 +10,6 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] Robots that use their hatches and bot bays
 
 ## Later
-- [ ] Pipes and cables in the rooms that follow the planned lines
 - [ ] Power you can repair in the ship: fuses, junction boxes, switchboards
 - [ ] Kiosks and shops in the great halls
 - [ ] More materials
@@ -24,6 +23,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - Landscapes outside the windows (they show space)
 
 ## Built
+- [x] Pipes, ducts and cable trays follow the ship's plan, in corridors and rooms
 - [x] Decks above and below are really there: open slabs, a real view, climbing without a pause
 - [x] A jump lets go of a ladder, and you fall through the opening
 - [x] Cells are loaded by need: in sight first, then behind the next door, nothing further

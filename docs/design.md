@@ -84,6 +84,7 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. Th
 | File | Job |
 |---|---|
 | `js/ship.js` | the planner: rooms, corridors, lifts, stairs, ladders, tram, wear, damp. Same options, same ship |
+| `js/lines.js` | pipes, ducts and cable trays, drawn as planned |
 | `js/power.js`, `js/crawl.js`, `js/signs.js` | electrical systems, bot ways and big ducts, room codes and signs |
 | `js/deck.js` | the plan as the game reads it: what is on each side of a cell, routes, ways up and down |
 | `js/interior.js` | looks per room type, and the pieces of furniture |
@@ -115,6 +116,9 @@ Heights count from the floor of the deck your eyes are on. When they pass a deck
 Corridors are about 3 m wide inside a 6 m cell. `thickSide` in `js/ship.js` says which walls of a cell stand `INSET` into it, for the game (`thick()` in `js/deck.js`) and the map alike. Behind their panels is the room for pipes and cables, and doorways are as deep as the wall. An opening wider than the corridor behind it is closed off to the corridor's width. The far table carries the same four bits, so distant corridors are narrow too.
 
 Some panels are missing (`recess` in `js/world.js`). The room lists them as `spots`, which is how the welder finds them.
+
+### Lines
+Pipes, ducts and cable trays under the ceiling come from the plan (`lines` in `js/ship.js`, `linesAt()` in `js/deck.js`), never from chance. `js/lines.js` draws them: every system has its own lane, colour and height, the same everywhere, so lines cross without touching and go on from cell to cell. Thickness follows the number of rooms served. A line ends where it is used: air in a grille, pipes at a valve, cables in a junction box. In lifts and stairs they go up and down beside the door. Pipes on walls take the colours of what runs there. `tools/built.mjs` compares what is drawn with the plan.
 
 ### Crawlways
 They run 3 m up inside the thick corridor walls, 1 m wide and 75 cm high, so they pass over the doors, and cross a corridor in a box under its ceiling. In the middle of some blank walls a shaft with rungs leads down to a hatch, or on to the next deck. `crawl()` in `js/crawl.js` finds the shortest ways from every hatch to a bot bay and keeps only those. It writes them as bits per corridor cell; `crawlBoxes()` turns the bits into boxes, and those same boxes are cut out of the voxels by `world.js`, painted by the maps and tried by `tools/built.mjs`.

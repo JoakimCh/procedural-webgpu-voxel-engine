@@ -9,7 +9,7 @@ import { PLACES, routes } from '../js/signs.js';
 import { known } from '../js/font.js';
 import { MAXG } from '../js/plates.js';
 const seed = +(process.argv[2] || 7), only = process.argv[3] && process.argv[3] !== 'all' ? +process.argv[3] : null, P = D.plan({ seed }), bad = [], { VR, VY } = W; D.useShip(P);
-const sum = { cells: 0, rooms: 0, doors: 0, runs: 0, hatches: 0, signs: 0, arrows: 0 }, bit = (b, k) => b >> k & 1, t0 = Date.now();
+const sum = { cells: 0, rooms: 0, doors: 0, runs: 0, hatches: 0, signs: 0, arrows: 0, lines: 0 }, bit = (b, k) => b >> k & 1, t0 = Date.now();
 // The signs: all that was planned hangs there, every letter exists, and every arrow, as seen by whoever reads the plate, takes you one cell closer.
 const F = planShip({ seed }), ways = new Map(PLACES.map(([n, t]) => [n.toUpperCase(), routes(F, t)])), SIDE = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 function signs(g, i, j, d, tell) {
@@ -17,8 +17,13 @@ function signs(g, i, j, d, tell) {
   want.forEach((s, k) => { sum.signs++; const { n } = g.plates[k]; for (const r of s.rows) { if (!known(r.t) || r.m && !known(r.m)) tell(`no letters for "${r.t}" at ${i},${j}`); if (!r.a || s.kind === 'directory') continue; sum.arrows++;
     const [u, v] = r.a === '^' ? [-n[0], -n[1]] : r.a === '>' ? [n[1], -n[0]] : [-n[1], n[0]], w = ways.get(r.t.split(',')[0]), b = F.at(i + u, j + v, d); if (!D.passable(i, j, u, v) || w.cells[b] * 6 !== parseInt(r.m) - 6 || w.cells[a] * 6 !== parseInt(r.m)) tell(`the sign at ${i},${j} side ${s.k} points the wrong way to ${r.t}`); } });
 }
+// The lines: whatever leaves this cell in the plan is drawn to that side, and nothing else is. In a lift or stairs one side feeds the pipes beside the door.
+function lines(g, i, j, tell) {
+  const l = D.linesAt(i, j), want = !l ? [] : ['air', 'water', 'coolant', 'power'].flatMap(s => { const k = (l[s]?.side || []).flatMap((n, k) => n ? [s + k] : []); return D.shaftAt(i, j) ? k.slice(0, 1) : k; }); sum.lines += want.length;
+  if (want.join() !== g.drawn.join()) tell(`lines at ${i},${j}: planned ${want}, drawn ${g.drawn}`);
+}
 for (let d = 0; d < P.D; d++) { if (only !== null && d !== only) continue; D.useDeck(d); const X = P.L * VR, Z = P.W * VR, full = new Uint8Array(X * VY * Z).fill(1), at = (x, y, z) => x + X * (y + VY * z), tell = s => bad.push(`deck ${d + 1}: ${s}`);
-  for (let j = 0; j < P.W; j++) for (let i = 0; i < P.L; i++) { if (D.roomId(i, j) < 0) continue; sum.cells++; const g = W.genRoom(i, j), v = new Uint8Array(g.base); signs(g, i, j, d, tell); for (let z = 0; z < VR; z++) for (let y = 0; y < VY; y++) for (let x = 0; x < VR; x++) full[at(i * VR + x, y, j * VR + z)] = v[(x + VR * (y + VY * z)) * 4 + 3] > 127 ? 1 : 0;
+  for (let j = 0; j < P.W; j++) for (let i = 0; i < P.L; i++) { if (D.roomId(i, j) < 0) continue; sum.cells++; const g = W.genRoom(i, j), v = new Uint8Array(g.base); signs(g, i, j, d, tell); lines(g, i, j, tell); for (let z = 0; z < VR; z++) for (let y = 0; y < VY; y++) for (let x = 0; x < VR; x++) full[at(i * VR + x, y, j * VR + z)] = v[(x + VR * (y + VY * z)) * 4 + 3] > 127 ? 1 : 0;
     for (const ax of [0, 2]) if (W.doorAt(ax, i, j)) for (let y = 1; y < 11; y++) for (let c = 9; c < 15; c++) full[at(i * VR + (ax ? c : 0), y, j * VR + (ax ? 0 : c))] = 0;                              // doors slide open
     const cut = crawlBoxes(D.crawlAt(i, j), D.hatchesAt(i, j)); if (cut.length && D.crawlAt(i, j)) { // nothing drawn may stick into the crawlway, except what was put there for it (vertices g.behind)
       const s16 = new Int16Array(g.vb), step = g.vb.byteLength / g.nv / 2, ib = new Uint16Array(g.ib), M = .07; let hit = null;
@@ -39,4 +44,4 @@ for (let d = 0; d < P.D; d++) { if (only !== null && d !== only) continue; D.use
   for (const h of P.crawl.hatches) { if (h.d !== d) continue; sum.hatches++; const e = h.k & 1 ? (h.inner ? 4.625 : 5.875) : h.inner ? 1.375 : .125, [x, z] = h.k < 2 ? [h.i * 6 + e, h.j * 6 + 3] : [h.i * 6 + 3, h.j * 6 + e]; for (let y = 1; y < 5; y++) if (full[at(Math.floor(x * 4), y, Math.floor(z * 4))]) { tell(`hatch ${h.name} at ${h.i},${h.j} has no hole behind it`); break; }
     const s = [[-1, 0], [1, 0], [0, -1], [0, 1]][h.k], f = h.inner ? -1 : 1, o = h.inner ? 1.3 : .8; if (foot.near(x + s[0] * f * o, z + s[1] * f * o, 1) !== main) tell(`${h.name} at ${h.i},${h.j} side ${h.k}${h.inner ? ' inner' : ''}: something stands in front of it`); }
 }
-console.log(`Ship ${seed}: ${sum.cells} cells built and searched in ${((Date.now() - t0) / 1000).toFixed(0)} s. Planned and tried: ${sum.rooms} rooms, ${sum.doors} doors and openings, ${sum.runs} stretches of crawlway, ${sum.hatches} hatches, ${sum.signs} signs with ${sum.arrows} arrows.`); console.log(bad.length ? `FAIL, ${bad.length} differences\n` + bad.slice(0, 25).join('\n') : 'ok, the built ship is the planned ship'); process.exit(bad.length ? 1 : 0);
+console.log(`Ship ${seed}: ${sum.cells} cells built and searched in ${((Date.now() - t0) / 1000).toFixed(0)} s. Planned and tried: ${sum.rooms} rooms, ${sum.doors} doors and openings, ${sum.runs} stretches of crawlway, ${sum.hatches} hatches, ${sum.signs} signs with ${sum.arrows} arrows, ${sum.lines} stretches of pipe, duct and cable.`); console.log(bad.length ? `FAIL, ${bad.length} differences\n` + bad.slice(0, 25).join('\n') : 'ok, the built ship is the planned ship'); process.exit(bad.length ? 1 : 0);

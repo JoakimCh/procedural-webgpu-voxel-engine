@@ -39,7 +39,7 @@ export const LOOKS = {
 export const lookOf = r => LOOKS[r.type] || LOOKS[r.zone];
 
 // The pieces themselves: width along the wall, depth, height, and how to build one. F: the piece's own frame, x along the wall, z out into the room.
-export const makePieces = ({ T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt, dead }) => { const S = Math.sin, P = MAT.paint, soft = c => c.map(x => x * (.75 + .3 * rnd())), cloth = () => soft(pick([[.45, .16, .1], [.16, .28, .36], [.4, .38, .3], [.3, .34, .2], [.5, .42, .28]])), white = [.68, .7, .68]; return {
+export const makePieces = ({ flow, T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt, dead }) => { const S = Math.sin, P = MAT.paint, soft = c => c.map(x => x * (.75 + .3 * rnd())), cloth = () => soft(pick([[.45, .16, .1], [.16, .28, .36], [.4, .38, .3], [.3, .34, .2], [.5, .42, .28]])), white = [.68, .7, .68]; return {
     rack: [1.1, .42, 1.85, F => {
       for (const x of [-.54, .5]) for (const z of [.01, .37]) F.box([x, .24, z], [x + .04, 2.1, z + .04], MAT.paint, metal, .006);
       for (const y of [.42, .9, 1.38, 1.86]) { F.box([-.52, y, .02], [.52, y + .03, .4], MAT.tread, metal, .006); clutter(F, -.48, .48, y + .03, .04, .38, .38); }
@@ -57,7 +57,8 @@ export const makePieces = ({ T, rnd, pick, metal, darkM, paintC, clutter, lid, b
       F.box([.26, 1.0, .1], [.62, 1.27, .34], MAT.paint, darkM, .015); F.box([.29, 1.03, .34], [.59, 1.24, .345], MAT.glow, [.08, .36, .3], 0); F.box([.24, 1.0, .4], [.6, 1.018, .54], MAT.paint, [.3, .3, .28], .005); // terminal and keyboard
       into(3, () => as(SURF.plastic, () => { for (let k = 0; k < 24; k++) F.box([.255 + (k % 8) * .042, 1.018, .41 + (k >> 3) * .04], [.285 + (k % 8) * .042, 1.026, .438 + (k >> 3) * .04], MAT.paint, darkM, 0, { skip: 'y-' }); })); F.solid(); }],
     pipes: [1.3, .3, 3.2, F => {
-      for (let k = 0; k < 5; k++) { const x = -.52 + k * .26, rr = .045 + .035 * rnd(); F.tube([[x, .24, .14], [x, 3.6, .14]], rr, 9, k & 1 ? MAT.rust : MAT.paint, k & 1 ? [.8, .8, .8] : paintC()); for (const y of [.7, 1.9, 3]) F.box([x - rr - .015, y, 0], [x + rr + .015, y + .05, .14 + rr + .015], MAT.paint, darkM, .008);
+      const many = flow.length ? 5 : 3;   // the colours of what really runs here (lines.js); elsewhere only conduits
+      for (let k = 0; k < many; k++) { const x = (k - (many - 1) / 2) * .26, rr = flow.length ? .045 + .035 * rnd() : .025, run = flow[k % (flow.length + 1)]; F.tube([[x, .24, .14], [x, 3.74, .14]], rr, 9, run ? MAT.paint : MAT.rust, run || (flow.length ? [.8, .8, .8] : darkM)); for (const y of [.7, 1.9, 3]) F.box([x - rr - .015, y, 0], [x + rr + .015, y + .05, .14 + rr + .015], MAT.paint, darkM, .008);
         if (rnd() < .6) { const w = [], y = 1.1 + .6 * rnd(); for (let q = 0; q <= 12; q++) w.push([x + .085 * S(q / 6 * Math.PI), y + .085 * Math.cos(q / 6 * Math.PI), .28]); F.tube(w, .012, 5, MAT.paint, [.65, .1, .06]); F.tube([[x, y, .14], [x, y, .28]], .018, 5, MAT.paint, darkM); into(3, () => { F.tube([[x - .08, y, .28], [x + .08, y, .28]], .008, 4, MAT.paint, [.65, .1, .06]); F.tube([[x, y - .08, .28], [x, y + .08, .28]], .008, 4, MAT.paint, [.65, .1, .06]); }); } } }],
     // ---- living
     bunkbed: [2, .9, 1.75, F => { const w = 1, c = cloth(), up = rnd() < .5; for (const x of [-w, w - .05]) for (const z of [0, .85]) F.box([x, .24, z], [x + .05, up ? 2 : .95, z + .05], P, metal, .008);

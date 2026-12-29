@@ -3,13 +3,13 @@
 import { E, cam, st, rooms, calm, visit, put, settle } from './kit.js';
 const { live } = E, hide = document.createElement('style'); hide.textContent = 'body>*:not(#view){visibility:hidden}';
 const lamp = r => E.slots.find(s => s.i === r.x + (r.w >> 1) && s.j === r.z + (r.h >> 1))?.lamp, bright = l => l ? l.r + l.g + l.b : 0;
-async function room(t, n) { calm(); st.flash = false; document.head.append(hide); const l = rooms(t).filter(r => r.lamps === 'on' && (r.w * r.h < 3 || t === 'garden')), r = l[n % l.length]; await visit(r.d, r.x + (r.w >> 1), r.z + (r.h >> 1)); for (const s of E.slots) if (s.lamp) s.lamp.flicker = 0; return { r, x: r.x * 6, z: r.z * 6, l: bright(lamp(r)) }; }
+async function room(t, n) { calm(); st.flash = false; document.head.append(hide); const all = rooms(t).filter(r => r.lamps === 'on'), few = all.filter(r => r.w * r.h < 3), l = few.length && t !== 'garden' ? few : all, r = l[n % l.length]; await visit(r.d, r.x + (r.w >> 1), r.z + (r.h >> 1)); for (const s of E.slots) if (s.lamp) s.lamp.flicker = 0; return { r, x: r.x * 6, z: r.z * 6, l: bright(lamp(r)) }; }
 const aim = (p, x, z, y = 1.65) => { put(x, z, Math.atan2(p[0] - x, z - p[2]), Math.atan2(p[1] - y, Math.hypot(p[0] - x, p[2] - z))); };
 const done = async o => { await settle(60); return { ok: true, ...o }; };
 // Try many rooms, look where find() says, and keep the best lit place: find returns [score, target, camera x, z] or nothing.
 async function best(type, step, find) { let b = null; for (let n = 0; n < 14; n++) { const q = await room(type, n * step), f = find(q); if (f) for (const c of f) { const v = c[0] * Math.min(q.l, 6); if (!(b?.v > v) && !E.solid(c[2], 1.65, c[3]) && !E.solid(c[2], .3, c[3])) b = { v, n: n * step, c }; } } if (!b) return { ok: false, why: 'no such place' }; const q = await room(type, b.n); aim(b.c[1], b.c[2], b.c[3], b.c[4]); if (b.c[4]) cam.y = b.c[4]; return done({ score: +b.v.toFixed(2), room: q.r.id }); }
 const walls = q => { const L = []; for (let x = 1.7; x < 4.4; x += .4) for (let z = 1.7; z < 4.4; z += .4) for (const d of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const a = [q.x + x, 1.2, q.z + z], h = E.raycast(a, [d[0], 0, d[1]], 2); if (h && h.t > .5 && h.t < 1.3) L.push({ a, h, d }); } return L; };
-const upClose = (t, n) => best(t, n, q => walls(q).map(({ h, d }) => [1 - .5 * E.W.decay(h.p[0], h.p[2])[2], [h.p[0] + d[1] * .15, 1.5, h.p[2] + d[0] * .15], h.p[0] - d[0] * .5, h.p[2] - d[2] * .5]));
+const upClose = (t, n) => best(t, n, q => walls(q).map(({ h, d }) => [1 - .5 * E.W.decay(h.p[0], h.p[2])[2], [h.p[0] + d[1] * .15, 1.5, h.p[2] + d[0] * .15], h.p[0] - d[0] * .55, h.p[2] - d[1] * .55]));
 const patch = k => best('corridor', 23, q => walls(q).map(({ a, h, d }) => [E.W.decay(h.p[0], h.p[2])[k], [h.p[0] + d[1] * .4, .55, h.p[2] + d[0] * .4], a[0], a[2]]));
 export const checks = {
   ceiling: () => best('corridor', 37, q => [[1, [q.x + 1.7, 3.8, q.z + 1.7], q.x + 3.4, q.z + 3.8]]),
@@ -21,6 +21,6 @@ export const checks = {
   // Every material from half a metre away: walls, the plate floor, a blanket.
   paint: () => upClose('corridor', 23), wood: () => upClose('mess', 1), tiles: () => upClose('washroom', 3), concrete: () => upClose('storage', 3),
   steel: () => best('corridor', 23, q => [[Math.min(1, 1.2 - E.W.decay(q.x + 3, q.z + 2.4)[2]), [q.x + 3, .25, q.z + 2.4], q.x + 3, q.z + 3.4, .9]]),
-  cloth: () => best('cabin', 5, q => live.filter(o => o.k === 'bunkbed' || o.k === 'block' && Math.abs(o.h - 1.75) < .02).filter(o => Math.abs(o.x - q.x - 3) < 3 && Math.abs(o.z - q.z - 3) < 3).flatMap(o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [1, [o.x, .75, o.z], o.x + a * .9, o.z + b * .9, 1.25]))),
+  cloth: () => best('cabin', 5, q => live.filter(o => o.k === 'bunkbed' || o.k === 'block' && Math.abs(o.h - 1.75) < .1).filter(o => Math.abs(o.x - q.x - 3) < 3 && Math.abs(o.z - q.z - 3) < 3).flatMap(o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [1, [o.x, .75, o.z], o.x + a * 1.15, o.z + b * 1.15, 1.35]))),
   rust: () => patch(2), moss: () => patch(1),
 };

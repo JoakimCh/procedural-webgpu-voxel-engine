@@ -26,6 +26,14 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 Arm Valhall phone, medium, 912x1648, before the changes above (ms):
 far view 1.65, fog 0.07, light probes 6.53, rooms 25.94, bloom and output 1.93. Average 22.2 fps.
 
+Same phone, high, 960x1736, after them: far view 2.11, fog 0.19, light probes 2.17, floor mirror 0.55,
+rooms 14.23, bloom and output 1.87. Average 36.3 fps. Pass times in both runs lean towards the final seconds;
+newer benchmarks average the whole run.
+
+First cost test (high, flashlight on, rooms pass): 22.2 with everything, 20.1 without the rust and moss layer,
+19.4 without sun and flashlight, 21.6 without antialiasing, 15.3 with every tested feature off. Parallax,
+mirror lookup and probe lookup were within noise.
+
 The panel has a cost test that replays the same frames with one feature removed at a time.
 
 ## Optimisation candidates

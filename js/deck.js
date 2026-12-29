@@ -1,6 +1,7 @@
 // THE SHIP AS THE GAME SEES IT. ship.js plans; this turns the plan into plain data, and answers what the world generator, the
 // streaming, the robots and the far view ask about one deck. The page and the worker each hold a copy of the same data.
-import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD } from './ship.js';
+import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD, INSET, thickSide } from './ship.js';
+export { INSET };
 
 export const SOLID = 0, DOOR = 1, OPENING = 2, WIN = 3, GAP = 4;     // what is between two cells. GAP: nothing, both are the same room
 const RS = 6, KEEP = ['id', 'type', 'zone', 'kind', 'code', 'state', 'd', 'x', 'z', 'w', 'h', 'tall', 'lamps', 'live', 'growth', 'mould', 'rust', 'rot', 'layout', 'shaft'];
@@ -42,11 +43,7 @@ export const shaftAt = (i, j) => { const r = roomAt(i, j); return r?.shaft === u
 // anchor: the middle of a wall, where wall pieces are put, and the quarter turn that faces them into the room.
 // Corridors are narrow: their walls stand INSET into the cell, with room behind the panels for pipes, ducts and doorways as deep as
 // the wall. Not where a corridor goes on: thick() says which of the four walls of a cell are like that.
-export const INSET = 1.5;
-export function thick(i, j, wall) {
-  if (roomAt(i, j)?.type !== 'corridor') return false; const t = edge(wall >> 1, i + (wall === 1), j + (wall === 3)); if (t === GAP) return false;
-  return t === SOLID || t === WIN || roomAt(i + [-1, 1, 0, 0][wall], j + [0, 0, -1, 1][wall])?.type !== 'corridor';
-}
+export const thick = (i, j, wall) => { const t = edge(wall >> 1, i + (wall === 1), j + (wall === 3)); return thickSide(roomAt(i, j)?.type, roomAt(i + [-1, 1, 0, 0][wall], j + [0, 0, -1, 1][wall])?.type, t !== SOLID && t !== WIN); };
 export const anchor = (i, j, wall) => thick(i, j, wall) ? [[INSET + .07, 3, 1], [6 - INSET - .07, 3, 3], [3.05, INSET + .07, 0], [3.05, 6 - INSET - .07, 2]][wall] : [[.32, 3, 1], [(roomId(i + 1, j) < 0 ? 5.75 : 6) - .07, 3, 3], [3.05, .32, 0], [3.05, (roomId(i, j + 1) < 0 ? 5.75 : 6) - .07, 2]][wall];
 export const local = ([x, z, q], a, b) => q === 0 ? [x + a, z + b] : q === 1 ? [x + b, z - a] : q === 2 ? [x - a, z - b] : [x - b, z + a];
 export function climbsAt(i, j) {

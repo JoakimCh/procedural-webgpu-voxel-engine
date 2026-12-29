@@ -105,7 +105,7 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. "C
 - `plan.lock` on a door is respected but never set yet.
 
 ### Corridors
-Corridors are about 3 m wide inside a 6 m cell. `thick()` in `js/deck.js` says which walls of a cell stand `INSET` into it. Behind their panels is the room for pipes and cables, and doorways are as deep as the wall. An opening wider than the corridor behind it is closed off to the corridor's width. The far table carries the same four bits, so distant corridors are narrow too.
+Corridors are about 3 m wide inside a 6 m cell. `thickSide` in `js/ship.js` says which walls of a cell stand `INSET` into it, for the game (`thick()` in `js/deck.js`) and the map alike. Behind their panels is the room for pipes and cables, and doorways are as deep as the wall. An opening wider than the corridor behind it is closed off to the corridor's width. The far table carries the same four bits, so distant corridors are narrow too.
 
 Some panels are missing (`recess` in `js/world.js`). The room lists them as `spots`, which is how the welder finds them.
 
@@ -114,7 +114,7 @@ Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in cluste
 
 ### Not built yet, although it is in the plan
 - The tram and lifts move the player at once instead of driving, and the tram tunnel has no service doors.
-- Crawlways and large ducts cannot be entered.
+- Crawlways and large ducts cannot be entered. About two thirds of the planned crawlways run in 25 cm room walls, where nobody fits: the planner has to route them through thick walls, or thicken the walls it uses.
 - Tall rooms are not open from deck to deck.
 
 ## Memory

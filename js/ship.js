@@ -9,6 +9,9 @@ import { codeOf, signs } from './signs.js';
 import { crawl, ducts } from './crawl.js';
 
 export const DEFAULTS = { seed: 7, length: 66, width: 12, decks: 5, without: [] };
+// Corridors are narrow: their walls stand INSET metres into the 6 m cell, except where the corridor itself goes on. The game builds
+// them and the map draws them from this one rule. next: the type of the room on the other side, joined: there is a way through.
+export const INSET = 1.5, thickSide = (type, next, joined) => type === 'corridor' && !(next === 'corridor' && joined);
 export const LIMITS = { length: [36, 120], width: [8, 18], decks: [2, 9] };
 
 // at: where a zone likes to be (0 = stern .. 1 = bow, 0 = lowest .. 1 = top deck). share: part of all districts.

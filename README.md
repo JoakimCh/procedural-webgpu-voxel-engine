@@ -14,6 +14,7 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 - `js/state.js`, `js/maths.js`: shared state and helpers. The world's layout comes from the ship's plan (`deck.js`); the shaders read it from there.
 - `js/tram.js`: the tram that drives.
 - `tools/`: checks and measurements, see [Testing](#testing).
+- [`TODO.md`](TODO.md): what is planned and what is done.
 
 ## Frame
 1. Flashlight shadow map (only when it moved). Sun shadow map only when rooms stream in.

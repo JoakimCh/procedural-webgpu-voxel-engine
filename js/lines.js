@@ -11,29 +11,30 @@ export const width = n => n >= 90 ? .85 : n >= 14 ? .55 : n >= 4 ? .36 : .24, ra
 const LANES = { water: 1.7, back: 1.84, coolant: 1.99, power: 2.24 };
 
 // lines: what deck.js linesAt() says. to: for each side of the cell, how far a line can go (the wall's face, or the cell's edge).
-// shaft: a lift or stairs, where lines go up and down beside the door. k: { box, tube, into, rnd }. Returns the stretches drawn, as 'air0'.
-export function drawLines(lines, to, { box, tube, into, rnd, shaft = false, leak = false, vent = false }) {
+// open: a tall room, with no ceiling in the middle: a line that ends here stops under the walkway. shaft: a lift or stairs, where lines go up and down beside the door. k: { box, tube, into, rnd }. Returns the stretches drawn, as 'air0'.
+export function drawLines(lines, to, { box, tube, into, rnd, shaft = false, open = false, leak = false, vent = false }) {
   const drawn = [], P = MAT.paint, dark = [.12, .12, .12], steel = [.4, .41, .42];
   for (const sys of SYSTEMS) {
     const q = lines[sys]; if (!q) continue; const c = COLOURS[sys], most = Math.max(...q.side), ways = q.side.filter(Boolean).length; if (!ways) continue;
     const first = q.side.findIndex(Boolean);
     q.side.forEach((n, k) => { if (n && !(shaft && k !== first)) drawn.push(sys + k); });
+    const stub = open && ways === 1 ? first & 1 ? to[first] - 1 : to[first] + 1 : null, node = a => stub === null ? [a, a] : first < 2 ? [stub, a] : [a, stub];   // where the lane ends or turns
     // along a stretch: from the wall or the cell's edge to where the lane turns. f(u, y, a): u along, a across
-    const each = (at, f) => q.side.forEach((n, k) => { if (!n || shaft && k !== first) return; const end = to[k], lo = k & 1 ? at : end, hi = k & 1 ? end : at, stop = shaft ? k & 1 ? end - .45 : end + .45 : at; f(n, k, shaft ? Math.min(end, stop) : lo, shaft ? Math.max(end, stop) : hi, k < 2 ? (u, y, a) => [u, y, a] : (u, y, a) => [a, y, u], end); });
+    const each = (at, f) => q.side.forEach((n, k) => { if (!n || shaft && k !== first) return; const end = to[k]; if (stub !== null) at = stub; const lo = k & 1 ? at : end, hi = k & 1 ? end : at, stop = shaft ? k & 1 ? end - .45 : end + .45 : at; f(n, k, shaft ? Math.min(end, stop) : lo, shaft ? Math.max(end, stop) : hi, k < 2 ? (u, y, a) => [u, y, a] : (u, y, a) => [a, y, u], end); });
     const slab = (g, u0, u1, y0, y1, a0, a1, ...rest) => box(g(u0, y0, a0), g(u1, y1, a1), ...rest), collar = (g, end, k, y0, y1, a0, a1) => { if (end > 0 && end < 6) slab(g, k & 1 ? end - .035 : end, k & 1 ? end : end + .035, y0, y1, a0, a1, P, steel, .006); };
     if (sys === 'air') {
       const mid = OUT - width(most) / 2, seam = c.map(v => v * .72);
-      each(mid, (n, k, lo, hi, g, end) => { const w = width(n), a = OUT - w, U = k & 1 ? [shaft ? lo : mid, hi] : [lo, shaft ? hi : mid]; slab(g, ...U, Y.air, Y.air + DUCT, a, OUT, P, c, .012); collar(g, end, k, Y.air - .03, Y.air + DUCT + .03, a - .03, OUT + .03);
+      each(mid, (n, k, lo, hi, g, end) => { const w = width(n), a = OUT - w, U = k & 1 ? [shaft ? lo : stub ?? mid, hi] : [lo, shaft ? hi : stub ?? mid]; slab(g, ...U, Y.air, Y.air + DUCT, a, OUT, P, c, .012); collar(g, end, k, Y.air - .03, Y.air + DUCT + .03, a - .03, OUT + .03);
         into(3, () => { for (let u = Math.ceil((U[0] + .1) / 1.2) * 1.2; u < U[1] - .06; u += 1.2) { slab(g, u, u + .035, Y.air - .01, Y.air + DUCT + .006, a - .014, OUT + .014, P, seam, .004); for (const e of [a + .02, OUT - .03]) slab(g, u + .01, u + .02, Y.air + DUCT, 3.6, e, e + .01, P, dark, 0, { skip: 'y-y+' }); } });
         if (shaft && (q.up || q.down)) { const u = k & 1 ? end - .5 : end + .2; slab(g, u, u + .3, q.down ? .25 : Y.air, q.up ? 3.75 : Y.air + DUCT, OUT - .34, OUT, P, c, .012); } });
-      if (shaft) continue; const w = width(most), a = OUT - w; box([a - .01, Y.air - .008, a - .01], [OUT + .01, Y.air + DUCT + .005, OUT + .01], P, c.map(v => v * .92), .01);   // where it turns or branches
-      if (ways === 1 || vent) { const s = Math.min(w, .42) / 2, y = Y.air - .012; box([mid - s, y - .05, mid - s], [mid + s, y, mid + s], P, c.map(v => v * .8), .01); into(3, () => { for (let e = 0; e < 5; e++) box([mid - s + .03, y - .053, mid - s + .035 + e * s * .37], [mid + s - .03, y - .049, mid - s + .035 + e * s * .37 + s * .18], P, [.03, .03, .03], 0, { skip: 'y+' }); }); }   // where the air comes out
+      if (shaft) continue; const w = width(most), a = OUT - w; const h = w / 2 + .01, [nx, nz] = node(mid); box([nx - h, Y.air - .008, nz - h], [nx + h, Y.air + DUCT + .005, nz + h], P, c.map(v => v * .92), .01);   // where it turns or branches
+      if (ways === 1 || vent) { const s = Math.min(w, .42) / 2, y = Y.air - .012; box([nx - s, y - .05, nz - s], [nx + s, y, nz + s], P, c.map(v => v * .8), .01); into(3, () => { for (let e = 0; e < 5; e++) box([nx - s + .03, y - .053, nz - s + .035 + e * s * .37], [nx + s - .03, y - .049, nz - s + .035 + e * s * .37 + s * .18], P, [.03, .03, .03], 0, { skip: 'y+' }); }); }   // where the air comes out
     } else if (sys === 'power') {
       const m = LANES.power, h = .13, y = Y.power; each(m, (n, k, lo, hi, g, end) => { for (const a of [m - h, m + h - .02]) slab(g, lo, hi, y, y + .035, a, a + .02, P, c, 0); collar(g, end, k, y - .03, y + .075, m - h - .03, m + h + .03);
         into(3, () => { for (let u = Math.ceil((lo + .02) / .3) * .3; u < hi - .03; u += .3) slab(g, u, u + .03, y, y + .012, m - h, m + h, P, dark, 0); for (let u = Math.ceil((lo + .1) / 1.5) * 1.5; u < hi; u += 1.5) for (const a of [m - h, m + h - .01]) slab(g, u, u + .012, y + .04, 3.6, a, a + .01, P, dark, 0, { skip: 'y-y+' }); });
         const many = Math.min(6, 2 + Math.floor(Math.log2(n))); for (let e = 0; e < many; e++) { const a = m - h + .045 + e * (2 * h - .09) / 5; tube([g(lo, y + .022, a), g((lo + hi) / 2, y + .025, a + .01 * rnd() - .005), g(hi, y + .022, a)], .01, 5, P, [[.07, .07, .07], [.4, .1, .05], [.09, .13, .26], [.07, .07, .07], [.38, .32, .08], [.07, .07, .07]][e]); }
         if (shaft && (q.up || q.down)) { const u = k & 1 ? end - .45 : end + .4; slab(g, u, u + .05, q.down ? .25 : y, q.up ? 3.75 : y + .05, m - h, m + h, P, dark, .004); } });
-      if (!shaft) box([m - h - .02, y - .006, m - h - .02], [m + h + .02, y + .04, m + h + .02], P, c.map(v => v * .8), .008); if (ways === 1 && !shaft) { box([m - .12, y - .15, m - .12], [m + .12, y - .006, m + .12], P, steel, .012); tube([[m, y + .05, m], [m, 3.75, m]], .02, 6, P, dark); }   // a junction box, and up into the ceiling
+      const [nx, nz] = node(m); if (!shaft) box([nx - h - .02, y - .006, nz - h - .02], [nx + h + .02, y + .04, nz + h + .02], P, c.map(v => v * .8), .008); if (ways === 1 && !shaft) { box([nx - .12, y - .15, nz - .12], [nx + .12, y - .006, nz + .12], P, steel, .012); tube([[nx, y + .05, nz], [nx, 3.75, nz]], .02, 6, P, dark); }   // a junction box, and up into the ceiling
     } else {
       const y = Y[sys], pipe = (at, k0, colour) => { const r = Math.max(.018, Math.min(sys === 'water' ? 1 : .03, radius(most) * k0));
         each(at, (n, k, lo, hi, g, end) => { const s = Math.max(.018, Math.min(sys === 'water' ? 1 : .03, radius(n) * k0)), torn = leak && sys === 'water' && k0 === 1 && n === most, u = (lo + hi) / 2; if (hi - lo < .02) return;
@@ -41,8 +42,8 @@ export function drawLines(lines, to, { box, tube, into, rnd, shaft = false, leak
           collar(g, end, k, y - s - .03, y + s + .03, at - s - .03, at + s + .03);
           into(3, () => { for (let v = Math.ceil((lo + .08) / 1.5) * 1.5; v < hi - .04; v += 1.5) slab(g, v, v + .03, y - s - .008, 3.6, at - s - .008, at + s + .008, P, dark, 0, { skip: 'y+' }); });
           if (shaft && (q.up || q.down)) { const v = shaft && (k & 1) ? end - .45 : end + .45; tube([g(v, q.down ? .25 : y, at), g(v, q.up ? 3.75 : y, at)], s, 8, P, colour); } });
-        if (shaft) return; tube([[at - r - .02, y, at], [at + r + .02, y, at]], r + .014, 8, P, colour.map(v => v * .7)); tube([[at, y, at - r - .02], [at, y, at + r + .02]], r + .014, 8, P, colour.map(v => v * .7));
-        if (ways === 1) { tube([[at, y, at], [at, 3.75, at]], r, 8, P, colour); if (k0 === 1) { tube([[at, y - .02, at], [at, y - .11, at]], .012, 6, P, steel); tube([[at, y - .1, at], [at, y - .12, at]], .055, 9, P, [.5, .06, .04]); } } };   // a valve, and up to where it is used
+        if (shaft) return; const [nx, nz] = node(at); tube([[nx - r - .02, y, nz], [nx + r + .02, y, nz]], r + .014, 8, P, colour.map(v => v * .7)); tube([[nx, y, nz - r - .02], [nx, y, nz + r + .02]], r + .014, 8, P, colour.map(v => v * .7));
+        if (ways === 1) { tube([[nx, y, nz], [nx, 3.75, nz]], r, 8, P, colour); if (k0 === 1) { tube([[nx, y - .02, nz], [nx, y - .11, nz]], .012, 6, P, steel); tube([[nx, y - .1, nz], [nx, y - .12, nz]], .055, 9, P, [.5, .06, .04]); } } };   // a valve, and up to where it is used
       pipe(LANES[sys], 1, c); if (sys === 'water' && most >= 6) pipe(LANES.back, .75, c.map(v => v * .55 + .1));
     }
   }

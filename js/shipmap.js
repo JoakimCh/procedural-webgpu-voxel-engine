@@ -16,7 +16,7 @@ function each(D, [i0, j0, i1, j1], f) { for (let j = Math.max(0, j0); j < Math.m
 // Rooms, walls as thick as they are, windows and doors, for the cells from [i0, j0] up to [i1, j1]. fill(D, i, j, room): a room's colour.
 export function paintDeck(p, D, area, fill = shade) {
   const box = (x, z, w, h, c) => { p.fillStyle = c; p.fillRect(x, z, w, h); }, I = INSET, W = INK.wall;
-  each(D, area, (i, j, r) => { const X = i * 6, Z = j * 6; box(X, Z, 6.05, 6.05, fill(D, i, j, r)); if (D.upper(i, j)) box(X, Z, 6.05, 6.05, 'rgba(12,16,15,.6)');
+  each(D, area, (i, j, r) => { const X = i * 6, Z = j * 6; box(X, Z, 6.05, 6.05, fill(D, i, j, r)); const h = D.hallAt(i, j); if (h?.down) box(X + h.x0, Z + h.z0, h.x1 - h.x0 + (h.x1 === 6 ? .05 : 0), h.z1 - h.z0 + (h.z1 === 6 ? .05 : 0), 'rgba(12,16,15,.6)');   // open to the deck below, inside its walkway
     if (r.type !== 'corridor') return; for (const a of [0, 6 - I]) for (const b of [0, 6 - I]) box(X + a, Z + b, I, I, W);
     for (let k = 0; k < 4; k++) if (D.thick(i, j, k)) { const t = D.edge(k >> 1, i + (k === 1), j + (k === 3)), hole = t === DOOR ? 1.5 : t === SOLID || t === WIN ? 0 : 3, e = (3 - hole) / 2; for (const a of [I, 6 - I - e]) if (e) k < 2 ? box(X + (k ? 6 - I : 0), Z + a, I, e, W) : box(X + a, Z + (k === 3 ? 6 - I : 0), e, I, W); } });
   each(D, area, (i, j) => { for (let k = 0; k < 4; k++) {

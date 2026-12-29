@@ -1,8 +1,8 @@
 // Which rooms exist, and which can be seen.
 import * as W from './world.js';
 import { mod } from './maths.js';
-import { cam, G, grid, slots, slotOf, ringOf, listOf, sides, spare, pages, here, SIDE } from './state.js';
-import { deck, plan, roomId, useShip, useDeck, onDeck, holesAt, edge, OPENING, GAP, crawlAt, hatchesAt } from './deck.js';
+import { cam, G, grid, slots, slotOf, ringOf, listOf, sides, spare, pages, here, SIDE, UPS } from './state.js';
+import { deck, plan, roomId, useShip, useDeck, onDeck, holesAt, hallAt, edge, OPENING, GAP, crawlAt, hatchesAt } from './deck.js';
 import { sendLetters } from './letters.js';
 import { MAXG } from './plates.js';
 import { has, LINK, NEXT, LANE, FLOOR, ROOF, HOLE } from './crawl.js';
@@ -30,14 +30,14 @@ export async function loadShip(options) {
   turn++; let S = null; if (worker) S = await new Promise(ok => { waiting = ok; worker.postMessage({ ship: options, v: turn }); }); waiting = null; useShip(S ?? plan(options)); useDeck(0); return deck.S;
 }
 export function goDeck(d) { useDeck(d); turnDeck(); }
-export function turnDeck() { grid.i0 = grid.j0 = 1e9; grid.at = ''; grid.pending.clear(); grid.queue = []; grid.inbox = []; for (const up of [-1, 1]) sides[up].forEach((s, k) => s && drop(up, k)); for (const s of slots) { s.i = s.j = 1e9; s.ready = false; } if (G.dev) { shutOut(1); shutOut(-1); } farMap(); }
+export function turnDeck() { grid.i0 = grid.j0 = 1e9; grid.at = ''; grid.pending.clear(); grid.queue = []; grid.inbox = []; for (const up of UPS) sides[up].forEach((s, k) => s && drop(up, k)); for (const s of slots) { s.i = s.j = 1e9; s.ready = false; } grid.low = deck.d - 1; if (G.dev) for (const d of [-1, 1]) shutOut(deck.d + d); farMap(); }
 function farMap() { if (G.dev) G.dev.queue.writeTexture({ texture: G.far }, W.farTable(), { bytesPerRow: W.FARW * 4 }, [W.FARW, W.FARH]); }
 
 // ============================================================ streaming rooms
 // What is needed, not what is near: s.need counts the shut doors between you and a cell. 0: it can be seen and lights what you see, so it
 // comes first, and you wait for these when you arrive somewhere. 1: behind the next door, built quietly so the door can open any moment.
 // Further away nothing is built until you come closer; it stays solid and dark in the light grid.
-export const ONWARD = 1, settled = () => ![slots, sides[1], sides[-1]].some(l => l.some(s => s && !s.need && !s.ready));
+export const ONWARD = 1, settled = () => ![slots, ...UPS.map(up => sides[up])].some(l => l.some(s => s && !s.need && !s.ready));
 function needs() {
   const { i0, j0 } = grid, start = slotOf(floor(cam.x / RS), floor(cam.z / RS)), q = [start]; for (const s of slots) s.need = 9; start.need = 0;
   const step = (s, k, n) => { const a = s.i + NEXT[k][0], b = s.j + NEXT[k][1], t = slotOf(a, b); if (a < i0 || b < j0 || a >= i0 + NX || b >= j0 + NZ || t.out || t.need <= s.need + n) return; t.need = s.need + n; if (n) q.push(t); else q.unshift(t); };
@@ -46,13 +46,13 @@ function needs() {
     if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) step(s, k >> 1, cam.inside ? 0 : 2); for (const { h, k } of hatchesAt(i, j)) if (!h.inner || cam.inside) step(s, k, 1); }
   for (const s of slots) if (!s.ready && s.need <= ONWARD) request(s);
 }
-function request(s) { const k = s.i + ',' + s.j + ',' + s.d; if (!grid.pending.has(k) && !grid.queue.some(q => q.k === k)) grid.queue.push({ k, s, i: s.i, j: s.j, d: s.d }); }
+function request(s) { const k = s.i + ',' + s.j + ',' + s.d; if (grid.pending.has(k)) return; const q = grid.queue.find(q => q.k === k); if (q) q.s = s; else grid.queue.push({ k, s, i: s.i, j: s.j, d: s.d }); }
 // Hands the worker a few cells at a time, the most needed first, so that it never builds what you have already left behind.
 function build() {
   if (!grid.queue.length || grid.pending.size > 2) return; const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
   const rank = ({ s, i, j, d }) => { const x = i * RS + 3 - cam.x, z = j * RS + 3 - cam.z, l = Math.hypot(x, z); return s.need * 100 + (d === deck.d ? 0 : 50) + l - .4 * Math.max(0, x * fx + z * fz); };
   grid.queue = grid.queue.filter(({ s, i, j, d }) => s.i === i && s.j === j && s.d === d && !s.ready && s.need <= ONWARD); for (const q of grid.queue) q.r = rank(q); grid.queue.sort((a, b) => a.r - b.r);
-  while (grid.queue.length && grid.pending.size < 3) { const q = grid.queue.shift(), { i, j, d } = q; grid.pending.set(q.k, q); if (worker) worker.postMessage({ i, j, d, v: turn }); else setTimeout(() => { if (Math.abs(d - deck.d) < 2) grid.inbox.push(onDeck(d, () => W.genRoom(i, j))); grid.pending.delete(q.k); }, 0); }
+  while (grid.queue.length && grid.pending.size < 3) { const q = grid.queue.shift(), { i, j, d } = q; grid.pending.set(q.k, q); if (worker) worker.postMessage({ i, j, d, v: turn }); else setTimeout(() => { if (d >= grid.low && d < grid.low + 3) grid.inbox.push(onDeck(d, () => W.genRoom(i, j))); grid.pending.delete(q.k); }, 0); }
 }
 // Where a cell's voxels and light live: the light grid is three decks high and wraps, so a deck keeps its layer while you climb.
 const layer = d => mod(d, 3), spot = (i, j, d) => [mod(i, NX) * VR, layer(d) * VY, mod(j, NZ) * VR];
@@ -60,7 +60,7 @@ const layer = d => mod(d, 3), spot = (i, j, d) => [mod(i, NX) * VR, layer(d) * V
 const SKY = new Uint8Array(VR * VY * VR * 4), DARK = new Uint8Array(VR * VY * VR * 8); for (let k = 3; k < SKY.length; k += 4) SKY[k] = 51;
 // The decks above and below are solid and dark wherever they are not loaded, so no light comes from there.
 const BLACK = new Uint8Array(VR * NX * VY * VR * NZ * 4); for (let k = 3; k < BLACK.length; k += 4) BLACK[k] = 128;
-function shutOut(up, i = null, j = 0) { const one = i !== null, [x, y, z] = one ? spot(i, j, deck.d + up) : [0, layer(deck.d + up) * VY, 0], [w, d] = one ? [VR, VR] : [VR * NX, VR * NZ]; G.dev.queue.writeTexture({ texture: G.vox, origin: [x, y, z] }, BLACK, { bytesPerRow: w * 4, rowsPerImage: VY }, [w, VY, d]); }
+function shutOut(d0, i = null, j = 0) { const one = i !== null, [x, y, z] = one ? spot(i, j, d0) : [0, layer(d0) * VY, 0], [w, d] = one ? [VR, VR] : [VR * NX, VR * NZ]; G.dev.queue.writeTexture({ texture: G.vox, origin: [x, y, z] }, BLACK, { bytesPerRow: w * 4, rowsPerImage: VY }, [w, VY, d]); }
 function outside(s) {
   const at = spot(s.i, s.j, s.d), q = G.dev.queue, size = [VR, VY, VR]; q.writeTexture({ texture: G.vox, origin: at }, SKY, { bytesPerRow: VR * 4, rowsPerImage: VY }, size); for (const texture of [G.pA, G.pB]) q.writeTexture({ texture, origin: at }, DARK, { bytesPerRow: VR * 8, rowsPerImage: VY }, size);
   Object.assign(s, { out: true, ready: true, glyphs: 0, lamp: null, spots: null, fungi: null, vox: null, base: null, field: null, wet: false, gloss: false, shape: null, holes: null, list: null }); resetDoors(s);
@@ -69,45 +69,63 @@ const follow = (x, at, half) => { const n = Math.floor(x / RS) - half; return Ma
 export function stream(max) {
   const n = follow(cam.x, grid.i0, NX >> 1), m = follow(cam.z, grid.j0, NZ >> 1);
   if (n !== grid.i0 || m !== grid.j0) { grid.i0 = n; grid.j0 = m; grid.sunRooms = true; fill(true); }
-  const at = `${floor(cam.x / RS)},${floor(cam.z / RS)},${deck.d},${n},${m},${!!cam.inside},${mod(cam.z, RS) < WELL.z1}`; if (at !== grid.at) { grid.at = at; for (const up of [-1, 1]) lookIn(up); needs(); }
+  const at = `${floor(cam.x / RS)},${floor(cam.z / RS)},${deck.d},${n},${m},${!!cam.inside},${mod(cam.z, RS) < WELL.z1}`; if (at !== grid.at) { grid.at = at; needs(); lookIn(); }
   build();
   while (max-- > 0 && grid.inbox.length) {
-    const r = grid.inbox.shift(), up = r.d - deck.d, s = slotOf(r.i, r.j, up), q = G.dev.queue; if (!s || s.ready || s.i !== r.i || s.j !== r.j || s.d !== r.d) continue; const id = s.id;
+    let at = 0; if (grid.inbox.length > 1) { const need = r => slotOf(r.i, r.j, r.d - deck.d)?.need ?? 9; grid.inbox.forEach((r, k) => { if (need(r) < need(grid.inbox[at])) at = k; }); }   // the most needed first
+    const [r] = grid.inbox.splice(at, 1), up = r.d - deck.d, s = slotOf(r.i, r.j, up), q = G.dev.queue; if (!s || s.ready || s.i !== r.i || s.j !== r.j || s.d !== r.d) continue; const id = s.id;
     q.writeBuffer(G.vb, id * W.MAXV * W.STRIDE, r.vb); q.writeBuffer(G.ib, id * W.MAXI * 2, r.ib);
     q.writeTexture({ texture: G.vox, origin: spot(r.i, r.j, r.d) }, r.vox, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     q.writeTexture({ texture: G.field, origin: [mod(r.i, NX) * FR, mod(r.j, NZ) * FR, layer(r.d)] }, r.field, { bytesPerRow: FR * 4 }, [FR, FR]);
     s.glyphs = Math.min(r.glyphs, MAXG); s.text = r.text; sendLetters(s, up);
-    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; s.list = r.objs; s.holes = onDeck(r.d, () => holesAt(r.i, r.j)); resetDoors(s); if (up) showRoom(s); else { if (loadRoom(s, r.objs)) markDirty(s); if (inSun(r.j)) grid.sunRooms = true; }
+    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.high = r.high; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; s.list = r.objs; s.holes = onDeck(r.d, () => holesAt(r.i, r.j)); resetDoors(s); if (up) showRoom(s); else { if (loadRoom(s, r.objs)) markDirty(s); if (inSun(r.j)) grid.sunRooms = true; }
   }
 }
 // Every place in the window that shows another cell than it should is emptied for the right one.
 function fill(moved = false) { // moved: the window did, so the decks above and below are out of place too
-  const { i0: n, j0: m } = grid; for (let i = n; i < n + NX; i++) for (let j = m; j < m + NZ; j++) { const s = slotOf(i, j); if (s.i === i && s.j === j && s.d === deck.d) continue; if (moved) for (const up of [-1, 1]) { const k = ringOf(i, j); if (sides[up][k]) drop(up, k); shutOut(up, i, j); }
-    if (s.ready && !s.out) dropRoom(s.i, s.j); s.i = i; s.j = j; s.d = deck.d; s.ready = s.out = false; s.need = 0; if (roomId(i, j) < 0) outside(s); else shutOut(0, i, j); }
+  const { i0: n, j0: m } = grid; for (let i = n; i < n + NX; i++) for (let j = m; j < m + NZ; j++) { const s = slotOf(i, j); if (s.i === i && s.j === j && s.d === deck.d) continue; if (moved) for (let d = grid.low; d < grid.low + 3; d++) if (d !== deck.d) { const k = ringOf(i, j), up = d - deck.d; if (sides[up][k]) drop(up, k); shutOut(d, i, j); }
+    if (s.ready && !s.out) dropRoom(s.i, s.j); s.i = i; s.j = j; s.d = deck.d; s.ready = s.out = false; s.need = 0; if (roomId(i, j) < 0) outside(s); else shutOut(deck.d, i, j); }
 }
 
-// ============================================================ the decks above and below, where you can see or climb into them
+// ============================================================ the other decks, where you can see or climb into them
 function drop(up, k) { const s = sides[up][k]; sides[up][k] = null; hideRoom(s); s.ready = false; s.i = s.j = 1e9; spare.push(s); }
-// Which cells of that deck: the ones the nearest holes lead to, and from there what is in open view.
-function cellsOf(up) {
-  if (deck.d + up < 0 || deck.d + up >= deck.S.D) return []; const { i0, j0 } = grid, ci = floor(cam.x / RS), cj = floor(cam.z / RS), mine = [];
-  for (let i = i0; i < i0 + NX; i++) for (let j = j0; j < j0 + NZ; j++) if (roomId(i, j) >= 0 && holesAt(i, j).some(h => h.up === up > 0 && !!h.inner === !!cam.inside && (!h.lift || inShaft(i, j)))) { const d = Math.hypot(i - ci, j - cj); if (d < 2.6) mine.push([d, i, j]); }
-  const out = mine.sort((a, b) => a[0] - b[0]).slice(0, 4).map(([, i, j]) => [i, j]), has = (i, j) => out.some(q => q[0] === i && q[1] === j); if (!out.length) return out;
-  return onDeck(deck.d + up, () => { const near = out.slice(0, 1); for (const [i, j] of near) for (const [u, v] of NEXT) { const a = i + u, b = j + v, t = u ? edge(0, i + (u > 0), j) : edge(1, i, j + (v > 0)); if (out.length < SIDE && (t === OPENING || t === GAP) && a >= i0 && b >= j0 && a < i0 + NX && b < j0 + NZ && roomId(a, b) >= 0 && !has(a, b)) { out.push([a, b]); near.push([a, b]); } } return out; });
-}
 const inShaft = (i, j) => floor(cam.x / RS) === i && floor(cam.z / RS) === j && cam.z - j * RS < WELL.z1;       // a lift's shaft can only be looked along from inside
-function lookIn(up) {
-  const list = cellsOf(up), want = new Set(list.map(([i, j]) => ringOf(i, j))); sides[up].forEach((s, k) => { if (s && !want.has(k)) drop(up, k); });
-  for (const [i, j] of list) { const k = ringOf(i, j); if (sides[up][k] || !spare.length) continue; const s = sides[up][k] = spare.pop(); s.i = i; s.j = j; s.d = deck.d + up; s.ready = s.out = false; s.need = 0; request(s); }
+// Three decks can be loaded at once: yours, and as a rule the one above and the one below. In a room three decks high it is the three of the room.
+// What is wanted of the others, the most important first: [deck, i, j, need].
+//   Small holes, for stairs, ladders and lifts: the cells right behind the nearest ones, and from there what is in open view.
+//   Tall rooms that can be seen from here, or from behind the next door: every cell in the window, and what their walkways open to.
+function others() {
+  const { i0, j0 } = grid, own = deck.d, ci = floor(cam.x / RS), cj = floor(cam.z / RS), all = [], had = new Set(), near = { [-1]: [], 1: [] }, halls = [], tall = [];
+  const within = (i, j) => i >= i0 && j >= j0 && i < i0 + NX && j < j0 + NZ && roomId(i, j) >= 0, want = (d, i, j, need, r) => { const k = `${d},${i},${j}`; if (d === own || had.has(k)) return; had.add(k); all.push([d, i, j, need, r]); };
+  for (const s of slots) { const { i, j } = s; if (s.out || roomId(i, j) < 0) continue; const l = Math.hypot(i - ci, j - cj), r = deck.S.rooms[roomId(i, j)];
+    if (l < 2.6) for (const h of holesAt(i, j)) if (!h.hall && !!h.inner === !!cam.inside && (!h.lift || inShaft(i, j))) near[h.up ? 1 : -1].push([l, i, j]);
+    if (r.tall > 1 && s.need <= ONWARD && !cam.inside) { halls.push([l, i, j, r, s.need]); if (r.tall > 2) tall.push([l, r.d]); } }
+  // Where a hole and a room three decks high ask for different decks, the nearer one gets them.
+  const first = a => a.length ? a.reduce((p, q) => q[0] < p[0] ? q : p) : [9, own - 1], [far, base] = first(tall), low = base === own && first(near[-1])[0] < far || base === own - 2 && first(near[1])[0] < far ? own - 1 : Math.max(base, own - 2); const step = (i, j, f) => NEXT.forEach(([u, v]) => { const a = i + u, b = j + v, t = u ? edge(0, i + (u > 0), j) : edge(1, i, j + (v > 0)); if (within(a, b)) f(a, b, t); });
+  for (const up of [-1, 1]) { const d = own + up, list = near[up].sort((a, b) => a[0] - b[0]).slice(0, 4); if (d < low || d > low + 2 || !list.length) continue;
+    onDeck(d, () => { const cells = list.map(q => q.slice(1)), Q = cells.slice(0, 1), got = new Set(cells.map(String)); for (const [i, j] of Q) step(i, j, (a, b, t) => { if ((t === OPENING || t === GAP) && cells.length < 8 && !got.has(a + ',' + b)) { got.add(a + ',' + b); cells.push([a, b]); Q.push([a, b]); } }); cells.forEach(([i, j], k) => want(d, i, j, 0, k * .1)); }); }
+  for (const [l, i, j, r, need] of halls) for (let d = Math.max(low, r.d); d < Math.min(low + 3, r.d + r.tall); d++) want(d, i, j, l < 2.6 ? need : Math.max(need, .5), 1 + l + need * 20);
+  for (const [l, i, j, r, need] of halls) for (let d = Math.max(low, r.d); d < Math.min(low + 3, r.d + r.tall); d++) if (d !== own) onDeck(d, () => step(i, j, (a, b, t) => { if (t === OPENING) want(d, a, b, Math.max(need, .5), 9 + l + need * 20); }));
+  return { low, list: all.sort((a, b) => a[4] - b[4]).slice(0, SIDE) };
+}
+function lookIn() {
+  const { low, list } = others(), want = new Set(list.map(([d, i, j]) => d + ',' + ringOf(i, j))), was = grid.low;
+  for (const up of UPS) sides[up].forEach((s, k) => { if (s && !want.has(s.d + ',' + k)) drop(up, k); });
+  if (low !== was) { grid.low = low; for (let d = low; d < low + 3; d++) if (d < was || d > was + 2) shutOut(d); }   // its layer held another deck
+  for (const [d, i, j, need] of list) { const k = ringOf(i, j), up = d - deck.d; let s = sides[up][k]; if (s) { s.need = need; if (!s.ready) request(s); continue; } if (!spare.length) continue; s = sides[up][k] = spare.pop(); s.i = i; s.j = j; s.d = d; s.ready = s.out = false; s.need = need; request(s); }
 }
 export const readyAt = (i, j, up) => here(slotOf(i, j, up), i, j);      // can you go through the hole here?
 // Your eyes pass from one deck to the next. Nothing is built or lit again: the lists change places, and the rest of the new deck streams in.
 export function crossDeck(up) {
-  dropAll(); sides[-up].forEach((s, k) => s && drop(-up, k)); useDeck(deck.d + up); const keep = new Set(cellsOf(-up).map(([i, j]) => ringOf(i, j))), old = slots.slice(), near = sides[up].slice();
-  old.forEach((s, k) => { if (s.ready && !s.out && keep.has(k)) { sides[-up][k] = s; showRoom(s); } else { s.ready = false; s.i = s.j = 1e9; spare.push(s); } });
-  sides[up].fill(null); for (const s of near) if (s) hideRoom(s); near.forEach((s, k) => { slots[k] = s || spare.pop(); }); shutOut(up); farMap(); grid.at = ''; grid.sunRooms = true; fill(); for (const s of pages) if (s.ready && !s.out) sendLetters(s, s.d - deck.d);
+  dropAll(); const loaded = pages.filter(s => s.ready && !s.out && s.i < 1e9), low = grid.low; useDeck(deck.d + up); for (const u of UPS) sides[u].fill(null); slots.fill(null); spare.length = 0; const kept = new Set();
+  grid.low = Math.min(deck.d, Math.max(deck.d - 2, low)); if (grid.low === low && Math.abs(deck.d - 1 - low) === 1 && !tallHere()) grid.low = deck.d - 1; for (let d = grid.low; d < grid.low + 3; d++) if (d < low || d > low + 2) shutOut(d);
+  const rank = s => s.d === deck.d ? -99 : Math.hypot(s.i + .5 - cam.x / RS, s.j + .5 - cam.z / RS) + (onDeck(s.d, () => hallAt(s.i, s.j)) ? 0 : 5), own = loaded.filter(s => s.d === deck.d).length;   // no more of the other decks than there is room for; lookIn() sorts out the rest
+  for (const s of loaded.filter(s => s.d >= grid.low && s.d < grid.low + 3).sort((a, b) => rank(a) - rank(b)).slice(0, own + SIDE)) { listOf(s.d - deck.d)[ringOf(s.i, s.j)] = s; kept.add(s); }
+  for (const s of pages) if (!kept.has(s)) { s.ready = false; s.i = s.j = 1e9; spare.push(s); } for (let k = 0; k < slots.length; k++) slots[k] ||= spare.pop();
+  for (const u of UPS) for (const s of sides[u]) if (s) showRoom(s); farMap(); grid.at = ''; grid.sunRooms = true; fill(); for (const s of kept) sendLetters(s, s.d - deck.d);
   for (const s of slots) if (s.ready && !s.out && loadRoom(s, s.list)) markDirty(s);
 }
+const tallHere = () => deck.S.rooms[roomId(floor(cam.x / RS), floor(cam.z / RS))]?.tall > 2;
 // Direct sun comes in through the windows of the far hull only, and reaches the outer rows of cells.
 export const inSun = j => (j + 1) * RS > deck.hull[1] - 11.9 && j * RS < deck.hull[1];
 
@@ -117,7 +135,7 @@ export const vis = [];
 // Also used for mirrors: then the search starts in the mirror's room, inside the mirror's outline.
 export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
   let fl = 0;                       // the floor of the deck being looked at
-  out.length = 0; const own = deck.d, [ci, cj] = start ?? [floor(cam.x / RS), floor(cam.z / RS)], seen = new Set();
+  out.length = 0; const own = deck.d, [ci, cj] = start ?? [floor(cam.x / RS), floor(cam.z / RS)], seen = new Map();
   const rectOf = (ax, pl, a, b, y0, y1) => { // clip the doorway to the near plane, then take its screen rectangle
     return outline([[a, y0], [b, y0], [b, y1], [a, y1]].map(([s, y]) => ax ? [s, fl + y, pl] : [pl, fl + y, s]));
   };
@@ -127,7 +145,8 @@ export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
   };
   const visit = (i, j, r, depth, up) => { const s = slotOf(i, j, up); if (!s || s.i !== i || s.j !== j || s.out) return; const was = fl; fl = up * 4; onDeck(own + up, () => go(s, i, j, r, depth, up)); fl = was; };
   const go = (s, i, j, r, depth, up) => {
-    const k = i + j * 1000 + (up + 1) * 1e6; if (!seen.has(k)) { seen.add(k); if (s.ready) out.push({ id: s.id, s }); } if (depth > 9) return;
+    const k = i + j * 1000 + (up + 2) * 1e6, old = seen.get(k); if (!old && s.ready) out.push({ id: s.id, s });
+    if (old) { for (const q of old) if (q[0] <= r[0] && q[1] <= r[1] && q[2] >= r[2] && q[3] >= r[3]) return; old.push(r); } else seen.set(k, [r]); if (depth > 9) return;   // seen through this already: nothing new behind it
     for (const [ax, di, type, pl] of [[0, -1, W.edgeX(i, j), i * RS], [0, 1, W.edgeX(i + 1, j), i * RS + RS], [1, -1, W.edgeZ(i, j), j * RS], [1, 1, W.edgeZ(i, j + 1), j * RS + RS]]) {
       if (!W.OPENS(type) || (ax ? j - cj : i - ci) * di < 0) continue; let o = W.OPEN[type]; const base = (ax ? i : j) * RS, inside = Math.abs((ax ? cam.z : cam.x) - pl - .12) < .45 && depth === 0 && !start;
       // A shut door hides everything behind it. The margin allows for looking through a narrow gap at an angle.
@@ -140,7 +159,7 @@ export function cull(vp, out = vis, start = null, rect = [-1, -1, 1, 1]) {
     if (cam.inside && !start) { const b = crawlAt(i, j); if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) on(k >> 1, ...LANE[k & 1], FLOOR, ROOF); }
     if (deck.ajar.size) for (const { h, k } of hatchesAt(i, j)) if (!h.inner && deck.ajar.has(h.name)) on(k, ...HOLE);
     // Up and down through the holes in ceiling and floor.
-    if (s.holes) for (const h of s.holes) { const to = h.up ? 1 : -1; if (up * to < 0 || Math.abs(up + to) > 1 || start || !!h.inner !== !!cam.inside || h.lift && !inShaft(i, j)) continue; const y = fl + (h.up ? 4 : 0), x = i * RS, z = j * RS, q = Math.abs(cam.y - y) < .35 && cam.x > x + h.x0 - .3 && cam.x < x + h.x1 + .3 && cam.z > z + h.z0 - .3 && cam.z < z + h.z1 + .3 ? r : outline([[x + h.x0, y, z + h.z0], [x + h.x1, y, z + h.z0], [x + h.x1, y, z + h.z1], [x + h.x0, y, z + h.z1]]); if (!q) continue;
+    if (s.holes) for (const h of s.holes) { const to = h.up ? 1 : -1; if (up * to < 0 || own + up + to < grid.low || own + up + to > grid.low + 2 || start || !!h.inner !== !!cam.inside || h.lift && !inShaft(i, j)) continue; const y = fl + (h.up ? 4 : 0), x = i * RS, z = j * RS, q = Math.abs(cam.y - y) < .35 && cam.x > x + h.x0 - .3 && cam.x < x + h.x1 + .3 && cam.z > z + h.z0 - .3 && cam.z < z + h.z1 + .3 ? r : outline([[x + h.x0, y, z + h.z0], [x + h.x1, y, z + h.z0], [x + h.x1, y, z + h.z1], [x + h.x0, y, z + h.z1]]); if (!q) continue; if (h.hall && !h.up && slotOf(i, j, up - 1)?.high) { const t = outline([[x + h.x0, y + 3.75, z + h.z0], [x + h.x1, y + 3.75, z + h.z0], [x + h.x1, y + 3.75, z + h.z1], [x + h.x0, y + 3.75, z + h.z1]]); if (t) for (const e of [0, 1]) { q[e] = Math.min(q[e], t[e]); q[e + 2] = Math.max(q[e + 2], t[e + 2]); } }   // pipes from below stand up through it
       const c = [Math.max(r[0], q[0]), Math.max(r[1], q[1]), Math.min(r[2], q[2]), Math.min(r[3], q[3])]; if (c[0] < c[2] && c[1] < c[3]) visit(i, j, c, depth + 1, up + to); }
   };
   visit(ci, cj, rect, 0, 0);

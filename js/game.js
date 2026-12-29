@@ -2,7 +2,7 @@
 import * as W from './world.js';
 import { add, basis, mod } from './maths.js';
 import { EYE } from './config.js';
-import { deck, edge, passable, roomId, route, start, STEPS } from './deck.js';
+import { deck, hallAt, edge, passable, roomId, route, start, STEPS } from './deck.js';
 import { cam, input, keys, st, orbs, solid } from './state.js';
 import { stir } from './light.js';
 import { moveDoors } from './doors.js';
@@ -67,5 +67,6 @@ export function throwOrb() {
   const c = [[9, 2.2, .7], [.8, 4.2, 8.5], [6.5, 1.1, 6], [1.6, 8, 2.6]][orbN % 4], o = orbs[orbN++ % 4], B = basis(cam.yaw, cam.pitch), p = add([cam.x, cam.y - .15, cam.z], B.f, .3); o.on = 1; o.p = solid(...p) ? [cam.x, cam.y - .15, cam.z] : p; o.v = add([cam.vx, 1.4, cam.vz], B.f, 5.5); o.c = c; stir(5);
 }
 // Stand in a cell. Facing its window, if it has one.
-export function stand(i, j, yaw = viewFrom(i, j) ?? 0) { letGo(); leave(); Object.assign(cam, { x: i * RS + 3.1, z: j * RS + 3.1, y: EYE, yaw, pitch: -.06, vx: 0, vz: 0 }); }
+export function stand(i, j, yaw = viewFrom(i, j) ?? 0) { letGo(); leave(); const h = hallAt(i, j), on = (a, b) => h?.down ? a ? 1.1 : b < 6 ? 4.9 : 3.1 : 3.1;   // on the walkway in the upper part of a tall room
+  Object.assign(cam, { x: i * RS + on(h?.x0, h?.x1), z: j * RS + on(h?.z0, h?.z1), y: EYE, yaw, pitch: -.06, vx: 0, vz: 0 }); }
 export function home() { const s = start(); if (s.d === deck.d) stand(s.i, s.j); else stand(...cellOf(cam)); }   // where a visit starts, on the deck that is loaded

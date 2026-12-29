@@ -10,7 +10,7 @@ export function corridorWalls(P) {
   const { rooms, own, at } = P;
   const ways = new Map(P.doors.map(q => [(q.ax ? at(q.x, q.z + 1, q.d) : at(q.x + 1, q.z, q.d)) * 2 + q.ax, q.t])), typeAt = (x, z, d) => rooms[own(x, z, d)]?.type, isWay = (x, z, d) => typeAt(x, z, d) === 'corridor';
   const way = (x, z, d, k) => ways.get(at(x + (k === 1), z + (k === 3), d) * 2 + (k >> 1)), side = (x, z, d, k) => { const [u, v] = NEXT[k], next = typeAt(x + u, z + v, d), t = way(x, z, d, k); return { next, t, thick: thickSide('corridor', next, !!t) }; };
-  const laddered = new Set(P.ladders.flatMap(l => [l.d, l.d + 1].map(d => at(l.x, l.z, d) * 4 + (l.side < 0 ? 2 : 3))));
+  const laddered = new Set(P.ladders.flatMap(l => [l.d, l.d + 1].map(d => at(l.x, l.z, d) * 4 + l.wall)));
   const blank = (x, z, d, k) => { const s = side(x, z, d, k); return !!s.next && s.thick && !s.t && !laddered.has(at(x, z, d) * 4 + k); };      // room for a shaft
   return { isWay, side, blank };
 }

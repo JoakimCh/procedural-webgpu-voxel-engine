@@ -6,7 +6,7 @@ import { clamp, mod } from './maths.js';
 import { cam, grid, slotOf, here, loaded, st } from './state.js';
 import { live, shove, addLive, removeLive } from './objects.js';
 import { vis } from './rooms.js';
-import { roomAt } from './deck.js';
+import { roomAt, upper } from './deck.js';
 import { welding } from './life.js';
 import { tramLamp } from './tram.js';
 import { liftLamp } from './lift.js';
@@ -18,7 +18,7 @@ export const bots = [];
 let spawned = 0;
 export function resetBots() { for (const o of bots) if (o.alive) removeLive(o); bots.length = 0; spawned = 0; }
 
-const rails = (i, j) => /^(tram|station|lift)$/.test(roomAt(i, j)?.type);        // robots keep off the tram's track and out of the lifts
+const rails = (i, j) => upper(i, j) || /^(tram|station|lift)$/.test(roomAt(i, j)?.type);        // robots keep off the tram's track and the walkways, and out of the lifts
 const exits = (i, j) => [[1, 0, 0, i + 1, j], [-1, 0, 0, i, j], [0, 1, 2, i, j + 1], [0, -1, 2, i, j]].filter(([a, b, ax, ei, ej]) => { // open ways on, staying where the world is loaded
   const t = ax ? W.edgeZ(ei, ej) : W.edgeX(ei, ej); return W.OPENS(t) && loaded(i + a, j + b, 1) && !rails(i + a, j + b); });
 

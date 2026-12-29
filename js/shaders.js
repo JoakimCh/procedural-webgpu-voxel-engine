@@ -2,14 +2,15 @@
 
 import { RS, VR, VY, NX, NZ, OPEN, DOOR, ARCH, WIN, GAP, SHUT } from './world.js';
 import { INSET } from './deck.js';
+import { WALK } from './ship.js';
 import { RING } from './state.js';
 
 // The world's layout, written into the shaders from world.js so it is defined once.
 const f = x => x.toFixed(4), shape = t => `vec4f(${OPEN[t].map(f).join(', ')})`;
 const LAYOUT = `
-const RS = ${f(RS)}; const INSET = ${f(INSET)}; const NX = ${NX}; const NZ = ${NZ};    // room size (m), loaded rooms
+const RS = ${f(RS)}; const WALK = ${f(WALK)}; const INSET = ${f(INSET)}; const NX = ${NX}; const NZ = ${NZ};    // room size (m), loaded rooms
 const VY = ${VY};
-const VOX = vec3i(${NX * VR}, ${VY * 3}, ${NZ * VR});           // voxel window, three decks high: y runs from -VY (the deck below) to 2 * VY
+const VOX = vec3i(${NX * VR}, ${VY * 3}, ${NZ * VR});           // voxel window, three decks high: the lowest is u.fwd.w
 const GRID = vec3f(${f(NX * RS)}, ${f(VY * 3 / 4)}, ${f(NZ * RS)});   // the same in metres
 const SUNR = ${f(2 * RS)};                                  // how far in the sun can reach
 `;
@@ -26,7 +27,7 @@ struct Lamp { p: vec4f, c: vec4f, h: vec4f };          // p.xyz centre, p.w = 1 
 struct U {
   vp: mat4x4f, flashVP: mat4x4f,
   cam: vec4f,        // xyz, time
-  right: vec4f, up: vec4f, fwd: vec4f,                  // right.w / up.w = tan(fov/2)
+  right: vec4f, up: vec4f, fwd: vec4f,                  // fwd.w = the lowest of the three loaded decks, counted from yours; right.w / up.w = tan(fov/2)
   flashP: vec4f, flashD: vec4f,                         // flashP.w = on
   bounceP: vec4f, bounceC: vec4f,                       // the flashlight's one bounce light
   sunD: vec4f, sunC: vec4f,                             // sunC.w = which layer of the grid this deck has
@@ -34,7 +35,7 @@ struct U {
   hull: vec4f,       // z of the ship's two outer sides on this deck, then the voxel where the ring buffer's copy starts (x, z)
   res: vec4f,        // render size, reflection steps, lamp scale
   orbP: array<vec4f,4>, orbC: array<vec4f,4>,
-  lamps: array<Lamp,${RING * 3}>,                     // the deck below, this one, the one above
+  lamps: array<Lamp,${RING * 3}>,                     // of the three loaded decks, the lowest first
   botP: vec4f, botD: vec4f, botC: vec4f,                // robot headlamp: position (w = on), direction, colour
 };
 @group(0) @binding(0) var<uniform> u: U;
@@ -85,13 +86,13 @@ fn vox(c: vec3i) -> vec4f { return textureLoad(tVox, ring(c), 0); }
 fn leap(a: f32) -> i32 { return select(0, max(i32(a * 255. + .5) - 1, 0), a < .1); }   // empty voxels know how far away the nearest solid is
 fn trace(o: vec3f, d: vec3f, maxT: f32, steps: i32) -> Hit {
   let p = o * 4.; var c = vec3i(floor(p)); let fw = d >= vec3f(0.); let sg = select(vec3i(-1), vec3i(1), fw);
-  let inv = 1. / select(min(d, vec3f(-1e-5)), max(d, vec3f(1e-5)), fw); let x0 = vec2i(round(u.grid.xy * 4.)); let lim = maxT * 4.; var r = leap(vox(c).a);
+  let inv = 1. / select(min(d, vec3f(-1e-5)), max(d, vec3f(1e-5)), fw); let x0 = vec2i(round(u.grid.xy * 4.)); let lim = maxT * 4.; let low = i32(u.fwd.w) * VY; var r = leap(vox(c).a);
   for (var i = 0; i < steps; i++) {                     // each step crosses the whole empty cube around c
     let tm = (select(vec3f(c - r), vec3f(c + 1 + r), fw) - p) * inv; let t = min(tm.x, min(tm.y, tm.z)); if (t > lim) { break; }
     let e = c + sg * (r + 1); let q = clamp(vec3i(floor(p + d * t)), c - r, c + r); var m = vec3f(0.);
     if (tm.x <= t) { c = vec3i(e.x, q.y, q.z); m.x = 1.; } else if (tm.y <= t) { c = vec3i(q.x, e.y, q.z); m.y = 1.; } else { c = vec3i(q.x, q.y, e.z); m.z = 1.; }
     let n = -m * vec3f(sg);
-    if (c.y < -VY || c.y >= 2 * VY || any(c.xz < x0) || any(c.xz >= x0 + VOX.xz)) { break; }
+    if (c.y < low || c.y >= low + 3 * VY || any(c.xz < x0) || any(c.xz >= x0 + VOX.xz)) { break; }
     let v = vox(c); if (v.a > .1 && v.a < .3) { return Hit(t * .25, n, vec3f(0.), 0., 1.); } if (v.a > .1) { return Hit(t * .25, n, v.rgb, v.a, 0.); } r = leap(v.a);
   }
   return Hit(maxT, vec3f(0.), vec3f(0.), 0., 0.);
@@ -432,29 +433,42 @@ fn hole(ty: i32, q: vec2f) -> f32 {                     // signed distance to th
   if (ty == 0) { return -9.; } var a = ${shape(DOOR)}; if (ty == ${ARCH}) { a = ${shape(ARCH)}; } if (ty == ${WIN}) { a = ${shape(WIN)}; } if (ty == ${GAP}) { return 9.; }
   return min(min(q.x - a.x, a.y - q.x), min(q.y - a.z, a.w - q.y));
 }
+// How many decks a tall room goes on above and below this one: heights from x to y belong to it.
+fn span(i: i32, j: i32) -> vec2f { let a = i32(room(i, j, 1).a * 255. + .5); return vec2f(f32(a >> 2u) * -4., f32(a & 3) * 4. + 4.); }
 fn mullion(x: f32) -> bool { return min(abs(x - 2.25), abs(x - 3.75)) < .05; }
 fn corridor(o: vec3f, d: vec3f, t0: f32, cell: vec2i) -> vec3f {
   let s = vec2i(select(-1, 1, d.x > 0.), select(-1, 1, d.z > 0.)); var i = cell.x; var j = cell.y;
-  let inv = 1. / select(min(d, vec3f(-1e-5)), max(d, vec3f(1e-5)), d >= vec3f(0.)); var last = max(t0, FOGR); var acc = vec3f(0.); var tr = 1.;
+  let inv = 1. / select(min(d, vec3f(-1e-5)), max(d, vec3f(1e-5)), d >= vec3f(0.)); var last = max(t0, FOGR); var acc = vec3f(0.); var tr = 1.; var tin = t0;
   for (var k = 0; k < 20; k++) {
     if (i < 0 || j < 0) { return acc; } let b = vec2f(f32(i), f32(j)) * RS; let hx = room(i + 1, j, 0).a > 0.; let hz = room(i, j + 1, 0).a > 0.; let info = vec4i(room(i, j, 0) * 255. + .5);
     let ix = (info.z & select(2, 4, d.x > 0.)) != 0; let iz = (info.z & select(8, 16, d.z > 0.)) != 0;   // a corridor's thick walls
-    let e = vec3f(b.x + select(select(.12, INSET, ix), RS - select(select(.12, -.12, hx), INSET, ix), d.x > 0.), select(.25, 3.75, d.y > 0.), b.y + select(select(.12, INSET, iz), RS - select(select(.12, -.12, hz), INSET, iz), d.z > 0.)); let tm = (e - o) * inv; let t = min(tm.x, min(tm.y, tm.z)); let p = o + d * t;
+    let H = span(i, j); let tall = H.y - H.x > 5.;
+    let e = vec3f(b.x + select(select(.12, INSET, ix), RS - select(select(.12, -.12, hx), INSET, ix), d.x > 0.), select(H.x + .25, H.y - .25, d.y > 0.), b.y + select(select(.12, INSET, iz), RS - select(select(.12, -.12, hz), INSET, iz), d.z > 0.)); let tm = (e - o) * inv; var t = min(tm.x, min(tm.y, tm.z)); var deckN = vec3f(0.);
+    if (tall) { // its walkways: a ledge along every wall, on every deck above the lowest
+      let on = vec4<bool>(info.x != ${GAP}, i32(room(i + 1, j, 0).x * 255. + .5) != ${GAP}, info.y != ${GAP}, i32(room(i, j + 1, 0).y * 255. + .5) != ${GAP});
+      let lo = b + select(vec2f(-1.), vec2f(WALK), on.xz); let hi = b + select(vec2f(RS + 1.), vec2f(RS - WALK), on.yw); let ts = (select(lo, hi, d.xz > vec2f(0.)) - o.xz) * inv.xz;
+      for (var y = H.x + 4.; y < H.y - 1.; y += 4.) {
+        let ty = (y - sign(d.y) * .25 - o.y) * inv.y; if (ty > tin && ty < t) { let q = o.xz + d.xz * ty; if (any(q < lo) || any(q > hi)) { t = ty; deckN = vec3f(0., -sign(d.y), 0.); } }
+        for (var a = 0; a < 2; a++) { if (ts[a] > tin && ts[a] < t && abs(o.y + d.y * ts[a] - y) < .25) { t = ts[a]; deckN = select(vec3f(0., 0., -f32(s.y)), vec3f(-f32(s.x), 0., 0.), a == 0); } }
+      }
+    }
+    let ledge = any(deckN != vec3f(0.)); let p = o + d * t;
     let I = room(i, j, 1).rgb * 31.875 * u.res.w; let amb = I * .011 + .004;
     if (t > last) { let a = exp(-(t - last) * .028); acc += amb * 1.3 * tr * (1. - a); tr *= a; last = t; if (tr < .03) { break; } }
     let l2 = p.xz - b; var n = vec3f(0.); var alb = vec3f(0.); var open = -9.;
-    if (tm.y <= t) {
+    if (ledge) { n = deckN; alb = select(room(i, j, 4).rgb * .5, vec3f(.36), n.y != 0.); alb *= alb;
+    } else if (tm.y <= t) {
       n.y = -sign(d.y); alb = select(vec3f(.15), room(i, j, 3).rgb, d.y < 0.); alb = select(alb, alb * alb, d.y < 0.);
       let h = select(vec2f(.16, 1.1), vec2f(1.1, .16), (info.z & 1) == 1); if (d.y > 0. && all(abs(l2 - 3.1) < h) && I.r > 0.) { return acc + tr * I / max(I.r, max(I.g, I.b)) * 5. * u.res.w; }
     } else {
       let ax = tm.x <= t; var ty = 0; var q = vec2f(l2.x, p.y);
       if (ax) { q.x = l2.y; ty = select(info.x, i32(room(i + 1, j, 0).x * 255. + .5), d.x > 0.); n.x = -f32(s.x); }
       else { n.z = -f32(s.y); ty = select(info.y, i32(room(i, j + 1, 0).y * 255. + .5), d.z > 0.); }
-      let shut = ty == ${SHUT}; if (shut) { ty = ${DOOR}; } open = hole(ty, q);
-      if (open > 0. && !shut && !(ty == 3 && mullion(q.x))) { if (ty == 3) { return acc + tr * sky(d); } if (ax) { i += s.x; } else { j += s.y; } continue; }
-      let nb = select(vec2i(i, j + s.y), vec2i(i + s.x, j), ax); let fr = open > -.16; let wc = select(vec2i(i, j), nb, fr && room(nb.x, nb.y, 0).a > 0.); let w = room(wc.x, wc.y, select(2, 4, fr)).rgb; alb = w * w * select(1., .3, shut && open > 0.) * select(1., .4, p.y < 1.4 && open < -.16) * select(1., .25, abs(p.y - 1.4) < .03 && open < -.16);
+      let shut = ty == ${SHUT}; if (shut) { ty = ${DOOR}; } if (ty != ${GAP} && (p.y < 0. || p.y > 4.)) { ty = 0; } open = hole(ty, q);
+      if (open > 0. && !shut && !(ty == 3 && mullion(q.x))) { if (ty == 3) { return acc + tr * sky(d); } if (ax) { i += s.x; } else { j += s.y; } tin = t; continue; }
+      let nb = select(vec2i(i, j + s.y), vec2i(i + s.x, j), ax); let fr = open > -.16; let wc = select(vec2i(i, j), nb, fr && room(nb.x, nb.y, 0).a > 0.); let w = room(wc.x, wc.y, select(2, 4, fr)).rgb; alb = w * w * select(1., .3, shut && open > 0.) * select(1., .4, up(p.y) < 1.4 && open < -.16) * select(1., .25, abs(up(p.y) - 1.4) < .03 && open < -.16);
     }
-    let v = vec3f(b.x + 3.1, 3.5, b.y + 3.1) - p; let r2 = dot(v, v); let l = v / sqrt(r2);
+    let v = vec3f(b.x + 3.1, 3.5 + 4. * floor(p.y * .25), b.y + 3.1) - p; let r2 = dot(v, v); let l = v / sqrt(r2);
     var E = amb + I * (max(l.y, 0.) + .06) * max(dot(n, l), 0.) * .318 / (r2 + .4);
     let ns = dot(n, u.sunD.xyz); if ((f32(j) + 1.) * RS > u.hull.y - .1 && ns > 0.) { let g = p.xy + u.sunD.xy * (u.hull.y - p.z) / u.sunD.z; let x = g.x - b.x; if (hole(3, vec2f(x, g.y)) > 0. && !mullion(x)) { E += u.sunC.rgb * ns; } }
     if (u.flashP.w > .5) { let f = p - u.flashP.xyz; let f2 = dot(f, f); let g = f / sqrt(f2); E += vec3f(1., .94, .84) * 26. * smoothstep(.8, .96, dot(g, u.flashD.xyz)) * max(-dot(n, g), 0.) / f2; }
@@ -470,14 +484,14 @@ struct FO { @builtin(position) pos: vec4f, @location(0) d: vec3f };
 }
 @fragment fn fsSky(i: FO) -> @location(0) vec4f {
   let o = u.cam.xyz; let d = normalize(i.d); let inv = 1. / select(min(d.xz, vec2f(-1e-5)), max(d.xz, vec2f(1e-5)), d.xz >= vec2f(0.)); let sg = select(vec2i(-1), vec2i(1), d.xz >= vec2f(0.));
-  let lo = vec2i(round(u.grid.xy / RS)); var c2 = vec2i(floor(o.xz / RS)); var w = o + d * FOGR; var c = vec3f(0.);
+  let lo = vec2i(round(u.grid.xy / RS)); var c2 = vec2i(floor(o.xz / RS)); var w = o + d * FOGR; var c = vec3f(0.); var H = vec2f(0., 4.);
   for (var k = 0; k < NX + NZ; k++) {                   // from cell to cell: does the view leave the ship, or only the loaded cells?
-    let tm = (vec2f(c2 + max(sg, vec2i(0))) * RS - o.xz) * inv; let ax = tm.x < tm.y; let t = min(tm.x, tm.y); if (ax) { c2.x += sg.x; } else { c2.y += sg.y; }
+    let tm = (vec2f(c2 + max(sg, vec2i(0))) * RS - o.xz) * inv; let ax = tm.x < tm.y; let t = min(tm.x, tm.y); H = span(c2.x, c2.y); if (ax) { c2.x += sg.x; } else { c2.y += sg.y; }
     if (any(c2 < vec2i(0)) || room(c2.x, c2.y, 0).a == 0.) {
-      w = o + d * t; if (w.y > .3 && w.y < 3.7 && on(128)) { c = sky(d); } break;
+      w = o + d * t; if (w.y > H.x + .3 && w.y < H.y - .3 && on(128)) { c = sky(d); } break;
     }
-    if (any(c2 < lo) || any(c2 >= lo + vec2i(NX, NZ)) || u.lamps[NX * NZ + slotOf(c2)].p.w == 0.) { // not loaded, or not yet
-      let y = o.y + d.y * t; if (y > 0. && y < 4.) { c = corridor(o, d, t, c2); } break; }
+    if (any(c2 < lo) || any(c2 >= lo + vec2i(NX, NZ)) || u.lamps[-i32(u.fwd.w) * NX * NZ + slotOf(c2)].p.w == 0.) { // not loaded, or not yet
+      let y = o.y + d.y * t; if (y > H.x && y < H.y) { c = corridor(o, d, t, c2); } break; }
   }
   if (u.grid.w == 0.) { c = fog(c, w, i.pos.xy); } return encode(c);
 }
@@ -507,7 +521,7 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
   let un = units[id.y / 4u]; let c = vec3i(un.xyz) + vec3i(id * vec3u(1u, 0u, 1u)) + vec3i(0, i32(id.y % 4u), 0);
   if (vox(c).a > .1) { textureStore(oA, id, vec4f(0.)); textureStore(oB, id, vec4f(0.)); return; }
   let fr = u32(u.grid.z); let s = vec3u(c + vec3i(100000)) + vec3u(0u, fr * 17u, fr * 131u);
-  let p = (vec3f(c) + .5 + (hash3(s) - .5) * .8) * .25; let room = vec2i(floor(p.xz / RS)); let deck = (i32(floor(p.y * .25)) + 1) * NX * NZ;
+  let p = (vec3f(c) + .5 + (hash3(s) - .5) * .8) * .25; let room = vec2i(floor(p.xz / RS)); let deck = (i32(floor(p.y * .25)) - i32(u.fwd.w)) * NX * NZ;
 
   // Lamps in this room and through the doors: one shadow ray each to a random point on the lamp.
   for (var k = 0; k < 7; k++) {                         // 5, 6: the same cell on the deck above and below, where there is a hole

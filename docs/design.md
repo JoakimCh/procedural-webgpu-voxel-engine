@@ -126,6 +126,14 @@ Pipes, ducts and cable trays under the ceiling come from the plan (`lines` in `j
 
 `js/trails.js` plans the painted strips: from every lift and stairway within 18 cells of a surgery, sickbay, lab or morgue, along `routes()`, the same ways the signs point. Each has its own lane, so strips lie side by side and stay in place from cell to cell. `tools/built.mjs` follows every piece; `tools/checks/trails.js` walks them.
 
+### Tall rooms
+Great halls, gardens, the hangar, engine rooms, cryo halls and the reactor go through two or three decks and are open from their floor to the ceiling of the highest. `hallAt()` in deck.js says which part of a cell is open; it is one more hole of `holesAt()`, so floors, ceilings, beams, light and sight treat it like the hole of a ladder.
+- Every deck above the lowest has a walkway, `WALK` wide, along all walls, with a railing. It joins the corridors that pass there (`GALLERY` doors), and ladders lead from walkway to walkway and to the floor. Great halls open at both ends.
+- Lamps hang under the walkways, and at the ceiling on the highest deck. Pipes from machines go on up to the real ceiling (`risen` in world.js); such a cell is marked `high`, so it is also drawn when only the space above it is in sight.
+- Loading: three decks at a time. `grid.low` is the lowest of them: usually the deck below yours, but in a room three decks high it is the room's own three. `others()` in rooms.js lists what is wanted of the other decks, the most important first, within `SIDE` cells.
+- The far view knows from its table how many decks a room goes on up and down, and draws the walkways as ledges.
+- Check with `tools/built.mjs` and `node tools/check.js tall`.
+
 ### Lifts
 A shaft is empty from its lowest deck to its highest (`SHAFT` in `js/ship.js`, cut by `holesAt()`), with a wall and doors at every landing. There is one car, an object like the tram, and `shafts[k].at` in the plan says where it stands, in decks, so every map shows the same. A stuck car hangs between two decks for good.
 

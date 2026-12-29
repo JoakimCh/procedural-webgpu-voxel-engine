@@ -1,6 +1,6 @@
 // THE SHIP AS THE GAME SEES IT. ship.js plans; this turns the plan into plain data, and answers what the world generator, the
 // streaming, the robots and the far view ask about one deck. The page and the worker each hold a copy of the same data.
-import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD, INSET, thickSide, deckLetter } from './ship.js';
+import { planShip, OUT, VOID, ARCH, HATCH, GALLERY, BULKHEAD, INSET, WALK, thickSide, deckLetter } from './ship.js';
 import { has, UP, DOWN, LANE, HOLE } from './crawl.js';
 import { SHAFT as WELL } from './ship.js';
 export { INSET };
@@ -57,6 +57,9 @@ const roomId = (i, j) => inside(i, j), roomAt = (i, j) => deck.S.rooms[inside(i,
 const planned = (ax, i, j) => doorAtlas.get(i * 2 + ax + j * 4096);      // the plan's door: its type, and later its lock
 // Behind the walls: the bits of crawl.js, and the hatches in a cell's four walls. One into a room is listed on both sides of its wall.
 const NONE = [], crawlAt = (i, j) => within(i, j) ? deck.S.crawl.cells[at(i, j)] || 0 : 0, hatchesAt = (i, j) => hatches?.get(i + j * 4096) || NONE, signsAt = (i, j) => plates?.get(i + j * 4096) || NONE;
+// A tall room is one space over several decks. up, down: whether it goes on above and below this cell. x0 to z1: the open middle, inside the
+// walkway that runs along its walls. The same on every deck, so floor and ceiling always agree.
+const hallAt = (i, j) => { const r = roomAt(i, j); return !r || r.tall < 2 ? null : { up: deck.d < r.d + r.tall - 1, down: deck.d > r.d, x0: i === r.x ? WALK : 0, x1: i === r.x + r.w - 1 ? 6 - WALK : 6, z0: j === r.z ? WALK : 0, z1: j === r.z + r.h - 1 ? 6 - WALK : 6 }; };
 const upper = (i, j) => within(i, j) && deck.S.upper[at(i, j)] === 1;    // the higher part of a tall room
 const shaftAt = (i, j) => { const r = roomAt(i, j); return r?.shaft === undefined ? null : deck.S.shafts[r.shaft]; };
 
@@ -70,7 +73,7 @@ const plain = (i, j, d) => onDeck(d, () => [0, 1, 2, 3].filter(k => edge(k >> 1,
 // at: where it stands, the anchor of its wall. Where the hull ends sooner on one of its two decks, that one counts for both.
 function climbsAt(i, j) { const { d } = deck, all = flights(i, j); for (const c of all) { const p = anchor(i, j, c.wall), q = onDeck(d + (c.up ? 1 : -1), () => anchor(i, j, c.wall)), inner = c.wall & 1 ? Math.min : Math.max; c.at = [inner(p[0], q[0]), inner(p[1], q[1]), p[2]]; } return all; }
 function flights(i, j) {
-  const { S, d } = deck, r = roomAt(i, j); if (!r) return []; const out = S.ladders.filter(l => l.x === i && l.z === j && (l.d === d || l.d === d - 1)).map(l => ({ kind: 'ladder', wall: l.side < 0 ? 2 : 3, up: l.d === d, blocked: false })), s = r.shaft === undefined ? null : S.shafts[r.shaft]; if (!s) return out;
+  const { S, d } = deck, r = roomAt(i, j); if (!r) return []; const out = S.ladders.filter(l => l.x === i && l.z === j && (l.d === d || l.d === d - 1)).map(l => ({ kind: 'ladder', wall: l.wall, up: l.d === d, blocked: false })), s = r.shaft === undefined ? null : S.shafts[r.shaft]; if (!s) return out;
   const kind = s.type === 'stairs' ? 'stairs' : 'ladder', put = (low, up) => { const free = plain(i, j, low).filter(k => plain(i, j, low + 1).includes(k)); if (free.length) out.push({ kind, wall: free[low % 2 % free.length], up, blocked: s.blocked.includes(low) }); };   // every second flight is on the other wall, so the way up and the way down never meet
   if (s.to > d) put(d, true); if (s.from < d) put(d - 1, false); return out;
 }
@@ -78,6 +81,7 @@ function flights(i, j) {
 function holesAt(i, j) {
   const key = i + j * 4096; let out = holes.get(key); if (out) return out; holes.set(key, out = []); const r4 = v => Math.round(v * 4) / 4;
   for (const c of climbsAt(i, j)) { const a = c.at, [u0, u1, v] = c.kind === 'stairs' ? [-.5, 1.25, 1.2] : [-.5, .5, .95], p = local(a, u0, 0), q = local(a, u1, v); out.push({ up: c.up, x0: r4(Math.min(p[0], q[0])), x1: r4(Math.max(p[0], q[0])), z0: r4(Math.min(p[1], q[1])), z1: r4(Math.max(p[1], q[1])), c }); }
+  const hall = hallAt(i, j); if (hall) for (const up of [true, false]) if (up ? hall.up : hall.down) out.push({ up, hall: true, x0: hall.x0, x1: hall.x1, z0: hall.z0, z1: hall.z1 });
   const lift = shaftAt(i, j); if (lift?.type === 'lift') for (const [to, up] of [[deck.d + 1, true], [deck.d - 1, false]]) if (to >= lift.from && to <= lift.to) out.push({ up, lift: true, x0: WELL.x0, x1: WELL.x1, z0: WELL.z0, z1: WELL.z1 });
   const b = crawlAt(i, j); if (b) for (let k = 0; k < 4; k++) for (const [bit, up] of [[UP, true], [DOWN, false]]) if (has(b, bit, k)) { const [e, f] = LANE[k & 1], [g, h] = HOLE; out.push({ up, inner: true, ...(k < 2 ? { x0: e, x1: f, z0: g, z1: h } : { x0: g, x1: h, z0: e, z1: f }) }); }
   return out;
@@ -91,7 +95,7 @@ function dampAt(x, z) {
 }
 
 // The way from one cell to another through openings a person can use, as a list of cells. ok: which cells may be entered.
-const passable = (i, j, a, b) => { const t = a ? edge(0, a > 0 ? i + 1 : i, j) : edge(1, i, b > 0 ? j + 1 : j); return t === DOOR || t === OPENING || t === GAP; };
+const passable = (i, j, a, b) => { if (upper(i + a, j + b)) return false; const t = a ? edge(0, a > 0 ? i + 1 : i, j) : edge(1, i, b > 0 ? j + 1 : j); return t === DOOR || t === OPENING || t === GAP; };
 function route(from, goal, ok = () => true) { // goal: a function that says whether a cell will do
   const L = deck.L, key = (i, j) => i + j * L, came = new Map([[key(...from), -1]]), Q = [from]; for (const [i, j] of Q) { if (goal(i, j)) { const out = []; for (let k = key(i, j); k >= 0; k = came.get(k)) out.unshift([k % L, Math.floor(k / L)]); return out; } for (const [a, b] of STEPS) { const k = key(i + a, j + b); if (within(i + a, j + b) && !came.has(k) && passable(i, j, a, b) && ok(i + a, j + b)) { came.set(k, key(i, j)); Q.push([i + a, j + b]); } } } return null;
 }
@@ -107,6 +111,6 @@ function linesAt(i, j) {
   return out && { ...out, leak: S.leaks.includes(a), vent: S.vents.includes(a) };
 }
 const trailsAt = (i, j) => within(i, j) ? deck.S.trails[at(i, j)] : 0;       // the strips on the floor, see trails.js
-  return { trailsAt, linesAt, deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt };
+  return { hallAt, trailsAt, linesAt, deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt };
 }
-export const { trailsAt, linesAt, deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt } = newDeck();
+export const { hallAt, trailsAt, linesAt, deck, deckName, useShip, useDeck, onDeck, holesAt, edge, roomId, planned, upper, shaftAt, thick, anchor, climbsAt, dampAt, passable, route, start, roomAt, hatchesAt, signsAt, crawlAt } = newDeck();

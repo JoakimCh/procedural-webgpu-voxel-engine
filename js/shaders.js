@@ -88,7 +88,7 @@ fn flash(p: vec3f, soft: bool) -> vec4f {               // rgb light, a = visibi
   if (u.flashP.w < .5 || ca < .80) { return vec4f(0.); }
   let h = u.flashVP * vec4f(p, 1.); let s = h.xyz / h.w; let uv = vec2f(s.x * .5 + .5, .5 - s.y * .5);
   var v = 0.; let px = 1.3 / f32(textureDimensions(tFlash).x);
-  if (soft) { for (var i = 0; i < 4; i++) { let o = vec2f(f32(i & 1) - .5, f32(i >> 1) - .5) * 2. * px; v += .25 * textureSampleCompareLevel(tFlash, sCmp, uv + o, s.z - .0006); } }
+  if (soft) { v = .5 * (textureSampleCompareLevel(tFlash, sCmp, uv + vec2f(px, px * .5), s.z - .0006) + textureSampleCompareLevel(tFlash, sCmp, uv - vec2f(px, px * .5), s.z - .0006)); }
   else { v = textureSampleCompareLevel(tFlash, sCmp, uv, s.z - .0006); }
   let spot = smoothstep(.80, .96, ca) * (.55 + .45 * smoothstep(.965, .99, ca));
   return vec4f(vec3f(1., .94, .84) * 26. * spot * v / (r2 + 1.2), v);
@@ -135,27 +135,21 @@ export const DEPTH = COMMON + VERTEX + /* wgsl */`
 
 export const SCENE = COMMON + VERTEX + /* wgsl */`
 override Q: i32 = 0;                                    // 0 low, 1 medium, 2 high
-override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 sun+flashlight, 32 fog, 64 all shading, 128 window view
+override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 flashlight, 32 fog, 64 all shading, 128 window view, 256 sun, 512 debug views.
+// Rooms are drawn with the variant that lacks what they cannot need: unused code still costs registers on a phone GPU.
 fn on(b: i32) -> bool { return (OFF & b) == 0; }
 struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32 };
 @vertex fn vs(v: VI) -> VO {
   let w = place(v); return VO(u.vp * vec4f(w, 1.), w, v.n.xyz, v.c, v.uv * 8., u32(round(v.n.w * 127.)), v.room.w);
 }
+fn p5(x: f32) -> f32 { let y = x * x; return y * y * x; }
 fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: f32) -> f32 {
   let h = normalize(v + l); let a = max(rough * rough, .003); let nh = max(dot(n, h), 0.); let lh = max(dot(l, h), .1);
-  let k = nh * nh * (a * a - 1.) + 1.; return a * a / (4. * k * k * max(lh * lh, .1) * (rough + .5)) * (f0 + (1. - f0) * pow(1. - lh, 5.));
+  let k = nh * nh * (a * a - 1.) + 1.; return a * a / (4. * k * k * max(lh * lh, .1) * (rough + .5)) * (f0 + (1. - f0) * p5(1. - lh));
 }
 fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   let k = sqrt(min(distance(w, u.cam.xyz) / FOGR, 1.)); let n = f32(textureDimensions(tFog).z);
-  let f = textureSampleLevel(tFog, sLin, vec3f(px / u.res.xy, k - .5 / n), 0.); return c * f.a + f.rgb;
-}
-// What a mirror ray sees. Lamps are tested analytically, so their reflections stay sharp.
-fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
-  let h = trace(o, d, 24., steps); var c = vec3f(0.); let e = o + d * h.t;
-  if (d.y > .02) { let t = (3.51 - o.y) / d.y; if (t > 0. && t < h.t + .3) { let q = o + d * t; let L = u.lamps[slotOf(vec2i(floor(q.xz / 6.)))]; let k = abs(q.xz - L.p.xz) - L.h.xy; let b = 1. - smoothstep(-.02, .05, max(k.x, k.y)); c += L.c.rgb * b * .5 * u.res.w; } }
-  if (h.a > .1) { let q = e + h.n * .13; return c + select(h.alb * (irr(probe(q), h.n) + u.sunC.rgb * sunVis(q) * max(dot(h.n, u.sunD.xyz), 0.)), h.alb * 2., h.a > .9); }
-  if (h.z != 0.) { return c + sky(o, d, 2); }
-  return c + irr(probe(e), -d) * .15;
+  let f = textureSampleLevel(tFog, sLin, vec3f(px / u.res.xy, k - .5 / n), 0.); return c * f.a + f.rgb * f.rgb * 4.;
 }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   if (!on(64)) { return vec4f(i.c.rgb * abs(i.n.y * .5 + .5), 1.); }
@@ -172,19 +166,20 @@ fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
     let vt = vec2f(dot(V, T), dot(V, B)) / max(dot(V, N0), .25) * .011 * near;
     for (var k = 0; k < 1 + Q; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, lod).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
   }
-  let ma = textureSample(tMA, sMat, uv, layer); let mn = textureSample(tMN, sMat, uv, layer);
-  // Rust and moss share one extra layer. The decay map says where neither can appear, so skip the reads there.
-  var ra = vec4f(.35, .27, .22, .85); var rn = vec4f(.5, .5, .5, 1.);
-  if (on(1) && (F.b > .12 || F.g > .08) && !leaf) { let q = uv * .73 + .31; ra = textureSampleLevel(tMA, sLinW, q, 1, max(lod - .45, 0.)); rn = textureSampleLevel(tMN, sLinW, q, 1, max(lod - .45, 0.)); }
+  let ma = textureSample(tMA, sMat, uv, layer); let mn = textureSample(tMN, sLinW, uv, layer); let up = N0.y; let h = mn.b;
+  // Rust and moss share one packed layer: colour ramp, normal, height. Skip it where decay and height rule both out.
+  let edge = max(0., .25 - abs(i.w.y - .5) * .2); let low = select(smoothstep(1.7, .2, i.w.y) * .8, 1., up > .6);
+  let rs = F.b * 1.05 - .42 - h * .5 + edge; let ms = F.g * low * 1.25 - .32 - h * .42; var rn = vec4f(.5);
+  if (on(1) && max(rs, ms) > -.3 && !leaf && !glow) { rn = textureSampleLevel(tMA, sLinW, uv * .73 + .31, 6, max(lod - .45, 0.)); }
   var micro = vec2f(0.); if (Q > 0 && on(2) && near > 0.) { micro = (textureSampleLevel(tMN, sLinW, uv * 5.3, 5, lod + 2.4).xy - .5) * near; }
 
   // Decay, blended along the height map so it settles into gaps and creeps over edges.
-  let up = N0.y; let h = mn.b; var alb = ma.rgb * ma.rgb * i.c.rgb * i.c.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1.; var cav = mn.a;
-  let stain = F.a * (.5 + .5 * ra.a); alb *= 1. - .45 * stain * (1. - .5 * h);
+  var alb = ma.rgb * ma.rgb * i.c.rgb * i.c.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1.; var cav = mn.a;
+  let stain = F.a * .925; alb *= 1. - .45 * stain * (1. - .5 * h);
   let metal = i.m < 3u;
-  let rk = select(0., smoothstep(.0, .22, F.b * 1.05 - .42 - h * .5 + (rn.b - .5) * .7 + max(0., .25 - abs(i.w.y - .5) * .2)), metal);
-  alb = mix(alb, ra.rgb * ra.rgb, rk); rough = mix(rough, ra.a, rk); nt = mix(nt, rn.xy * 2. - 1., rk);
-  let low = select(smoothstep(1.7, .2, i.w.y) * .8, 1., up > .6); let mk = select(smoothstep(.0, .3, F.g * low * 1.25 - .32 - h * .42 + (rn.b - .5) * .8), 0., leaf || glow || up < -.5);
+  let rk = select(0., smoothstep(.0, .22, rs + (rn.b - .5) * .7), metal);
+  alb = mix(alb, mix(vec3f(.055, .032, .022), vec3f(.27, .125, .06), rn.a), rk); rough = mix(rough, .85, rk); nt = mix(nt, rn.xy * 2. - 1., rk);
+  let mk = select(smoothstep(.0, .3, ms + (rn.b - .5) * .8), 0., leaf || glow || up < -.5);
   let mg = mix(vec3f(.045, .075, .012), vec3f(.13, .17, .03), rn.b); alb = mix(alb, mg, mk); rough = mix(rough, .95, mk); nt = mix(nt, (rn.xy * 2. - 1.) * 1.7, mk);
   var wet = 0.; if (up > .9 && i.w.y < .27) { wet = smoothstep(.0, .2, F.r * 1.25 - .34 - h * .22) * (1. - mk * .7); }
   let damp = clamp(F.r * 1.6, 0., 1.) * select(.25, 1., up > .6); alb *= 1. - .45 * max(damp * .7, wet); rough = mix(rough, rough * .55, damp * (1. - mk));
@@ -195,7 +190,7 @@ fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
 
   // Indirect + lamps + orbs: one probe lookup.
   var P = Pr(vec3f(.4), N0 * .3, 1.); if (on(8)) { P = probe(i.w + N0 * select(.135, .03, leaf)); } var E = irr(P, N); if (leaf) { E = max(E, irr(P, -N) * .7); }
-  let nv = max(dot(N, V), 0.); let R = reflect(-V, N); let f0 = mix(.05, select(.05, .3, i.m == 2u) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough * .75);
+  let nv = max(dot(N, V), 0.); let R = reflect(-V, N); let f0 = mix(.05, select(.05, .3, i.m == 2u) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5(1. - nv) * (1. - rough * .75);
   let dl = length(P.d); let Ld = P.d / max(dl, 1e-4);
   var dif = E * ao; var spec = P.c * clamp(dl, 0., 1.) * 4. * ggx(N, V, Ld, max(rough, .16), f0) * max(dot(N, Ld), 0.);
   // Every floor is the same plane, so one small mirrored picture serves every puddle and glossy tile.
@@ -204,21 +199,23 @@ fn reflect1(o: vec3f, d: vec3f, steps: i32) -> vec3f {
     let k = max(shine, smoothstep(.25, .75, wet)); var m = irr(P, R) * ao;
     if (k > 0. && on(4)) { m = mix(m, decode(textureSampleLevel(tMirror, sLin, px / u.res.xy + nt * vec2f(1., -1.) * .09 * clamp(4. / dist, .2, 1.), 0.).rgb), k); }
     spec = mix(spec, vec3f(0.), wet) + m * fr;
-  } else if (Q > 1 && shine > 0.) { spec += mix(irr(P, R) * ao, reflect1(i.w + N0 * .02, R, i32(u.res.z)), shine) * fr; }
+  }
   else { spec += irr(P, R) * fr * ao; }
 
   // Direct lights with their own shadow maps.
-  let nsun = dot(N, u.sunD.xyz); if (on(16) && i.w.z > 12. && nsun > 0.) { let s = sunVis(i.w + N0 * .02) * u.sunC.rgb; dif += s * nsun; spec += s * ggx(N, V, u.sunD.xyz, max(rough, .08), f0) * nsun; }
+  let nsun = dot(N, u.sunD.xyz); if (on(256) && i.w.z > 12. && nsun > 0.) { let s = sunVis(i.w + N0 * .02) * u.sunC.rgb; dif += s * nsun; spec += s * ggx(N, V, u.sunD.xyz, max(rough, .08), f0) * nsun; }
   if (on(16) && u.flashP.w > .5) {
-    let fl = flash(i.w + N0 * .012, Q > 0); let L = normalize(u.flashP.xyz - i.w); let nl = select(max(dot(N, L), 0.), abs(dot(N, L)), leaf); dif += fl.rgb * nl; spec += fl.rgb * ggx(N, V, L, max(rough, .08), f0) * nl;
+    let fl = flash(i.w + N0 * .012, Q > 1); let L = normalize(u.flashP.xyz - i.w); let nl = select(max(dot(N, L), 0.), abs(dot(N, L)), leaf); dif += fl.rgb * nl; spec += fl.rgb * ggx(N, V, L, max(rough, .08), f0) * nl;
     let b = u.bounceP.xyz - i.w; let r2 = dot(b, b); dif += u.bounceC.rgb * max(dot(N, b) / sqrt(r2) * .8 + .2, 0.) / (r2 + 1.); }
 
   spec = min(spec, vec3f(5.)); var c = alb * dif + spec; if (glow) { c = i.c.rgb * select(5. * u.res.w * i.glow, 1.6, i.w.y < 3.); }
+  if (on(512)) {
   let mode = i32(u.grid.w);
   if (mode == 1) { c = dif * .5 + spec; } else if (mode == 2) { let q = N * .5 + .5; return vec4f(q * .9, 1.); } else if (mode == 3) { return encode(alb * 1.5); }
   else if (mode == 4) {                                 // the scene as the light sees it
     let q = i.w - N0 * .1; let a = vox(vec3i(floor(q * 4.))); let g = abs(fract(q * 4.) - .5); let e = 1. - .5 * step(.46, max(max(g.x * (1. - abs(N0.x)), g.y * (1. - abs(N0.y))), g.z * (1. - abs(N0.z)))); c = select(vec3f(.02), a.rgb, a.a > .1) * irr(P, N0) * e * 1.2; }
-  if (mode == 0 && on(32)) { c = fog(c, i.w, px); }
+  }
+  else if (on(32)) { c = fog(c, i.w, px); }
   var o = encode(max(c, vec3f(0.))); o = vec4f(o.rgb + dith / 380., 1.); return o;
 }
 
@@ -335,7 +332,7 @@ fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
 
 // ---------------------------------------------------------------- light: fog volume, one march per screen column
 export const FOG = COMMON + /* wgsl */`
-@group(1) @binding(0) var o: texture_storage_3d<rgba16float, write>;
+@group(1) @binding(0) var o: texture_storage_3d<rgba8unorm, write>;   // sqrt(light / 4), so 8 bits are enough
 @compute @workgroup_size(8, 8, 1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let S = vec3f(textureDimensions(o)); let q = (vec2f(id.xy) + .5) / S.xy * vec2f(2., -2.) + vec2f(-1., 1.);
   let d = normalize(u.fwd.xyz + u.right.xyz * q.x * u.right.w + u.up.xyz * q.y * u.up.w); var acc = vec3f(0.); var tr = 1.; var last = 0.; var hold = vec3f(0.);
@@ -348,7 +345,7 @@ export const FOG = COMMON + /* wgsl */`
       let L = hold * .9 + u.sunC.rgb * sunVis(p) * ps * .09 + flash(p, false).rgb * .16;
       acc += L * tr * (1. - a); tr *= a;
     }
-    textureStore(o, vec3u(id.xy, u32(k)), vec4f(acc, tr));
+    textureStore(o, vec3u(id.xy, u32(k)), vec4f(sqrt(acc * .25), tr));
   }
 }`;
 
@@ -465,6 +462,7 @@ fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres,
     default: { c = vec3f(.68) * (.65 + .5 * f1) * (.8 + .3 * f2); r = .85; }
   }
   let cav = clamp(.5 + (h - (height(m, p + vec2f(6. * e, 0.)) + height(m, p - vec2f(6. * e, 0.)) + height(m, p + vec2f(0., 6. * e)) + height(m, p - vec2f(0., 6. * e))) * .25) * 3. + .4, 0., 1.);
+  if (m == 1u) { textureStore(oA, id.xy, 6, vec4f(nn.xy * .5 + .5, clamp(h, 0., 1.), smoothstep(.3, .75, f2) * (1. - .5 * smoothstep(.42, .62, f1)))); }   // packed: normal, height, colour ramp
   textureStore(oA, id.xy, id.z, vec4f(sqrt(c), r)); textureStore(oN, id.xy, id.z, vec4f(nn.xy * .5 + .5, clamp(h, 0., 1.), cav));
 }`;
 export const MIPS = /* wgsl */`

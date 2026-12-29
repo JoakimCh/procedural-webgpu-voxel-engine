@@ -17,7 +17,7 @@ await p.addInitScript(q=>{localStorage.setItem('deck-quality',q);
 let t=Date.now();await p.goto(`http://localhost:${srv.address().port}/`);
 await p.waitForFunction(()=>window.engine&&(engine.st.run||document.getElementById('boot').className==='bad'),null,{timeout:80000,polling:200}).catch(e=>console.log('timeout'));
 console.log('boot',Date.now()-t,await p.evaluate(()=>document.getElementById('boot').className&&document.getElementById('bootS').textContent.slice(0,900)));
-for(const s of shots){t=Date.now();const r=await p.evaluate(async s=>{const E=engine;E.st.view=s.view||0;E.st.flash=!!s.flash;E.st.lampT=E.st.lamps=s.lamps??1;E.st.tour=false;E.st.scale=1;
+for(const s of shots){t=Date.now();const r=await p.evaluate(async s=>{const E=engine;await E.setView(s.view||0);E.st.flash=!!s.flash;E.st.lampT=E.st.lamps=s.lamps??1;E.st.tour=false;E.st.scale=1;
  if(s.i!=null){E.cam.x=s.i*6+(s.x??3.1);E.cam.z=s.j*6+(s.z??3.1);E.cam.vx=E.cam.vz=0}E.cam.yaw=s.yaw??E.cam.yaw;E.cam.pitch=s.pitch??-.06;
  if(s.orbs)for(let k=0;k<s.orbs;k++){E.cam.yaw+=.5;E.throwOrb();}if(s.orbs)E.cam.yaw-=.5*s.orbs;
  for(let k=0;k<(s.n||20);k++){if(s.orbs)E.simulate(1/20);E.frame(1/60,true);await E.G.qd()}

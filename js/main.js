@@ -2,11 +2,12 @@ import * as W from './world.js';
 import * as S from './shaders.js';
 
 // ============================================================ tuning: everything worth optimising is here
+const BUILD = 5; // raise with every published version, so pasted results say what they measured
 const QUALITY = {
   //      pixels = render cap; mirror = floor reflection scale; units = probe blocks/frame (2304 probes each); rays = bounce rays/probe; tiles = far-view tiles/frame
   low:    { Q: 0, pixels: .75e6, minScale: .5, mat: 512,  aniso: 2, units: 6,  rays: 4, fog: [40, 24, 24], refl: 16, mirror: .34, flash: 512,  pano: [2048, 1024], tiles: 3 },
-  medium: { Q: 1, pixels: 1.5e6, minScale: .55, mat: 512, aniso: 4, units: 14, rays: 5, fog: [56, 32, 32], refl: 20, mirror: .4,  flash: 1024, pano: [2048, 1024], tiles: 4 },
-  high:   { Q: 2, pixels: 3.2e6, minScale: .6, mat: 1024, aniso: 8, units: 28, rays: 6, fog: [80, 48, 40], refl: 28, mirror: .5,  flash: 1024, pano: [3072, 1536], tiles: 8 },
+  medium: { Q: 1, pixels: 1.5e6, minScale: .55, mat: 512, aniso: 2, units: 14, rays: 5, fog: [56, 32, 32], refl: 20, mirror: .4,  flash: 1024, pano: [2048, 1024], tiles: 4 },
+  high:   { Q: 2, pixels: 3.2e6, minScale: .6, mat: 1024, aniso: 4, units: 28, rays: 6, fog: [80, 48, 40], refl: 28, mirror: .5,  flash: 1024, pano: [3072, 1536], tiles: 8 },
 };
 const { RS, VR, VY, NX, NZ, FR } = W, SLOTS = NX * NZ, EYE = 1.9, VIEWS = ['Final', 'Light', 'Normals', 'Colour', 'Voxels'];
 const $ = id => document.getElementById(id), mod = (a, n) => ((a % n) + n) % n, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -100,10 +101,10 @@ async function setup(progress) {
   const g3 = [NX * VR, VY, NZ * VR];
   G.vox = tex(g3, 'rgba8unorm', TB | CD, D3); G.pA = tex(g3, 'rgba16float', TB | CD, D3); G.pB = tex(g3, 'rgba16float', TB | CD, D3);
   G.sA = tex([VR, Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3); G.sB = tex([VR, Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3);
-  G.field = tex([NX * FR, NZ * FR], 'rgba8unorm', TB | CD); G.fog = tex(Qs.fog, 'rgba16float', TB | SB, D3); G.fog0 = tex([1, 1, 1], 'rgba16float', TB, D3); G.far = tex([W.FARN, NZ * 5], 'rgba8unorm', TB | CD); G.mir0 = tex([1, 1], 'rgb10a2unorm', TB);
+  G.field = tex([NX * FR, NZ * FR], 'rgba8unorm', TB | CD); G.fog = tex(Qs.fog, 'rgba8unorm', TB | SB, D3); G.fog0 = tex([1, 1, 1], 'rgba16float', TB, D3); G.far = tex([W.FARN, NZ * 5], 'rgba8unorm', TB | CD); G.mir0 = tex([1, 1], 'rgb10a2unorm', TB);
   G.sun = tex([2048, 256], 'depth16unorm', TB | RA); G.flash = tex([Qs.flash, Qs.flash], 'depth16unorm', TB | RA);
   G.pano = [0, 1].map(() => tex(Qs.pano, 'rgba16float', TB | SB));
-  const mips = Math.log2(Qs.mat) + 1; G.mA = tex([Qs.mat, Qs.mat, 6], 'rgba8unorm', TB | SB, { mipLevelCount: mips }); G.mN = tex([Qs.mat, Qs.mat, 6], 'rgba8unorm', TB | SB, { mipLevelCount: mips });
+  const mips = Math.log2(Qs.mat) + 1; G.mA = tex([Qs.mat, Qs.mat, 7], 'rgba8unorm', TB | SB, { mipLevelCount: mips }); G.mN = tex([Qs.mat, Qs.mat, 6], 'rgba8unorm', TB | SB, { mipLevelCount: mips });
 
   // One bind group with everything a scene shader can read.
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, fc = F | C;
@@ -122,24 +123,29 @@ async function setup(progress) {
   const vtx = [{ arrayStride: W.STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'snorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x4' }, { shaderLocation: 2, offset: 12, format: 'unorm8x4' }, { shaderLocation: 3, offset: 16, format: 'snorm16x2' }] }, { arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x4' }] }];
   const pl = (...bindGroupLayouts) => dev.createPipelineLayout({ bindGroupLayouts }), HDR = 'rgb10a2unorm', sl = pl(sceneL), dl = pl(depthL);
   const draw = (vs, fs, buffers, depthWriteEnabled, depthCompare, cullMode, count, OFF = 0) => dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: vs, buffers }, fragment: { module: mScene, entryPoint: fs, targets: [{ format: HDR }], constants: fs === 'fs' ? { Q: Qs.Q, OFF } : fs === 'fsSky' ? { OFF } : {} }, primitive: { topology: fs === 'fsOrb' ? 'triangle-strip' : 'triangle-list', cullMode }, depthStencil: { format: 'depth24plus', depthWriteEnabled, depthCompare }, multisample: { count } });
-  G.build = async (count, off, mirror = false) => { const [main, sky, orb] = await Promise.all([draw('vs', mirror ? 'fsMirror' : 'fs', vtx, true, 'less-equal', mirror ? 'front' : 'back', count, off), draw('vsSky', 'fsSky', [], false, 'less-equal', 'none', count), draw('vsOrb', 'fsOrb', [], true, 'less', 'none', count)]); return { main, sky, orb, count, off }; };
+  // One room shader per need: index 1 = no flashlight, 2 = no sun, 3 = neither. Identical variants are shared.
+  const cache = new Map(), once = (k, f) => cache.get(k) ?? cache.set(k, f()).get(k);
+  G.build = async (count, off, kind = '') => {
+    const mirror = kind === 'mirror', base = kind === 'debug' ? off : off | 512, room = o => once(`room${count},${o},${mirror}`, () => draw('vs', mirror ? 'fsMirror' : 'fs', vtx, true, 'less-equal', mirror ? 'front' : 'back', count, o));
+    const [a, b, c, d, sky, orb] = await Promise.all([room(base), ...[16, 256, 272].map(o => room(mirror ? base : base | o)), once(`sky${count},${off & 128}`, () => draw('vsSky', 'fsSky', [], false, 'less-equal', 'none', count, off & 128)), once(`orb${count}`, () => draw('vsOrb', 'fsOrb', [], true, 'less', 'none', count))]); return { main: [a, b, c, d], sky, orb, count, off };
+  };
   G.buildDepth = () => dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: 'vs', buffers: vtx }, fragment: { module: mScene, entryPoint: 'fsNone', targets: [{ format: HDR, writeMask: 0 }] }, primitive: { cullMode: 'back' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }, multisample: { count: 4 } });
   const shadow = (entryPoint, cullMode, depthBias) => step(dev.createRenderPipelineAsync({ layout: dl, vertex: { module: mDepth, entryPoint, buffers: vtx }, primitive: { cullMode }, depthStencil: { format: 'depth16unorm', depthWriteEnabled: true, depthCompare: 'less', depthBias, depthBiasSlopeScale: 2 } }));
   const comp = (module, layout = 'auto', constants = {}) => step(dev.createComputePipelineAsync({ layout, compute: { module, entryPoint: 'main', constants } }));
   const post = (entryPoint, format, blend) => step(dev.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mPost, entryPoint: 'vs' }, fragment: { module: mPost, entryPoint, targets: [{ format, blend }] } }));
-  const st3 = (n, extra = []) => dev.createBindGroupLayout({ entries: [...Array(n).keys()].map(binding => ({ binding, visibility: C, storageTexture: { format: 'rgba16float', viewDimension: '3d' } })).concat(extra) });
-  const probeL = st3(2, [{ binding: 2, visibility: C, buffer: {} }]), fogL = st3(1), one = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
+  const st3 = (n, extra = [], format = 'rgba16float') => dev.createBindGroupLayout({ entries: [...Array(n).keys()].map(binding => ({ binding, visibility: C, storageTexture: { format, viewDimension: '3d' } })).concat(extra) });
+  const probeL = st3(2, [{ binding: 2, visibility: C, buffer: {} }]), fogL = st3(1, [], 'rgba8unorm'), one = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
   [G.full, G.pMirror, G.pFlash, G.pSun, G.pProbe, G.pFog, G.pPano, G.pMat, G.pMip, G.pFirst, G.pDown, G.pUp, G.pFinal] = await Promise.all([
-    step(G.build(4, 0)), step(G.build(1, 0, true)),
+    step(G.build(4, 0)), step(G.build(1, 0, 'mirror')),
     shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: Qs.rays }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat), comp(mMip),
-    post('first', 'rgba16float'), post('down', 'rgba16float'), post('upp', 'rgba16float', { color: one, alpha: one }), post('outp', fmt)]); G.P = G.full;
+    post('first', 'rgba16float'), post('down', 'rgba16float'), post('upp', 'rgba16float', { color: one, alpha: one }), post('outp', fmt)]); G.P = G.full; G.debug = null;
   const bg = (p, i, ...r) => dev.createBindGroup({ layout: p.getBindGroupLayout ? p.getBindGroupLayout(i) : p, entries: r.map((resource, binding) => ({ binding, resource })) }); G.bg = bg;
   G.bgProbe = bg(probeL, 0, G.sA.createView(), G.sB.createView(), { buffer: G.units }); G.bgFog = bg(fogL, 0, G.fog.createView()); G.bgPano = G.pano.map(p => bg(G.pPano, 0, { buffer: G.panoU }, p.createView()));
 
   // Materials: written once by compute, then thrown nowhere: no image is ever downloaded.
   const enc = dev.createCommandEncoder(), p = enc.beginComputePass(), m1 = (x, l) => x.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 });
   p.setPipeline(G.pMat); p.setBindGroup(0, bg(G.pMat, 0, m1(G.mA, 0), m1(G.mN, 0))); p.dispatchWorkgroups(Qs.mat / 8, Qs.mat / 8, 6); p.setPipeline(G.pMip);
-  for (const x of [G.mA, G.mN]) for (let l = 1; l < mips; l++) { const n = Math.ceil((Qs.mat >> l) / 8); p.setBindGroup(0, bg(G.pMip, 0, m1(x, l - 1), m1(x, l))); p.dispatchWorkgroups(n, n, 6); }
+  for (const x of [G.mA, G.mN]) for (let l = 1; l < mips; l++) { const n = Math.ceil((Qs.mat >> l) / 8); p.setBindGroup(0, bg(G.pMip, 0, m1(x, l - 1), m1(x, l))); p.dispatchWorkgroups(n, n, x.depthOrArrayLayers); }
   p.end(); dev.queue.submit([enc.finish()]);
 
   if (hasTime) { G.qs = dev.createQuerySet({ type: 'timestamp', count: 14 }); G.qr = buf(256, BU.QUERY_RESOLVE | BU.COPY_SRC); G.qm = [0, 1, 2].map(() => ({ b: buf(112, BU.COPY_DST | BU.MAP_READ), busy: false })); }
@@ -201,7 +207,7 @@ function frame(dt, boot = false) {
   q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 || Qs.Q === 0 ? .7 : .4, .3, st.view]));
 
   const enc = dev.createCommandEncoder(), used = [], tw = (n, name) => { if (!hasTime) return; used.push([n, name]); return { querySet: G.qs, beginningOfPassWriteIndex: n * 2, endOfPassWriteIndex: n * 2 + 1 }; };
-  const drawRooms = (p, list, lod = 11) => { p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); let t = 0; for (const { id, s, d } of list) { const n = d > lod ? s.nFar : s.ni; p.drawIndexed(n, 1, id * W.MAXI, id * W.MAXV, id); t += n / 3; } return t; };
+  const drawRooms = (p, list, lod = 11, pipes = null) => { let cur = null; p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); let t = 0; for (const { id, s, d } of list) { const n = d > lod ? s.nFar : s.ni, want = pipes && pipes[(st.flash ? 0 : 1) + (s.j > 1 ? 0 : 2)]; if (want && want !== cur) p.setPipeline(cur = want); p.drawIndexed(n, 1, id * W.MAXI, id * W.MAXV, id); t += n / 3; } return t; };
   const depthPass = (view, pipe, list, w) => { const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: view.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: w }); p.setPipeline(pipe); p.setBindGroup(0, G.bgDepth); drawRooms(p, list); p.end(); };
 
   if (sunDirty && !pending.size && !inbox.length) { sunDirty = false; depthPass(G.sun, G.pSun, slots.map((s, id) => ({ s, id })).filter(x => x.s.ready && x.s.j > 1)); } // only when rooms stream in
@@ -219,11 +225,11 @@ function frame(dt, boot = false) {
   { const p = enc.beginComputePass({ timestampWrites: tw(3, 'Fog') }); p.setPipeline(G.pFog); p.setBindGroup(0, G.bgCompute); p.setBindGroup(1, G.bgFog); p.dispatchWorkgroups(Math.ceil(Qs.fog[0] / 8), Math.ceil(Qs.fog[1] / 8)); p.end(); }
   if (!boot) {
     const scene = (P, group, color, z, w, lod) => {
-      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, lod); } p.setPipeline(P.main); const t = drawRooms(p, vis, lod);
+      const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, lod); } const t = drawRooms(p, vis, lod, P.main);
       orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); p.setPipeline(P.sky); p.draw(3); p.end(); return t;
     };
     if (mirror) scene(G.pMirror, G.bgMirror, { view: G.vMir, storeOp: 'store' }, G.vMz, tw(6, 'Floor mirror'), 5);
-    info.tris = scene(G.P, G.bgScene, G.sc > 1 ? { view: G.vMS, resolveTarget: G.vCol, storeOp: 'discard' } : { view: G.vCol, storeOp: 'store' }, G.vZ, tw(4, 'Rooms')); info.draws = vis.length + 1 + orbs.filter(o => o.on).length;
+    info.tris = scene(st.view && G.debug || G.P, G.bgScene, G.sc > 1 ? { view: G.vMS, resolveTarget: G.vCol, storeOp: 'discard' } : { view: G.vCol, storeOp: 'store' }, G.vZ, tw(4, 'Rooms')); info.draws = vis.length + 1 + orbs.filter(o => o.on).length;
     const full = (pipe, group, view, o = {}) => { const p = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: o.load || 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }], timestampWrites: o.tw }); p.setPipeline(pipe); p.setBindGroup(0, group); p.draw(3); p.end(); };
     const pw = (b, i) => hasTime ? { querySet: G.qs, [b]: i } : undefined; if (hasTime) used.push([5, 'Bloom and output']);
     full(G.pFirst, G.bFirst, G.vBl[0], { tw: pw('beginningOfPassWriteIndex', 10) }); for (let i = 0; i < 3; i++) full(G.pDown, G.bDown[i], G.vBl[i + 1]); for (let i = 0; i < 3; i++) full(G.pUp, G.bUp[i], G.vBl[2 - i], { load: 'load' });
@@ -289,7 +295,7 @@ function benchStart() {
 }
 // Cost test: replay the same frames with one thing changed at a time. The baseline repeats to show the noise.
 // off: bits from the scene shader; n: samples; k: resolution scale; plain: no anisotropic filtering; pre: depth first
-const COSTS = [{ name: 'Everything on' }, { name: 'Without window view', off: 128 }, { name: 'Half the pixels', k: .707 }, { name: 'Flat colour, no shading', off: 64 }, { name: 'Flat colour, no antialiasing', off: 64, n: 1 }, { name: 'Everything on, 2nd run' }, { name: 'Without anisotropic filtering', plain: true }, { name: 'Without fog lookup', off: 32 }, { name: 'Without rust and moss layer', off: 1 }, { name: 'Without sun and flashlight', off: 16 }, { name: 'Depth drawn first', pre: true }, { name: 'Without all optional features', off: 63, plain: true }, { name: 'Everything on, 3rd run' }, { name: 'Everything on, from an inner room', inner: true }, { name: 'Inner room, without window view', inner: true, off: 128 }];
+const COSTS = [{ name: 'Everything on' }, { name: 'Without window view', off: 128 }, { name: 'Half the pixels', k: .707 }, { name: 'Flat colour, no shading', off: 64 }, { name: 'Flat colour, no antialiasing', off: 64, n: 1 }, { name: 'Everything on, 2nd run' }, { name: 'Without anisotropic filtering', plain: true }, { name: 'Without fog lookup', off: 32 }, { name: 'Without rust and moss layer', off: 1 }, { name: 'Without flashlight', off: 16 }, { name: 'Without sun and flashlight', off: 272 }, { name: 'Depth drawn first', pre: true }, { name: 'Without all optional features', off: 319, plain: true }, { name: 'Everything on, 3rd run' }, { name: 'Everything on, from an inner room', inner: true }, { name: 'Inner room, without window view', inner: true, off: 128 }];
 async function costTest(frames = 80) {
   $('panel').close(); st.run = false; st.bench = {}; const keep = st.scale, out = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : NaN, d = dev; st.flash = true; st.lampT = 1; st.view = 0; st.scale = 1; orbs.forEach(o => o.on = 0); $('note').hidden = false;
   try {
@@ -304,7 +310,7 @@ async function costTest(frames = 80) {
   st.cost = null; st.bench = null; G.P = G.full; st.scale = keep; st.flash = false; $('note').hidden = true; sync(); G.queued = 0; st.run = true; last = performance.now(); requestAnimationFrame(loop);
 }
 const gpuName = () => { const a = G.adapter || {}; return [a.vendor, a.architecture, a.description].filter(Boolean).join(' ') || 'not reported'; };
-function showResult(lines) { $('result').value = lines.join('\n'); $('resultBox').hidden = false; $('panel').showModal(); hud(); $('resultBox').scrollIntoView(); }
+function showResult(lines) { $('result').value = [`Build ${BUILD}`, ...lines].join('\n'); $('resultBox').hidden = false; $('panel').showModal(); hud(); $('resultBox').scrollIntoView(); }
 function benchStep(ms) {
   const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
   ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${qn}, ${G.w}x${G.h}, canvas ${canvas.width}x${canvas.height}`, `GPU ${gpuName()}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
@@ -313,6 +319,7 @@ function benchStep(ms) {
 // ============================================================ controls
 function home() { Object.assign(cam, { x: HOME[0] * RS + 2, z: HOME[1] * RS + 2, y: EYE, yaw: HOME[2], pitch: -.06, vx: 0, vz: 0 }); }
 const HOME = [-17, 3, 2.4];
+async function setView(v) { st.view = v; sync(); if (v && !G.debug) { const d = dev, P = await G.build(4, 0, 'debug'); if (d === dev) G.debug = P; } } // the debug code is only compiled when asked for
 function sync() { $('bFlash').setAttribute('aria-pressed', st.flash); $('bLamps').setAttribute('aria-pressed', st.lampT > .5); $('bTour').setAttribute('aria-pressed', st.tour); document.querySelectorAll('[data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === qn)); document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === st.view)); }
 function takeOver() { if (st.tour && !st.bench) { st.tour = false; $('note').hidden = true; sync(); } }
 function controls() {
@@ -323,8 +330,8 @@ function controls() {
   const flash = () => { st.flash = !st.flash; sync(); }, lamps = () => { st.lampT = st.lampT > .5 ? 0 : 1; stir(4); setTimeout(() => stir(4), 350); sync(); }, toggleTour = () => { if (st.bench) return; st.tour = !st.tour; if (st.tour) tourStart(st.frame); sync(); };
   $('bFlash').onclick = flash; $('bOrb').onclick = throwOrb; $('bLamps').onclick = lamps; $('bTour').onclick = toggleTour; $('open').onclick = () => { $('cost').hidden = !hasTime; $('panel').showModal(); hud(); }; $('close').onclick = () => $('panel').close(); $('bench').onclick = benchStart; $('cost').onclick = () => costTest(); $('cost').hidden = !hasTime; $('panel').addEventListener('click', e => { if (e.target === $('panel')) $('panel').close(); });
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('result').value); $('copy').textContent = 'Copied'; } catch { $('result').select(); $('copy').textContent = 'Press and hold to copy'; } setTimeout(() => $('copy').textContent = 'Copy result', 1800); };
-  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (b.dataset.q !== qn) { store.set('deck-quality', b.dataset.q); $('panel').close(); restart(b.dataset.q); } }); document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { st.view = +b.dataset.v; sync(); });
-  addEventListener('keydown', e => { if ($('panel').open || e.repeat || e.metaKey || e.ctrlKey) return; keys[e.code] = 1; if (/^(Key[WASD]|Arrow)/.test(e.code)) { takeOver(); e.preventDefault(); } ({ KeyF: flash, KeyE: throwOrb, KeyL: lamps, KeyT: toggleTour, KeyV: () => { st.view = (st.view + 1) % VIEWS.length; sync(); } })[e.code]?.(); }); addEventListener('keyup', e => keys[e.code] = 0); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (b.dataset.q !== qn) { store.set('deck-quality', b.dataset.q); $('panel').close(); restart(b.dataset.q); } }); document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { setView(+b.dataset.v); });
+  addEventListener('keydown', e => { if ($('panel').open || e.repeat || e.metaKey || e.ctrlKey) return; keys[e.code] = 1; if (/^(Key[WASD]|Arrow)/.test(e.code)) { takeOver(); e.preventDefault(); } ({ KeyF: flash, KeyE: throwOrb, KeyL: lamps, KeyT: toggleTour, KeyV: () => { setView((st.view + 1) % VIEWS.length); } })[e.code]?.(); }); addEventListener('keyup', e => keys[e.code] = 0); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
   document.addEventListener('visibilitychange', () => last = performance.now());
 }
 
@@ -347,4 +354,4 @@ export async function boot(keep = {}) {
   canvas = $('view'); home(); if (keep.x != null) { Object.assign(cam, { x: keep.x, z: clamp(keep.z, .6, 23.4), yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(); startWorker();
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await start(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { cam, st, orbs, info, G, pano, frame, costTest, simulate, throwOrb, stir, vis, W, boot };
+globalThis.engine = { cam, st, orbs, info, G, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, W, boot };

@@ -36,6 +36,16 @@ mirror lookup and probe lookup were within noise.
 
 The panel has a cost test that replays the same frames with one feature removed at a time.
 
+Second cost test (high, flashlight on, before the shader diet; baseline 28.6, repeats within 0.3):
+half the pixels 20.0, flat colour 1.8, no anisotropic filtering 22.7, no fog lookup 24.1, no rust and moss 21.2,
+no sun and flashlight 14.2, depth first 28.4. So geometry and overdraw are nearly free and the room shader is everything.
+
+## Room shader rules
+- Code a room cannot need is compiled out, not branched around: `G.build` makes variants without flashlight and without sun.
+- Debug views live in their own variant, compiled on first use.
+- Rust and moss share one packed texel (normal, height, colour ramp). Only albedo uses anisotropic filtering.
+- The fog volume is 8 bits per channel, stored as sqrt(light / 4).
+
 ## Optimisation candidates
 - 16-bit shader floats where the GPU offers them.
 - Fewer probes in open air (50 cm grid away from surfaces).

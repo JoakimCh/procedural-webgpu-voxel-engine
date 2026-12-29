@@ -125,6 +125,15 @@ Loose things may be left to the builder: which cupboard stands in which corner, 
 
 A new room type needs only a row in `ROOMS` (`js/ship.js`) and one in `LOOKS` (`js/interior.js`): size, zone, how many, what it wants to be next to, and what stands in it.
 
+### Prototype on real hardware
+
+Anything that draws is tried on the PC, phone or tablet, not in a headless browser with a software renderer. A light measurement that took ten minutes there takes seconds on the slowest tablet. So:
+
+- Looks, light, speed: write a check in `tools/checks/` and run `node tools/device.mjs all <file>:<check>`. All devices at once, one tab each. Start with `pc` alone while you are still changing things.
+- Before and after: keep the old version in a folder of its own, copy the check into it, and run both. Average many samples (`still.js` takes ten pairs of pictures per place): one pair says little about something that changes at random.
+- The headless run (`tools/check.js`, `tools/pair.js`) is for logic, and for a picture of what changed.
+- What needs no drawing (`plan.mjs`, `built.mjs`) runs anywhere.
+
 ### Before you push
 
 - `node tools/plan.mjs`: many ships of several sizes. Is every room reachable, and does every cell fit its buffers?

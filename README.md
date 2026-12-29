@@ -63,6 +63,7 @@ The plan is the blueprint: the world, the maps and the signs are all made from i
 | `node tools/holes.mjs 1 24` | do stairs, ladders and shafts of 24 ships go through the same opening on both decks? |
 | `node tools/maps.js 390x780` | presses the buttons of both maps, with pictures |
 | `node tools/check.js tram` | plays through `tools/checks/tram.js` headless on this machine. `tram:ride,walls` runs only those |
+| `node tools/pair.js '{...}'` | two pictures with a small change in time, place or angle between them, and a third of what changed |
 | `node tools/device.mjs` | lists the devices: this PC, and phones and tablets over adb |
 | `node tools/device.mjs all bench` | the benchmark on all of them at once, as one table. `phone,tablet`, a check and a quality also work |
 | `node tools/shot.js '[...]'` | pictures of fixed views. `"sim":1` runs the simulation meanwhile, `"open":1` opens all furniture |

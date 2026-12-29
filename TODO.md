@@ -4,6 +4,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 
 ## Next
 - [ ] Light that rests: no patches drifting over still walls, and robot light and shadow that follow the robot
+- [ ] Darker corners: soft shadow where ducts, pipes and furniture meet a wall, floor or ceiling
 - [ ] Climbing creatures cast a shadow from the flashlight
 - [ ] Ladders: walk freely past them, get on with the action key, off by itself at the ends or with the key on a deck between. A jump off lands you on the deck just below
 - [ ] Crawlways for robots at floor level inside the corridor walls, without ladders. At a junction they come out, cross the floor and go in again. Air ducts stay as what people crawl through
@@ -22,6 +23,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Signs on both sides of the boards over crossings, and plans of the deck on the walls
 - [x] Power you can repair in the ship: fuses, junction boxes, switchboards
 - [ ] More materials (first: kiosks, traces of people and the rest build on them)
+- [ ] Finer detail up close, with the new materials: scratches, brushed metal, wood grain, threads in cloth, and first of all rust (flakes, pits, orange to dark brown) and moss (uneven tufts, soft edges), which look dull now; fading in near you so that distance costs nothing
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
 - [ ] Toilets and showers: stalls, urinals and shower cabins in the washrooms (they only have sinks and washing machines), small toilets near work: engineering, medical, offices, the bridge
 - [ ] Kiosks and shops in the great halls

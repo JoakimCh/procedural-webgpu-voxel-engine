@@ -1,12 +1,12 @@
 // Bullet holes and dents. A mark is cut out of the triangles it lies on, so it wraps edges and never hangs in the air, and a
-// surface without marks costs nothing. Drawing multiplies what is already on screen by 0..2: no light is computed again.
+// surface without marks costs nothing. They are drawn over the picture with their own colour, lit at the corners only.
 import { FX } from './config.js';
 import { MARKS } from './surfaces.js';
 import { G } from './state.js';
 import { around, poseOf } from './raycast.js';
 
-const N = FX.marks, V = FX.verts, FL = 6;   // floats per vertex: position, uv, layer
-const world = new Float32Array(N * V * FL), local = new Float32Array(N * V * 3);
+const N = FX.marks, V = FX.verts, FL = 9;   // floats per vertex: position, uv, layer, normal
+const world = new Float32Array(N * V * FL), local = new Float32Array(N * V * 6);
 export const marks = Array.from({ length: N }, () => ({ n: 0, i: 0, j: 0, at: null, pose: [0, 0, 0, 0, 0], hidden: false }));
 let next = 0; export const marksInfo = { count: 0, drawn: 0 };
 
@@ -26,7 +26,7 @@ export function addMark(e) {
     if (surface !== e.shot) return; const fn = unit(cross(b.map((x, k) => x - a[k]), c3.map((x, k) => x - a[k]))); if (dot(fn, n) < .4) return;
     let P = [a, b, c3].map(p => { const d = p.map((x, k) => x - O[k]); return [dot(d, T) / r, dot(d, B) / r, ...p]; }); if (Math.abs(dot(a.map((x, k) => x - O[k]), fn)) > deep) return;
     for (const [ax, sd] of [[0, 1], [0, -1], [1, 1], [1, -1]]) { P = clip(P, ax, sd); if (P.length < 3) return; }
-    for (let k = 2; k < P.length; k++) { if (w + 3 > V) return false; for (const p of [P[0], P[k - 1], P[k]]) { const o = (id * V + w) * FL, l = (id * V + w++) * 3; for (let x = 0; x < 3; x++) { local[l + x] = p[2 + x] + fn[x] * .0008; world[o + x] = local[l + x] + offs[x]; } world[o + 3] = p[0] * .5 + .5; world[o + 4] = .5 - p[1] * .5; world[o + 5] = layer; } }
+    for (let k = 2; k < P.length; k++) { if (w + 3 > V) return false; for (const p of [P[0], P[k - 1], P[k]]) { const o = (id * V + w) * FL, l = (id * V + w++) * 6; for (let x = 0; x < 3; x++) { world[o + 6 + x] = local[l + 3 + x] = fn[x]; local[l + x] = p[2 + x] + fn[x] * .0008; world[o + x] = local[l + x] + offs[x]; } world[o + 3] = p[0] * .5 + .5; world[o + 4] = .5 - p[1] * .5; world[o + 5] = layer; } }
   });
   world.fill(0, (id * V + w) * FL, (id + 1) * V * FL);   // what is left of the slot draws nothing
   Object.assign(m, { n: w, i: e.i, j: e.j, at: e.at, hidden: false }); m.pose[3] = 9; if (!e.at) send(id); else follow(m, id);
@@ -35,7 +35,7 @@ const send = id => G.dev.queue.writeBuffer(G.markV, id * V * FL * 4, world, id *
 function follow(m, id) { // a mark on something that moves goes with it
   const p = poseOf(m.at); m.hidden = !p; if (!p) return; let same = true; for (let k = 0; k < 5; k++) if (p[k] !== m.pose[k]) { m.pose[k] = p[k]; same = false; } if (same) return;
   m.i = Math.floor(p[0] / 6); m.j = Math.floor(p[2] / 6); if (m.at.door) { m.i = m.at.i; m.j = m.at.j; }
-  for (let k = id * V, e = k + m.n; k < e; k++) { const x = local[k * 3], z = local[k * 3 + 2], o = k * FL; world[o] = p[0] + p[3] * x + p[4] * z; world[o + 1] = p[1] + local[k * 3 + 1]; world[o + 2] = p[2] + p[3] * z - p[4] * x; } send(id);
+  for (let k = id * V, e = k + m.n; k < e; k++) { const l = k * 6, x = local[l], z = local[l + 2], nx = local[l + 3], nz = local[l + 5], o = k * FL; world[o] = p[0] + p[3] * x + p[4] * z; world[o + 1] = p[1] + local[l + 1]; world[o + 2] = p[2] + p[3] * z - p[4] * x; world[o + 6] = p[3] * nx + p[4] * nz; world[o + 8] = p[3] * nz - p[4] * nx; } send(id);
 }
 export function moveMarks() { if (marksInfo.count) marks.forEach((m, id) => { if (m.n && m.at) follow(m, id); }); }
 export function clearMarks() { for (const m of marks) { m.n = 0; m.at = null; } marksInfo.count = 0; next = 0; }

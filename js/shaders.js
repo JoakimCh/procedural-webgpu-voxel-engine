@@ -108,7 +108,7 @@ fn flash(p: vec3f, soft: bool) -> vec4f {               // rgb light, a = visibi
   if (soft) { v = .5 * (textureSampleCompareLevel(tFlash, sCmp, uv + vec2f(px, px * .5), s.z - .0006) + textureSampleCompareLevel(tFlash, sCmp, uv - vec2f(px, px * .5), s.z - .0006)); }
   else { v = textureSampleCompareLevel(tFlash, sCmp, uv, s.z - .0006); }
   let spot = smoothstep(.80, .96, ca) * (.55 + .45 * smoothstep(.965, .99, ca));
-  return vec4f(vec3f(1., .94, .84) * 26. * spot * v / (r2 + 1.2), v);
+  return vec4f(vec3f(1., .94, .84) * 26. * spot * v / (r2 + 3.), v);
 }
 // ---- far view: colour + distance panorama, corrected for where the eye really is
 // Each half of the map is a hemisphere flattened to a square: no trigonometry, sharpest straight out of the
@@ -274,12 +274,15 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   var q = u.vp * vec4f(w, 1.); q.z *= .1; return VO(q, w, wn, v.c, v.uv * 8., u32(round(v.n.w * 127.)), 1., v.turn.zw - w.xz);
 }
 
-// Marks: multiply the picture by 0..2 (see gpu.js). Far away and in fog they fade to 1.
+// Marks: thin patches with their own colour. Lit per corner; the largest is a hand wide, so light hardly changes across one.
 @group(1) @binding(0) var tMark: texture_2d_array<f32>;
 @group(1) @binding(1) var sMark: sampler;
-struct MO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat, either) l: u32, @location(2) k: f32 };
-@vertex fn vsMark(@location(0) p: vec3f, @location(1) t: vec3f) -> MO { let d = distance(p, u.cam.xyz); return MO(u.vp * vec4f(p, 1.), t.xy, u32(t.z), exp(-d * .06) * smoothstep(24., 14., d)); }
-@fragment fn fsMark(i: MO) -> @location(0) vec4f { return vec4f(mix(vec3f(.5), textureSample(tMark, sMark, i.uv, i.l).rgb, i.k), 1.); }
+struct MO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat, either) l: u32, @location(2) e: vec3f, @location(3) k: f32 };
+@vertex fn vsMark(@location(0) p: vec3f, @location(1) t: vec3f, @location(2) n: vec3f) -> MO {
+  let d = distance(p, u.cam.xyz); if (d > 24.) { return MO(vec4f(0., 0., 2., 1.), t.xy, 0u, vec3f(0.), 0.); }
+  let L = normalize(u.flashP.xyz - p); let e = irr(probe(p + n * .135), n) + u.sunC.rgb * sunVis(p + n * .02) * max(dot(n, u.sunD.xyz), 0.) + flash(p + n * .02, false).rgb * max(dot(n, L), 0.); return MO(u.vp * vec4f(p, 1.), t.xy, u32(t.z), e, exp(-d * .06) * smoothstep(24., 14., d));
+}
+@fragment fn fsMark(i: MO) -> @location(0) vec4f { let m = textureSample(tMark, sMark, i.uv, i.l) * i.k; return vec4f(encode(m.rgb / max(m.a, .004) * i.e).rgb * m.a, m.a); }
 
 // Flying pieces. All the work is per vertex, light included, so a pixel only reads a colour.
 struct BI { @location(0) p: vec4f, @location(1) v: vec4f, @location(2) c: vec4f, @location(3) s: vec3f };   // place + birth, speed + landing time, colour + kind, size + life + luck
@@ -559,7 +562,7 @@ fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres,
   textureStore(oA, id.xy, id.z, vec4f(sqrt(c), r)); textureStore(oN, id.xy, id.z, vec4f(nn.xy * .5 + .5, clamp(h, 0., 1.), cav));
 }`;
 // ---------------------------------------------------------------- marks left by hits, one layer each, in the order of MARKS in surfaces.js
-// A texel is a factor: .5 leaves the picture alone, 0 is black, 1 doubles it. Painted as if lit from above (+y is up).
+// Colour times cover, and cover. Painted as if lit from above (+y is up): dark under the upper edge, pale on the lower one.
 export const MARKART = /* wgsl */`
 @group(0) @binding(0) var o: texture_storage_2d_array<rgba8unorm, write>;
 fn h1(x: f32) -> f32 { return fract(sin(x * 127.1 + 11.7) * 43758.5453); }
@@ -570,23 +573,27 @@ fn ring(a: f32, n: f32, s: f32) -> f32 { let x = (a / 6.2831853 + .5) * n; let i
 fn cracks(p: vec2f, n: f32, s: f32, r1: f32) -> f32 {   // radial, uneven, thinning outwards
   let r = length(p); let a = atan2(p.y, p.x) + (vn(p * 5. + s) - .5) * .35; let x = (a / 6.2831853 + .5) * n; let i = floor(x); let c = (i + .2 + .6 * h1(i + s)) / n; let end = r1 * (.45 + .55 * h1(i + s + 40.));
   let d = abs(a / 6.2831853 + .5 - c) * 6.2831853 * r; return smoothstep(.03, .0, d) * smoothstep(end, end * .6, r); }
+var<private> c: vec4f;
+fn lay(col: vec3f, k: f32) { let a = clamp(k, 0., 1.); c = c * (1. - a) + vec4f(max(col, vec3f(0.)) * a, a); }
+fn shape(x: f32, k: f32) { lay(select(vec3f(.5), vec3f(.02), x < 0.), min(abs(x), 1.) * k); }   // shading only: x < 0 darker, > 0 lighter
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let p = ((vec2f(id.xy) + .5) / vec2f(textureDimensions(o)) * 2. - 1.) * vec2f(1., -1.); let r = length(p); let a = atan2(p.y, p.x); let up = p.y / max(r, .001); let m = id.z; let n = fb(p * 6. + f32(m) * 7.); var c = vec3f(.5);
+  let p = ((vec2f(id.xy) + .5) / vec2f(textureDimensions(o)) * 2. - 1.) * vec2f(1., -1.); let r = length(p); let a = atan2(p.y, p.x); let up = p.y / max(r, .001); let m = id.z; let n = fb(p * 6. + f32(m) * 7.);
   if (m == 0u) {                                         // metal: paint flaked to bare steel, a turned-up rim, a hole
-    let e = r + (ring(a, 11., 2.) - .5) * .22; c = mix(c, vec3f(.36, .35, .34), smoothstep(.95, .3, r) * .7 * n * 1.6); c = mix(c, vec3f(.7, .71, .73), smoothstep(.6, .55, e)); c = mix(c, vec3f(.55 + .4 * up), smoothstep(.44, .38, r) * .85); c = mix(c, vec3f(.03), smoothstep(.27, .22, r + (ring(a, 7., 5.) - .5) * .07));
+    let e = r + (ring(a, 11., 2.) - .5) * .22; lay(vec3f(.03), smoothstep(.95, .3, r) * .5 * n); lay(vec3f(.34, .35, .36) * (.7 + .6 * vn(p * 18.)), smoothstep(.6, .55, e)); shape(-up, smoothstep(.46, .4, r) * .7); lay(vec3f(.004), smoothstep(.27, .22, r + (ring(a, 7., 5.) - .5) * .07));
   } else if (m == 1u || m == 9u) {                       // tile: glaze broken away in flat pieces, cracks running out
-    let b = select(0., .12, m == 9u); let e = r + (ring(a, 9., 3. + b * 90.) - .5) * .3; c = mix(c, vec3f(.13), max(cracks(p, 9., 3. + b * 50., .98), cracks(p, 5., 31., .9) * .7) * .9); c = mix(c, vec3f(.66, .6, .53) * (.8 + .4 * n), smoothstep(.42 + b, .39 + b, e)); c = mix(c, vec3f(.24), smoothstep(.05, .0, abs(e - .41 - b)) * smoothstep(-.2, .6, up)); c = mix(c, vec3f(.5, .46, .42) * (.65 + .5 * n), smoothstep(.26, .22, e + .05)); if (m == 1u) { c = mix(c, vec3f(.05), smoothstep(.13, .09, r)); }
+    let b = select(0., .12, m == 9u); let e = r + (ring(a, 9., 3. + b * 90.) - .5) * .3; lay(vec3f(.03), max(cracks(p, 9., 3. + b * 50., .98), cracks(p, 5., 31., .9) * .7) * .9);
+    lay(vec3f(.42, .36, .29) * (.75 + .5 * n), smoothstep(.42 + b, .39 + b, e)); shape(-up, smoothstep(.06, .0, abs(e - .4 - b)) * .6); lay(vec3f(.24, .2, .17) * (.6 + .7 * n), smoothstep(.26, .2, e + .05)); if (m == 1u) { lay(vec3f(.008), smoothstep(.13, .09, r)); }
   } else if (m == 2u) {                                  // wood: a dark hole, pale splinters along the grain
-    let g = vec2f(p.x * 3., p.y * .8); let f = vn(vec2f(p.x * 22., p.y * 2.5)); let e = length(g) + (f - .5) * .9; c = mix(c, vec3f(.3), smoothstep(1.5, .8, e) * .6); c = mix(c, vec3f(.82, .74, .58) * (.75 + .5 * f), smoothstep(1., .8, e)); c = mix(c, vec3f(.05, .04, .03), smoothstep(.24, .18, length(p * vec2f(1.15, .85)) + (f - .5) * .08));
+    let f = vn(vec2f(p.x * 22., p.y * 2.5)); let e = length(vec2f(p.x * 3., p.y * .8)) + (f - .5) * .9; lay(vec3f(.03, .02, .012), smoothstep(1.5, .8, e) * .5); lay(vec3f(.5, .36, .2) * (.5 + .9 * f), smoothstep(1., .8, e)); lay(vec3f(.006), smoothstep(.24, .18, length(p * vec2f(1.15, .85)) + (f - .5) * .08));
   } else if (m == 3u || m == 8u) {                       // stone: a crater, dark under its upper edge, light below
-    let b = select(1., .82, m == 8u); let e = r * b + (ring(a, 13., 8. + b) - .5) * .16 + (n - .5) * .25; c = mix(c, vec3f(.62, .61, .59), smoothstep(1., .45, r) * .5 * n * 1.7); c = mix(c, vec3f(.55) * (.7 + .6 * vn(p * 14.)) - up * .3 * smoothstep(.0, .5, r), smoothstep(.52, .46, e)); if (m == 3u) { c = mix(c, vec3f(.09), smoothstep(.17, .1, r + (n - .5) * .1)); }
+    let b = select(1., .82, m == 8u); let e = r * b + (ring(a, 13., 8. + b) - .5) * .16 + (n - .5) * .25; lay(vec3f(.42, .4, .36), smoothstep(1., .45, r) * .5 * n); lay(vec3f(.36, .34, .3) * (.6 + .8 * vn(p * 14.)), smoothstep(.52, .46, e)); shape(-up * smoothstep(.0, .5, r), smoothstep(.52, .46, e) * .65); if (m == 3u) { lay(vec3f(.015), smoothstep(.17, .1, r + (n - .5) * .1)); }
   } else if (m == 4u) {                                  // glass: white cracks, rings between them
-    let w = r + (ring(a, 11., 6.) - .5) * .1; let k = max(cracks(p, 13., 6., 1.), max(smoothstep(.025, .0, abs(w - .34)), smoothstep(.02, .0, abs(w - .62)) * .7) * step(.35, h1(floor((a / 6.2831853 + .5) * 11.) + 3.))); c = mix(c, vec3f(.4), smoothstep(.45, .2, r) * .5); c = mix(c, vec3f(.95, 1., 1.), k * .8); c = mix(c, vec3f(.06), smoothstep(.13, .09, r));
-  } else if (m == 5u) { c = mix(c, vec3f(.36), smoothstep(.8, .3, r + (n - .5) * .3)); c = mix(c, vec3f(.05), smoothstep(.36, .28, r + (ring(a, 9., 4.) - .5) * .14));
+    let w = r + (ring(a, 11., 6.) - .5) * .1; let k = max(cracks(p, 13., 6., 1.), max(smoothstep(.025, .0, abs(w - .34)), smoothstep(.02, .0, abs(w - .62)) * .7) * step(.35, h1(floor((a / 6.2831853 + .5) * 11.) + 3.))); lay(vec3f(.06), smoothstep(.45, .2, r) * .5); lay(vec3f(.8, .9, .9), k * .8); lay(vec3f(.005), smoothstep(.13, .09, r));
+  } else if (m == 5u) { lay(vec3f(.03), smoothstep(.8, .3, r + (n - .5) * .3) * .5); lay(vec3f(.005), smoothstep(.36, .28, r + (ring(a, 9., 4.) - .5) * .14));
   } else if (m == 6u) {                                  // dent: a smooth hollow, and the bright scrape that made it
-    let q = p * vec2f(1., 1.5); let l = length(q); c = mix(c, vec3f(.5 - .3 * q.y / max(l, .01) * smoothstep(0., .4, l)), smoothstep(.8, .4, l)); let k = abs(p.y - p.x * .25 + (vn(vec2f(p.x * 4., 1.)) - .5) * .06); c = mix(c, vec3f(.86) * (.8 + .4 * vn(vec2f(p.x * 5., p.y * 40.))), smoothstep(.1, .06, k + max(abs(p.x) - .42, 0.) * .5));
-  } else if (m == 7u) { let q = p * vec2f(1.1, 2.1); let f = vn(vec2f(p.x * 20., p.y * 3.)); let e = length(q) + (f - .5) * .5; c = mix(c, vec3f(.74, .65, .5) * (.75 + .5 * f) - .3 * vec3f(clamp(p.y * 2.2, -1., 1.)), smoothstep(.82, .7, e)); c = mix(c, vec3f(.22), smoothstep(.3, .2, length(p * vec2f(1., 3.)))); }
-  c = mix(vec3f(.5), c, smoothstep(1., .93, max(abs(p.x), abs(p.y)))); textureStore(o, id.xy, id.z, vec4f(clamp(c, vec3f(0.), vec3f(1.)), 1.));
+    let q = p * vec2f(1., 1.5); let l = length(q); shape(-q.y / max(l, .01) * smoothstep(0., .4, l), smoothstep(.85, .4, l) * .55); let k = abs(p.y - p.x * .25 + (vn(vec2f(p.x * 4., 1.)) - .5) * .06); lay(vec3f(.42) * (.6 + .8 * vn(vec2f(p.x * 5., p.y * 40.))), smoothstep(.1, .06, k + max(abs(p.x) - .42, 0.) * .5));
+  } else if (m == 7u) { let q = p * vec2f(1.1, 2.1); let f = vn(vec2f(p.x * 20., p.y * 3.)); let k = smoothstep(.82, .7, length(q) + (f - .5) * .5); lay(vec3f(.4, .28, .16) * (.6 + .8 * f), k); shape(clamp(-p.y * 2.4, -1., 1.), k * .7); lay(vec3f(.02), smoothstep(.3, .2, length(p * vec2f(1., 3.))) * .8); }
+  textureStore(o, id.xy, id.z, clamp(c * smoothstep(1., .93, max(abs(p.x), abs(p.y))), vec4f(0.), vec4f(1.)));
 }`;
 export const MIPS = /* wgsl */`
 @group(0) @binding(0) var a: texture_2d_array<f32>;

@@ -78,7 +78,7 @@ export async function setup(progress) {
 // Everything hits need. Start-up does not wait for it, and a scene without marks, pieces or a tool never touches it.
 async function hits(module, vtx, layout, sceneL) {
   const dev = G.dev, F = GPUShaderStage.FRAGMENT, N = 128, mips = 8, add = 'add', depth = { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' }, multisample = { count: 4 };
-  G.markV = buf(FX.marks * FX.verts * 24, BU.VERTEX | BU.COPY_DST); G.bits = buf(FX.bits * 48, BU.VERTEX | BU.COPY_DST);
+  G.markV = buf(FX.marks * FX.verts * 36, BU.VERTEX | BU.COPY_DST); G.bits = buf(FX.bits * 48, BU.VERTEX | BU.COPY_DST);
   const t = tex([N, N, MARKS.length], 'rgba8unorm', TU.TEXTURE_BINDING | TU.STORAGE_BINDING, { mipLevelCount: mips }), view = l => t.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 }), markL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: { viewDimension: '2d-array' } }, { binding: 1, visibility: F, sampler: {} }] });
   G.bgMark = dev.createBindGroup({ layout: markL, entries: [{ binding: 0, resource: t.createView({ dimension: '2d-array' }) }, { binding: 1, resource: G.sLinM = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) }] });
   const f32 = (stepMode, arrayStride, ...a) => { let offset = 0; return [{ arrayStride, stepMode, attributes: a.map((format, shaderLocation) => { const r = { shaderLocation, offset, format }; offset += format === 'unorm8x4' ? 4 : +format.slice(-1) * 4; return r; }) }]; };
@@ -87,7 +87,7 @@ async function hits(module, vtx, layout, sceneL) {
   const enc = dev.createCommandEncoder(), p = enc.beginComputePass(), group = (q, ...r) => dev.createBindGroup({ layout: q.getBindGroupLayout(0), entries: r.map((resource, binding) => ({ binding, resource })) });
   p.setPipeline(pArt); p.setBindGroup(0, group(pArt, view(0))); p.dispatchWorkgroups(N / 8, N / 8, MARKS.length); p.setPipeline(G.pMip); for (let l = 1; l < mips; l++) { p.setBindGroup(0, group(G.pMip, view(l - 1), view(l))); const n = Math.ceil((N >> l) / 8); p.dispatchWorkgroups(n, n, MARKS.length); } p.end(); dev.queue.submit([enc.finish()]);
   const [a, b, c] = await Promise.all([
-    pipe('vsMark', 'fsMark', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, markL] }), f32('vertex', 24, 'float32x3', 'float32x3'), { srcFactor: 'dst', dstFactor: 'src' }, { depth: { depthBias: -2, depthBiasSlopeScale: -1 } }),   // screen x mark x 2
+    pipe('vsMark', 'fsMark', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, markL] }), f32('vertex', 36, 'float32x3', 'float32x3', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthBias: -2, depthBiasSlopeScale: -1 } }),
     pipe('vsBit', 'fsBit', layout, f32('instance', 48, 'float32x4', 'float32x4', 'unorm8x4', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }),
     pipe('vsHeld', 'fs', layout, vtx, null, { cull: 'back', depth: { depthWriteEnabled: true } })]);
   if (dev === G.dev) { G.pMark = a; G.pBits = b; G.pHeld = c; }

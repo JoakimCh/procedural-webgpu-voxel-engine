@@ -25,5 +25,6 @@ export function signs(P) {
   if (P.tram) P.tram.stops.forEach((s, k) => put('tram', s.x, P.tram.z, P.tram.d, [`Tram stop ${s.name}. Line: ${P.tram.stops.map(q => q.name).join(', ')}`]));
   for (const n of P.power.nodes) if (n.kind !== 'fuse' && n.kind !== 'reactor') put('electrical', n.a % L, Math.floor(n.a / L) % W, Math.floor(n.a / L / W), [`Danger label: ${n.name}`], { node: n.id });
   for (const h of P.crawl.hatches) { const r = rooms[h.room], x = Math.min(Math.max(h.x, r.x), r.x + r.w - 1), z = Math.min(Math.max(h.z, r.z), r.z + r.h - 1); put('crawl', x, z, h.d, [`${h.kind === 'bot' ? 'Bot hatch' : 'Crawlway hatch'} ${h.name}`], { ax: h.ax, hatch: h }); }
+  for (const g of P.ducts.grilles) put('grille', g.x, g.z, g.d, [`Air grille ${g.name}`], { grille: g });
   return out;
 }

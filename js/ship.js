@@ -6,7 +6,7 @@
 // Order: hull -> corridors and shafts -> districts -> rooms -> doors -> lines -> damp -> condition.
 import { wire, wear } from './power.js';
 import { codeOf, signs } from './signs.js';
-import { crawl } from './crawl.js';
+import { crawl, ducts } from './crawl.js';
 
 export const DEFAULTS = { seed: 7, length: 66, width: 12, decks: 5 };
 export const LIMITS = { length: [36, 120], width: [8, 18], decks: [2, 9] };
@@ -158,5 +158,5 @@ export function planShip(options = {}) {
   const P = { ...o, L, W, D, cell, rooms, doors, shafts, districts, lines, ends, leaks, damp, power, tram, kiosks, sleepers: rooms.reduce((n, r) => n + Math.round((ROOMS[r.type].sleepers || 0) * r.w * r.h * r.tall / 2), 0), types: ROOMS, states: way, reached: seen.size, own: (x, z, d) => inside(x, z, d) ? own(at(x, z, d)) : OUT, people: rooms.reduce((n, r) => n + (ROOMS[r.type].beds || 0), 0), at, get, cross };
   for (const r of rooms) r.code = codeOf(P, r); wear(P, rnd);
   if (tram) { tram.stops.forEach(s => { const q = districts.find(q => q.d === tram.d + 1 && s.x >= q.x0 && s.x <= q.x1), t = P.shafts.find(t => t.x === s.x && t.type === 'lift'); s.name = 'T' + (tram.stops.indexOf(s) + 1) + ' ' + q.zone; s.lift = !!t; }); const dark = rooms.filter(r => r.type === 'tram' && !r.live), r = dark.length ? pick(dark) : pick(rooms.filter(r => r.type === 'tram')); tram.car = { x: r.x + Math.floor(rnd() * r.w), stranded: !r.live }; }   // it stopped where the power went
-  P.crawl = crawl(P, rnd); P.signs = signs(P); return P;
+  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.signs = signs(P); return P;
 }

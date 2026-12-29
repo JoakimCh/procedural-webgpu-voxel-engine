@@ -160,6 +160,7 @@ Once the light in view has settled, only a quarter of the probe updates run. Roo
 - `from` keeps leisure rooms and shops off ships with too few people; small ships only get kiosks (`P.kiosks`), and long narrow versions of what they do need. Officers' cabins lie near the bridge, windowless bunkrooms far from it.
 - Every district has its own janitor's closet, waste, ventilation and heating rooms (`every`). Waste rooms stack where they can, for a trash chute.
 - `js/crawl.js`: crawlways inside the walls, under the floor below doorways, and between decks beside the shafts. Small hatches for maintenance bots, larger ones for crew, all connected to a bot bay.
+- Air ducts (`P.ducts`) are as large as the rooms they serve ask for: some can be walked in, more can be crawled in. They join the crawlways, open by grilles, and are blocked by fire dampers at bulkheads and a fan at each plant. The fan's button swings it aside (`pressFan`); without power it stands still in the way and has to be cranked (`crankFan`).
 - `room.lamps` is `on`, `emergency` (dim red, from the district's battery: ways out and large rooms) or `off`.
 - Checked on 200 ships of nine sizes: every room can be reached, one bridge and one reactor each. On samples of five sizes: every part of the power chain, every direction sign's route and distance, pod seats for everyone.
 

@@ -3,8 +3,7 @@
 Ticked when it is built, checked and on `main`. New ideas go in as soon as they come up.
 
 ## Next
-- [ ] A plate at every door, and signs in the corridors: at crossings, and now and then along the way, to lifts, stairs, tram and important rooms
-- [ ] Location codes on the walls, deck lists at lifts and stairs, danger labels, hatch labels
+- [ ] Danger labels on electrical parts, names at tram stops, emergency points
 - [ ] Lifts that really move
 - [ ] Tall rooms open from deck to deck, with the galleries looking into them
 - [ ] Air ducts you can enter: grilles, fire dampers, fans with a button to turn them aside
@@ -25,6 +24,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - Landscapes outside the windows (they show space)
 
 ## Built
+- [x] A plate at every door, directions over crossings and along corridors, location codes, deck lists at lifts and stairs, hatch labels
 - [x] Crawlways behind the corridor walls, with hatches and shafts between decks
 - [x] Automatic check that the built ship is the planned ship
 - [x] One painter for every map, and a big map opened from the small one

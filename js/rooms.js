@@ -3,6 +3,8 @@ import * as W from './world.js';
 import { mod } from './maths.js';
 import { cam, G, grid, slots, slotOf } from './state.js';
 import { deck, plan, roomId, useShip, useDeck, crawlAt, hatchesAt } from './deck.js';
+import { sendLetters } from './letters.js';
+import { MAXG } from './plates.js';
 import { has, LINK, NEXT, LANE, FLOOR, ROOF, HOLE } from './crawl.js';
 import { resetDoors, doorGap } from './doors.js';
 import { wetRoom } from './water.js';
@@ -38,7 +40,7 @@ export function request(i, j) {
 const SKY = new Uint8Array(VR * VY * VR * 4), DARK = new Uint8Array(VR * VY * VR * 8); for (let k = 3; k < SKY.length; k += 4) SKY[k] = 51;
 function outside(s) {
   const at = [mod(s.i, NX) * VR, 0, mod(s.j, NZ) * VR], q = G.dev.queue, size = [VR, VY, VR]; q.writeTexture({ texture: G.vox, origin: at }, SKY, { bytesPerRow: VR * 4, rowsPerImage: VY }, size); for (const texture of [G.pA, G.pB]) q.writeTexture({ texture, origin: at }, DARK, { bytesPerRow: VR * 8, rowsPerImage: VY }, size);
-  Object.assign(s, { out: true, ready: true, lamp: null, spots: null, fungi: null, vox: null, base: null, field: null, wet: false, gloss: false, shape: null }); resetDoors(slots.indexOf(s), s.i, s.j);
+  Object.assign(s, { out: true, ready: true, glyphs: 0, lamp: null, spots: null, fungi: null, vox: null, base: null, field: null, wet: false, gloss: false, shape: null }); resetDoors(slots.indexOf(s), s.i, s.j);
 }
 const follow = (x, at, half) => { const n = Math.floor(x / RS) - half; return Math.abs(x / RS - (at + half + .5)) > .62 ? n : at; };   // a little slack, so pacing up and down at a border loads nothing
 export function stream(max) {
@@ -49,6 +51,7 @@ export function stream(max) {
     q.writeBuffer(G.vb, id * W.MAXV * W.STRIDE, r.vb); q.writeBuffer(G.ib, id * W.MAXI * 2, r.ib);
     q.writeTexture({ texture: G.vox, origin: [mod(r.i, NX) * VR, 0, mod(r.j, NZ) * VR] }, r.vox, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     q.writeTexture({ texture: G.field, origin: [mod(r.i, NX) * FR, mod(r.j, NZ) * FR] }, r.field, { bytesPerRow: FR * 4 }, [FR, FR]);
+    sendLetters(id, r); s.glyphs = Math.min(r.glyphs, MAXG);
     s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; resetDoors(id, r.i, r.j); if (loadRoom(s, r.objs)) markDirty(s); if (inSun(r.j)) grid.sunRooms = true;
   }
 }

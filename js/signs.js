@@ -1,9 +1,10 @@
 import { deckLetter } from './ship.js';
+import { NEXT } from './crawl.js';
 // FINDING YOUR WAY: a location code for every spot, and the signs a crew would have put up.
 // Code: deck, frame (6 m steps from the bow), side and lane from the middle. D 14 P2 = deck D, frame 14, port side, second lane.
 export const codeAt = (P, x, z, d) => `${deckLetter(d, P.D)} ${P.L - x} ${z < P.W / 2 ? 'P' + (P.W / 2 - z) : 'S' + (z - P.W / 2 + 1)}`;
 export const codeOf = (P, r) => { const x = r.x + r.w - 1; return r.z < P.W / 2 && r.z + r.h > P.W / 2 ? codeAt(P, x, P.W / 2, r.d).replace(/S1$/, 'C') : codeAt(P, x, r.z < P.W / 2 ? r.z + r.h - 1 : r.z, r.d); };
-export const PLACES = [['Bridge', 'bridge'], ['Sickbay', 'sickbay'], ['Mess hall', 'mess'], ['Lift', 'lift'], ['Escape pods', 'pods'], ['Tram', 'station'], ['Hangar', 'hangar'], ['Engines', 'engines'], ['Garden', 'garden'], ['Atrium', 'atrium'], ['School', 'school'], ['Cryo hall', 'cryo'], ['Storm shelter', 'shelter']];
+export const PLACES = [['Bridge', 'bridge'], ['Sickbay', 'sickbay'], ['Mess hall', 'mess'], ['Lift', 'lift'], ['Stairs', 'stairs'], ['Escape pods', 'pods'], ['Tram', 'station'], ['Hangar', 'hangar'], ['Engines', 'engines'], ['Garden', 'garden'], ['Atrium', 'atrium'], ['School', 'school'], ['Cryo hall', 'cryo'], ['Storm shelter', 'shelter']];
 
 // The way on foot from every cell to the nearest of some rooms: next cell and metres left. Never through hatches or the tram tunnel if there is any other way.
 export function routes(P, type) {
@@ -14,18 +15,34 @@ export function routes(P, type) {
   return { next, cells };
 }
 
+// Every sign of the ship. The ones with k are hung up in the ship just as they are here (plates.js): x, z, d the cell, k the wall of that cell
+// they are on (0 low x, 1 high x, 2 low z, 3 high z), rows of text with an arrow (a) and metres or a code (m), y the height of the middle,
+// u the place along the wall. The arrows are as seen by whoever reads the sign. The ones without k are only planned so far.
+const FIRST = ['lift', 'stairs', 'station', 'pods'];                         // what a crew needs most often comes first
 export function signs(P) {
-  const { L, W, D, rooms, cell, at, get } = P, out = [], ways = PLACES.filter(([, t]) => rooms.some(r => r.type === t)).map(([name, type]) => ({ name, type, ...routes(P, type) })), side = (a, b) => b - a === 1 ? 'bow' : b - a === -1 ? 'stern' : b - a === L ? 'starboard' : b - a === -L ? 'port' : b > a ? 'up' : 'down', letter = d => deckLetter(d, D);
-  const put = (kind, x, z, d, lines, more) => out.push({ kind, x, z, d, code: codeAt(P, x, z, d), lines, ...more }), zone = (x, d) => P.districts.find(q => q.d === d && x >= q.x0 && x <= q.x1)?.zone;
-  for (const r of rooms) if (r.type === 'corridor') { const a = at(r.x, r.z, r.d), arms = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([u, v]) => { const c = get(r.x + u, r.z + v, r.d); return c >= 0 && ['corridor', 'station', 'atrium'].includes(rooms[c].type); }).length;
-    if (arms > 2) { const by = {}; for (const w of ways) { if (w.next[a] < 0) continue; let e = a; while (w.next[e] >= 0) e = w.next[e]; const k = side(a, w.next[a]), to = Math.floor(e / L / W); (by[k] ||= []).push({ m: w.cells[a] * 6, type: w.type, text: `${w.name}${to === r.d ? '' : ', deck ' + letter(to)}, ${w.cells[a] * 6} m` }); } const rows = Object.entries(by).map(([k, v]) => ({ to: k, places: v.sort((p, q) => p.m - q.m).map(p => p.text) })); put('direction', r.x, r.z, r.d, rows.map(q => `To ${q.to}: ${q.places.join('; ')}`), { rows }); }
-    if ((L - r.x) % 5 === 2) put('emergency', r.x, r.z, r.d, ['Emergency point: extinguisher, first aid, intercom']);
-    if ((L - r.x) % 5 === 0) { const w = ways.find(w => w.type === 'pods'); put('frame', r.x, r.z, r.d, [`Wall marking: ${codeAt(P, r.x, r.z, r.d)}`]); if (w && w.next[a] >= 0) put('escape', r.x, r.z, r.d, [`Escape pods to ${side(a, w.next[a])}, ${w.cells[a] * 6} m`], { to: side(a, w.next[a]) }); } }
-  for (const q of P.doors) { const ids = [P.own(q.x, q.z, q.d), P.own(q.x + (q.ax ? 0 : 1), q.z + (q.ax ? 1 : 0), q.d)], [a, b] = ids.map(i => rooms[i]); if (q.t === 'bulkhead') { put('bulkhead', q.x, q.z, q.d, [`Bulkhead door: ${zone(q.x + 1, q.d)} towards the bow, ${zone(q.x, q.d)} towards the stern`], { ax: q.ax }); continue; } if (a.type === 'corridor' && b.type === 'corridor') continue; const r = a.type === 'corridor' ? b : b.type === 'corridor' ? a : a.parent === b.id ? a : b, there = r === a; put(q.t === 'hatch' ? 'hatch' : 'door', q.x + (there && !q.ax ? 1 : 0), q.z + (there && q.ax ? 1 : 0), q.d, [`${q.t === 'hatch' ? 'Hatch' : q.t === 'gallery' ? 'Gallery door' : 'Door plate'}: ${r.kind || P.types[r.type].name}, ${r.code}`], { room: r.id, ax: q.ax }); }
-  for (const s of P.shafts) for (let d = s.from; d <= s.to; d++) put('directory', s.x, s.z, d, Array.from({ length: s.to - s.from + 1 }, (_, k) => s.to - k).map(e => `Deck ${letter(e)}: ${zone(s.x, e)}${e === d ? ' (you are here)' : ''}`));
-  if (P.tram) P.tram.stops.forEach((s, k) => put('tram', s.x, P.tram.z, P.tram.d, [`Tram stop ${s.name}. Line: ${P.tram.stops.map(q => q.name).join(', ')}`]));
+  const { L, W, D, rooms, cell, at, get, own } = P, { side, blank } = P.walls4, out = [], ways = PLACES.filter(([, t]) => rooms.some(r => r.type === t)).map(([name, type]) => ({ name, type, ...routes(P, type) })), step = (a, b) => b - a === 1 ? 1 : b - a === -1 ? 0 : b - a === L ? 3 : b - a === -L ? 2 : -1, letter = d => deckLetter(d, D);
+  const put = (kind, x, z, d, lines, more) => out.push({ kind, x, z, d, code: codeAt(P, x, z, d), lines, ...more }), zone = (x, d) => P.districts.find(q => q.d === d && x >= q.x0 && x <= q.x1)?.zone, up = t => t.toUpperCase(), ARROW = { '<': '←', '>': '→', '^': '↑' };
+  const say = rows => rows.map(r => `${r.a ? ARROW[r.a] + ' ' : ''}${r.t}${r.m ? ', ' + r.m.toLowerCase().replace(/^\w \d.*/, m => m.toUpperCase()) : ''}`).join('; '), hangUp = (kind, x, z, d, k, rows, more = {}, what = '') => put(kind, x, z, d, [what + say(rows)], { k, rows, ...more });
+  const name = r => r.kind || P.types[r.type].name;
+  // What a deck is known for near a shaft: its closest place worth a sign, or else what that part of the deck is for.
+  const known = (s, d) => { let best = 60 / 6, is = zone(s.x, d) || ''; for (const [n, t] of PLACES) if (!FIRST.includes(t)) for (const r of rooms) if (r.type === t && r.d === d) { const l = Math.abs(r.x - s.x) + Math.abs(r.z - s.z); if (l < best) { best = l; is = n; } } return is; };
+  // Rows for somebody walking (or looking) towards side h: the way to the nearest of everything, unless it is behind them.
+  const rowsFrom = (a, h, most) => { const [u, v] = NEXT[h], list = []; for (const w of ways) { const b = w.next[a]; if (b < 0) continue; const s = step(a, b); if (s < 0) continue; const [x, z] = NEXT[s], ahead = x * u + z * v, right = -x * v + z * u; if (ahead < 0) continue; let e = a; while (w.next[e] >= 0) e = w.next[e]; const to = Math.floor(e / L / W), m = w.cells[a] * 6, k = FIRST.indexOf(w.type); list.push({ a: ahead > 0 ? '^' : right > 0 ? '>' : '<', t: up(w.name) + (to === Math.floor(a / L / W) ? '' : `, DECK ${letter(to)}`), m: `${m} M`, k: k < 0 ? 100 + m : k, ink: w.type === 'pods' ? 'green' : undefined }); }
+    return list.sort((p, q) => p.k - q.k).slice(0, most).map(({ k, ...r }) => r); };
+  // over the way into every crossing, for whoever comes from that side; and between crossings on a blank wall, not too close together
+  const hatched = new Set(P.crawl.hatches.map(h => { const [u, v] = h.inner ? [0, 0] : NEXT[h.k]; return at(h.i + u, h.j + v, h.d) * 4 + (h.inner ? h.k : h.k ^ 1); })), free = (x, z, d, k) => blank(x, z, d, k) && !hatched.has(at(x, z, d) * 4 + k);
+  const near = []; for (const r of rooms) if (r.type === 'corridor') { const { x, z, d } = r, a = at(x, z, d), arms = [0, 1, 2, 3].filter(k => { const c = get(x + NEXT[k][0], z + NEXT[k][1], d); return c >= 0 && ['corridor', 'station', 'atrium'].includes(rooms[c].type); });
+    if (arms.length > 2) for (const k of arms) { const c = rooms[get(x + NEXT[k][0], z + NEXT[k][1], d)], t = side(x, z, d, k).t; if (c.type !== 'corridor' || t === 'bulkhead') continue; const rows = rowsFrom(a, k ^ 1, 5); if (rows.length) { hangUp('direction', x, z, d, k, rows, { big: .1, room3: 2.7 }); near.push([x, z, d]); } }
+    if ((L - x) % 5 === 2) put('emergency', x, z, d, ['Emergency point: extinguisher, first aid, intercom']); }
+  for (const r of rooms) if (r.type === 'corridor') { const { x, z, d } = r; if (near.some(([p, q, e]) => e === d && Math.abs(p - x) + Math.abs(q - z) < 3)) continue; const k = [0, 1, 2, 3].filter(k => free(x, z, d, k))[(x + z) % 2] ?? [0, 1, 2, 3].find(k => free(x, z, d, k)); if (k === undefined) continue; near.push([x, z, d]); hangUp('guide', x, z, d, k, [{ t: codeAt(P, x, z, d), s: 1.9 }, ...rowsFrom(at(x, z, d), k, 5).filter(r => r.a !== '^')], { big: .085, y: 2.12, room3: 1.7 }); }
+  // a plate over every door, on both sides: what is behind it
+  for (const q of P.doors) { if (q.t === 'arch' || q.t === 'gallery') continue; const A = [q.x, q.z], B = [q.x + (q.ax ? 0 : 1), q.z + (q.ax ? 1 : 0)]; for (const [me, it, k] of [[A, B, q.ax ? 3 : 1], [B, A, q.ax ? 2 : 0]]) { const r = rooms[own(...it, q.d)], mine = rooms[own(...me, q.d)], hall = r.type === 'corridor';
+      const kind = q.t === 'bulkhead' ? 'bulkhead' : q.t === 'hatch' ? 'hatch' : 'door', text = q.t === 'bulkhead' ? up(zone(it[0], q.d) || '') : hall ? 'CORRIDOR' : up(name(r)), code = hall || q.t === 'bulkhead' ? codeAt(P, ...it, q.d) : r.code;
+      hangUp(kind, ...me, q.d, k, [{ t: text, m: code }], { big: .13, y: 3.05, room3: mine.type === 'corridor' ? 2.8 : 5, ax: q.ax, ...(hall ? {} : { room: r.id }) }, { door: 'Door plate: ', hatch: 'Service door: ', bulkhead: 'Bulkhead door: ' }[kind]);
+      const s = r.shaft === undefined ? null : P.shafts[r.shaft]; if (s && mine.type === 'corridor') hangUp('directory', ...me, q.d, k, Array.from({ length: s.to - s.from + 1 }, (_, e) => s.to - e).map(e => ({ ...(e === q.d ? { a: '>' } : {}), t: `${letter(e)} ${up(known(s, e))}` })), { big: .055, y: 1.65, u: 4.2, room3: .54, min: .5 }, (s.type === 'lift' ? 'Lift' : 'Stairs') + ' to decks: '); } }
+  if (P.tram) P.tram.stops.forEach(s => put('tram', s.x, P.tram.z, P.tram.d, [`Tram stop ${s.name}. Line: ${P.tram.stops.map(q => q.name).join(', ')}`]));
   for (const n of P.power.nodes) if (n.kind !== 'fuse' && n.kind !== 'reactor') put('electrical', n.a % L, Math.floor(n.a / L) % W, Math.floor(n.a / L / W), [`Danger label: ${n.name}`], { node: n.id });
-  for (const h of P.crawl.hatches) { const r = rooms[h.room], x = Math.min(Math.max(h.x, r.x), r.x + r.w - 1), z = Math.min(Math.max(h.z, r.z), r.z + r.h - 1); put('crawl', x, z, h.d, [`${h.kind === 'bot' ? 'Bot hatch' : 'Crawlway hatch'} ${h.name}`], { ax: h.ax, hatch: h }); }
+  for (const h of P.crawl.hatches) { const [u, v] = h.inner ? [0, 0] : NEXT[h.k]; hangUp('crawl', h.i + u, h.j + v, h.d, h.inner ? h.k : h.k ^ 1, [{ t: `${h.kind === 'bot' ? 'BOTS' : 'CREW'} ${h.name}` }], { big: .07, y: 1.49, hatch: h.name }, 'Hatch label: '); }
   for (const g of P.ducts.grilles) put('grille', g.x, g.z, g.d, [`Air grille ${g.name}`], { grille: g });
   return out;
 }

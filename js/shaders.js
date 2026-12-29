@@ -271,6 +271,20 @@ fn small(p: vec3f, n: vec3f, wrap: f32) -> vec3f {      // light for marks and p
 }
 @fragment fn fsMark(i: MO) -> @location(0) vec4f { let m = textureSample(tMark, sMark, i.uv, i.l) * i.k; if (m.a < .004) { discard; } return vec4f(encode(m.rgb / m.a * small(i.w, i.n, 0.)).rgb * m.a, m.a); }
 
+// Letters on signs, see letters.js. Every one is a rectangle cut out by its distance to the strokes.
+@group(1) @binding(0) var tFont: texture_2d<f32>;
+@group(1) @binding(1) var sFont: sampler;
+struct TextOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) w: vec3f, @location(2) @interpolate(flat, either) n: vec3f, @location(3) @interpolate(flat, either) ink: u32 };
+@vertex fn vsText(@builtin(vertex_index) k: u32, @location(0) at: vec4f, @location(1) m: u32) -> TextOut {
+  let q = vec2f(f32(k & 1u), f32(k >> 1u)); let g = m & 255u; let f = (m >> 8u) & 3u; let s = select(-1., 1., (f & 1u) == 1u); let n = select(vec3f(0., 0., s), vec3f(s, 0., 0.), f < 2u);
+  let w = at.xyz + (vec3f(n.z, 0., -n.x) * (q.x * 8. - 1.) + vec3f(0., q.y * 8. - 1., 0.)) * at.w; return TextOut(u.vp * vec4f(w, 1.), (vec2f(f32(g % 8u), f32(g / 8u)) + vec2f(q.x, 1. - q.y)) * 40. / vec2f(textureDimensions(tFont)), w, n, m >> 16u);
+}
+@fragment fn fsText(i: TextOut) -> @location(0) vec4f {
+  var inks = array<vec3f, 6>(vec3f(.018), vec3f(.75, .73, .66), vec3f(.8, .5, .06), vec3f(.14, .6, .22), vec3f(.1, .4, .7), vec3f(.7, .08, .04));
+  let d = textureSample(tFont, sFont, i.uv).r; let e = max(fwidth(i.uv.x) * f32(textureDimensions(tFont).x) * .1, .02); let a = smoothstep(.5 - e, .5 + e, d); if (a < .01) { discard; }
+  return vec4f(encode(fog(inks[i.ink] * small(i.w, i.n, 0.), i.w, i.pos.xy)).rgb * a, a);
+}
+
 // Flying pieces. The vertex shader moves them.
 struct BI { @location(0) p: vec4f, @location(1) v: vec4f, @location(2) c: vec4f, @location(3) s: vec3f };   // place + birth, speed + landing time, colour + kind, size + life + luck
 struct BO { @builtin(position) pos: vec4f, @location(0) c: vec4f, @location(1) q: vec3f, @location(2) @interpolate(flat, either) kind: u32, @location(3) @interpolate(flat, either) w: vec3f };

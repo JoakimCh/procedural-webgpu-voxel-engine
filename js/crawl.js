@@ -5,6 +5,15 @@ import { thickSide, ARCH, GALLERY } from './ship.js';
 // What is in one corridor cell, as bits. Sides k: 0 low x, 1 high x, 2 low z, 3 high z.
 export const RUN = 0, LINK = 4, SHAFT = 12, UP = 16, DOWN = 20, has = (bits, what, k = 0) => (bits >> what + k & 1) === 1;   // RUN + k: along that side, in the wall or in a box across the corridor. LINK + k * 2 + c: on into the next corridor cell, c the low or high corner
 export const NEXT = [[-1, 0], [1, 0], [0, -1], [0, 1]], CORNERS = [[0, 2], [1, 3], [0, 1], [2, 3]];     // corner number: high x + 2 * high z
+// What the four walls of a corridor cell are like. side: what is behind one, the way through it, and is it thick? blank: a plain thick wall with nothing on it.
+export function corridorWalls(P) {
+  const { rooms, own, at } = P;
+  const ways = new Map(P.doors.map(q => [(q.ax ? at(q.x, q.z + 1, q.d) : at(q.x + 1, q.z, q.d)) * 2 + q.ax, q.t])), typeAt = (x, z, d) => rooms[own(x, z, d)]?.type, isWay = (x, z, d) => typeAt(x, z, d) === 'corridor';
+  const way = (x, z, d, k) => ways.get(at(x + (k === 1), z + (k === 3), d) * 2 + (k >> 1)), side = (x, z, d, k) => { const [u, v] = NEXT[k], next = typeAt(x + u, z + v, d), t = way(x, z, d, k); return { next, t, thick: thickSide('corridor', next, !!t) }; };
+  const laddered = new Set(P.ladders.flatMap(l => [l.d, l.d + 1].map(d => at(l.x, l.z, d) * 4 + (l.side < 0 ? 2 : 3))));
+  const blank = (x, z, d, k) => { const s = side(x, z, d, k); return !!s.next && s.thick && !s.t && !laddered.has(at(x, z, d) * 4 + k); };      // room for a shaft
+  return { isWay, side, blank };
+}
 // The space itself, in metres within one corridor cell, as [low corner, high corner]: what world.js cuts out of the walls.
 export const FLOOR = 3, ROOF = 3.75, HOLE = [2.5, 3.5, .25, 1.25], LANE = [[.25, 1.25], [4.75, 5.75]];    // HOLE: a hatch, along the wall and up
 export function crawlBoxes(bits, hatches) {
@@ -14,11 +23,8 @@ export function crawlBoxes(bits, hatches) {
 }
 export function crawl(P, rnd) {
   const { L, W, rooms, own, get, districts, at } = P, pick = a => a[Math.floor(rnd() * a.length)], cells = {}, runs = [], ladders = [], none = { cells, runs, ladders, hatches: [] };
-  const ways = new Map(P.doors.map(q => [(q.ax ? at(q.x, q.z + 1, q.d) : at(q.x + 1, q.z, q.d)) * 2 + q.ax, q.t])), typeAt = (x, z, d) => rooms[own(x, z, d)]?.type, isWay = (x, z, d) => typeAt(x, z, d) === 'corridor';
-  const way = (x, z, d, k) => ways.get(at(x + (k === 1), z + (k === 3), d) * 2 + (k >> 1)), side = (x, z, d, k) => { const [u, v] = NEXT[k], next = typeAt(x + u, z + v, d), t = way(x, z, d, k); return { next, t, thick: thickSide('corridor', next, !!t) }; };
-  const laddered = new Set(P.ladders.flatMap(l => [l.d, l.d + 1].map(d => at(l.x, l.z, d) * 4 + (l.side < 0 ? 2 : 3))));
+  const { isWay, side, blank } = P.walls4 = corridorWalls(P);
   const wall = (x, z, d, k) => { const s = side(x, z, d, k); return !!s.next && s.thick && s.t !== ARCH && s.t !== GALLERY; }, over = (x, z, d, k) => { const s = side(x, z, d, k); return s.next === 'corridor' && !s.thick; };
-  const blank = (x, z, d, k) => { const s = side(x, z, d, k); return !!s.next && s.thick && !s.t && !laddered.has(at(x, z, d) * 4 + k); };      // room for a shaft
   // hatches: a small one for bots every few rooms, a larger one for crew now and then, and one in every bot bay that touches a corridor
   const hatches = [], used = new Set(), NOT = ['tram', 'lift', 'stairs', 'pods', 'airlock', 'reactor', 'fuel', 'atrium', 'station'], CREW = ['corridor', 'machinery', 'service', 'parts', 'filters', 'lockers', 'workshop', 'janitor', 'vent', 'heating'];
   const spots = r => { const out = []; if (r.type === 'corridor') { for (let k = 0; k < 4; k++) if (blank(r.x, r.z, r.d, k)) out.push([r.x, r.z, k, 1]); return out; } for (let x = r.x; x < r.x + r.w; x++) for (let z = r.z; z < r.z + r.h; z++) for (let k = 0; k < 4; k++) { const [u, v] = NEXT[k], a = x + u, b = z + v; if (isWay(a, b, r.d) && blank(a, b, r.d, k ^ 1)) out.push([a, b, k ^ 1, 0]); } return out; };

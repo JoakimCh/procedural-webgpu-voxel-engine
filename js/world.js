@@ -6,7 +6,7 @@ import { MAT, STRIDE, MAXV, MAXI, mesher } from './mesh.js';
 import { SURF } from './surfaces.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 import { THEMES, lookOf, makePieces } from './interior.js';
-import { deck, edge, roomAt, roomId, dampAt, anchor, climbsAt, shaftAt, thick, crawlAt, hatchesAt, INSET, useShip, useDeck, plan } from './deck.js';
+import { deck, edge, roomAt, roomId, dampAt, anchor, climbsAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, INSET, useShip, useDeck, plan } from './deck.js';
 import { LIMITS } from './ship.js';
 export { STRIDE, MAXV, MAXI };
 export const INST = 9;       // floats per instance: xyz, lamp flicker, cos, sin, decay-map offset xz, tint (rgba8, 127 = 1)
@@ -53,6 +53,7 @@ export const themeOf = (i, j) => { const q = roomAt(i, j); return q ? lookOf(q).
 // A room's own shade of its theme; soot where it burned.
 export function coat(q) { const T = THEMES[lookOf(q).t], k = q.state === 'burnt' ? .3 : .9 + .16 * H(q.id, 3), hue = [0, 1, 2].map(e => 1 + .1 * (H(q.id, 4, e) - .5)), c = (a, m) => a.map((x, e) => Math.min(1, x * m * hue[e])); return { ...T, wc: c(T.wc, k), fc: c(T.fc, q.state === 'burnt' ? .4 : k), trim: c(T.trim, q.state === 'burnt' ? .5 : 1) }; }
 
+import { hang, place } from './plates.js';
 import { crawlBoxes, has, RUN, LINK, SHAFT, HOLE } from './crawl.js';
 const lengthwise = (q, i, j) => q.type === 'corridor' ? !thick(i, j, 0) || !thick(i, j, 1) : H(q.id, 5) < .5;   // which way ribs, pipes, ducts and lamps run, the same all through a room
 export function lampOf(i, j) {
@@ -122,6 +123,7 @@ export function genRoom(i, j) {
   // Behind the walls: hatches in this cell's walls, and crawlways that cross a corridor in a box under its ceiling. X0 to Z1: the ceiling that leaves free.
   const bits = crawlAt(i, j), hatches = hatchesAt(i, j), holeAt = (k, inner) => hatches.some(q => q.k === k && q.inner === inner) ? HOLE : null, boxed = [0, 1, 2, 3].map(k => narrow && !deep[k] && has(bits, RUN, k));
   const NX0 = boxed[0] ? INSET : nx0, NX1 = boxed[1] ? 6 - INSET : nx1, NZ0 = boxed[2] ? INSET : nz0, NZ1 = boxed[3] ? 6 - INSET : nz1, X0 = narrow ? NX0 : x0, X1 = narrow ? NX1 : xEnd, Z0 = narrow ? NZ0 : z0, Z1 = narrow ? NZ1 : zEnd;
+  const plates = signsAt(i, j), boards = place(plates, { boxed, plane: k => narrow ? deep[k] || boxed[k] ? INSET : .25 : k === 0 || k === 2 ? .25 : k === 1 ? 6 - xEnd : 6 - zEnd }); for (const { a, b } of boards) busy.push([a.map(v => v - .04), b.map(v => v + .04)]);   // known before anything else goes on a wall
   for (const { h, k, inner } of hatches) if (inner || !narrow) { const pl = narrow ? k & 1 ? 6 - INSET : INSET : k & 1 ? 6 : .25, q = [1, 3, 0, 2][k], e = pl + (k & 1 ? -.02 : .02), [x, z] = k < 2 ? [e, 3] : [3, e]; frame(x, z, q, 1.4, .9, 1.4); obj('hatch', x, z, .25, [0, Math.PI / 2, Math.PI, -Math.PI / 2][q], h.kind === 'bot' ? [.75, 1, 1.15] : [1.1, 1, .9]); Object.assign(objs.at(-1), { id: `${D0}:hatch ${h.name}`, hatch: h.name, open: h.state === 'open' ? 1 : 0, jam: h.state === 'jammed' }); }
   const pick = a => a[Math.floor(rnd() * a.length)], paintC = () => pick([[.6, .2, .08], [.16, .3, .42], [.62, .5, .12], [.34, .42, .36], [.5, .48, .44]]);
   const lid = (p, w, c) => { const q = []; for (let k = 0; k < 7; k++) q.push([p[0] + Math.cos(k / 7 * 6.2832) * w, p[1], p[2] + S(k / 7 * 6.2832) * w]); poly(q, [0, 1, 0], MAT.paint, c); };
@@ -163,7 +165,7 @@ export function genRoom(i, j) {
     }
   }
   // the middle of a wall without an opening
-  const KEYS = ['x0', 'x1', 'z0', 'z1'], used = Object.fromEntries(hatches.filter(q => q.inner || !narrow).map(q => [['x0', 'x1', 'z0', 'z1'][q.k], true]));
+  const KEYS = ['x0', 'x1', 'z0', 'z1'], used = Object.fromEntries([...hatches.filter(q => q.inner || !narrow), ...plates.filter(s => s.kind === 'guide')].map(q => [KEYS[q.k], true]));
   const climbs = climbsAt(i, j); for (const l of climbs) { const [x, z, q] = anchor(i, j, l.wall); for (const n of [l.kind === 'stairs' ? (l.up ? 'stairway' : 'stairwell') : l.up ? 'rungsUp' : 'rungsDown', l.blocked && 'rubble']) if (n) { const [w, d, h, make] = pieces[n]; make(frame(x, z, q, w, d, h)); } used[KEYS[l.wall]] = true; }
   for (const [k, x, z, q] of [0, 1, 2, 3].map(k => [KEYS[k], ...anchor(i, j, k)])) if (types[k] === SOLID && !used[k] && look.wall.length && rnd() < Math.max(full, .5)) { const n = pick(look.wall), glass = n === 'mirror' || n === 'tank'; if (!glass && !pieces[n]) continue; const [w, d, h, make] = glass ? n === 'mirror' ? [1, .1, 2.4] : [1.3, .62, 2.41] : pieces[n]; const F0 = [x + (q === 1 ? d / 2 : q === 3 ? -d / 2 : 0), z + (q === 0 ? d / 2 : q === 2 ? -d / 2 : 0)], a = q & 1 ? [d / 2, w / 2] : [w / 2, d / 2];
     if (!busy.some(b => b[0][0] < F0[0] + a[0] && b[1][0] > F0[0] - a[0] && b[0][2] < F0[1] + a[1] && b[1][2] > F0[1] - a[1])) { if (!glass) make(frame(x, z, q, w, d, h)); else { busy.push([[F0[0] - a[0], .25, F0[1] - a[1]], [F0[0] + a[0], 2.65, F0[1] + a[1]]]); const tank = n === 'tank', off = tank ? .33 : .1; obj(tank ? 'tank' : 'mirror', x + (q === 1 ? off : q === 3 ? -off : 0), z + (q === 0 ? off : q === 2 ? -off : 0), tank ? .25 : 1.02, [0, Math.PI / 2, Math.PI, -Math.PI / 2][q]); } } }
@@ -258,7 +260,7 @@ export function genRoom(i, j) {
       const [a, b] = ax ? [0, 1] : [2, 3], lo = ax ? [x0, xEnd] : [z0, zEnd]; if (type === GAP) return; if (!deep[k]) { wall(ax, pl, s, type, I, J, own, true, null, false, boxed[k]); return; }
       const o = OPEN[type], in0 = deep[a] || boxed[a] || has(bits, LINK, k * 2) || has(bits, LINK, a * 2 + (k & 1)), in1 = deep[b] || boxed[b] || has(bits, LINK, k * 2 + 1) || has(bits, LINK, b * 2 + (k & 1)), w = o && [in0 ? Math.max(I, o[0]) : o[0], in1 ? Math.min(J, o[1]) : o[1], o[2], o[3]], span = (a0, a1, y0, y1) => { const p = [0, 0, 0], q = [0, 0, 0], e = Math.min(pl, pn), f = Math.max(pl, pn); p[ax] = e; q[ax] = f; p[2 - ax] = a0; q[2 - ax] = a1; p[1] = y0; q[1] = y1; stamp(p, q, T.wc); };
       for (const v of o ? [[0, w[0], .25, 3.75], [w[1], 6, .25, 3.75], [w[0], w[1], o[3], 3.75], [w[0], w[1], .25, o[2]]] : [[0, 6, .25, 3.75]]) if (v[1] > v[0] && v[3] > v[2]) span(...v);
-      if (own) wall(ax, pl, s, type, 0, 6, true, false, holeAt(k, false)); wall(ax, pn, s, type, in0 ? I : lo[0], in1 ? J : lo[1], false, true, holeAt(k, true), has(bits, SHAFT, k));
+      if (own) wall(ax, pl, s, type, 0, 6, true, false, holeAt(k, false)); wall(ax, pn, s, type, in0 ? I : lo[0], in1 ? J : lo[1], false, true, holeAt(k, true), has(bits, SHAFT, k) || plates.some(s => s.k === k && (s.kind === 'guide' || s.kind === 'directory')));
       if (in0 && !deep[a]) wall(ax, pn, s, SOLID, lo[0], I, false, true, null, true, false, boxed[a] ? 2.75 : 3.75); if (in1 && !deep[b]) wall(ax, pn, s, SOLID, J, lo[1], false, true, null, true, false, boxed[b] ? 2.75 : 3.75);   // under a crawlway that crosses here
       if (o) { const at = (u, y, d) => ax ? [u, y, d] : [d, y, u], q = (a0, y0, a1, y1, m) => poly([at(a0, y0, pl), at(a1, y1, pl), at(a1, y1, pn), at(a0, y0, pn)], ax ? m : [m[2], m[1], m[0]], T.wall, T.wc.map(x => x * .62), .85); q(w[0], w[2], w[0], w[3], [1, 0, 0]); q(w[1], w[2], w[1], w[3], [-1, 0, 0]); q(w[0], w[3], w[1], w[3], [0, -1, 0]); if (o[2] > .25) q(w[0], w[2], w[1], w[2], [0, 1, 0]);
         // An opening wider than the corridor behind it: the ends of the walls along the corridor show, so they get a panel and an edge.
@@ -314,6 +316,9 @@ export function genRoom(i, j) {
       poly([[x - u[0] - v[0], y, z - u[2] - v[2]], [x + u[0] - v[0], y + .006, z + u[2] - v[2]], [x + u[0] + v[0], y + .012, z + u[2] + v[2]], [x - u[0] + v[0], y, z - u[2] + v[2]]], [0, 1, 0], kind < .5 ? T.wall : MAT.paint, c); }
   });
 
+  // ---- signs: door plates, directions, wall markings
+  use(0); const words = hang(boards, i, j, { box, rod: (a, b) => into(3, () => tube([a, b], .008, 5, MAT.paint, [.1, .1, .1])) });
+
   // ---- lamp
   const L = lampOf(i, j), lx = L.x - i * RS, lz = L.z - j * RS, on = L.r > 0;
   box([lx - L.hx - .05, 3.52, lz - L.hz - .05], [lx + L.hx + .05, 3.62, lz + L.hz + .05], MAT.paint, [.16, .16, .16], .015);
@@ -353,7 +358,7 @@ export function genRoom(i, j) {
   const field = new Uint8Array(FR * FR * 4);
   for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) decay(i * RS + (x + .5) * RS / FR, j * RS + (z + .5) * RS / FR).forEach((v, e) => field[(x + z * FR) * 4 + e] = v * 255);
   let wet = 0; for (let k = 0; k < field.length; k += 4) wet = Math.max(wet, field[k] / 255);
-  return { i, j, d: D0, wet: wet > .27, gloss: T.floor === MAT.tile, ...pack(`room ${i},${j}`), vox: vox.buffer, base: base.buffer, objs, spots, fungi, field: field.buffer, lamp: L, behind };
+  return { i, j, d: D0, wet: wet > .27, gloss: T.floor === MAT.tile, ...pack(`room ${i},${j}`), vox: vox.buffer, base: base.buffer, objs, spots, fungi, field: field.buffer, lamp: L, behind, ...words };
 }
 
 const doorColour = T => T.trim.map(x => x * .5 + .16);
@@ -393,4 +398,4 @@ export function farTable() {
 
 // Worker entry. It plans the ship, sends the plan back, and then builds cells of whichever deck is asked for.
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
-  self.onmessage = ({ data: m }) => { if (m.ship) { const S = m.ship.rooms ? m.ship : plan(m.ship); useShip(S); useDeck(0); if (S !== m.ship) self.postMessage({ ship: S, v: m.v }); return; } if (deck.d !== m.d) useDeck(m.d); const r = genRoom(m.i, m.j); r.v = m.v; self.postMessage(r, [r.vb, r.ib, r.sf.buffer, r.box.buffer, r.vox, r.base, r.field]); };
+  self.onmessage = ({ data: m }) => { if (m.ship) { const S = m.ship.rooms ? m.ship : plan(m.ship); useShip(S); useDeck(0); if (S !== m.ship) self.postMessage({ ship: S, v: m.v }); return; } if (deck.d !== m.d) useDeck(m.d); const r = genRoom(m.i, m.j); r.v = m.v; self.postMessage(r, [r.text, r.vb, r.ib, r.sf.buffer, r.box.buffer, r.vox, r.base, r.field]); };

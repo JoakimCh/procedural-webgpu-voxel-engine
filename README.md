@@ -6,6 +6,7 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 
 - `js/mesh.js`: mesh builder. `js/props.js`, `js/objects.js`: things that can be pushed or opened.
 - `js/world.js`: room generator (mesh, voxels, decay map, lamp). Pure maths, runs in a worker.
+- `js/font.js`, `js/plates.js`, `js/letters.js`: the ship's lettering, the plates it is on, and drawing it.
 - `js/shaders.js`: all WGSL. Order: shared, rooms, probes, fog, space, materials, post.
 - `js/config.js`: quality levels and other tuning. `js/main.js`: start-up.
 - `js/rooms.js`: streaming and portal culling. `js/doors.js`: sliding doors. `js/bots.js`: maintenance robots. `js/game.js`: player, tour, orbs.
@@ -211,6 +212,7 @@ Once the light in view has settled, only a quarter of the probe updates run. Roo
 - It is an object with `solids` in `KINDS`: a list of boxes instead of one, so a thing can be hollow, and `door` boxes that are gone while it is open. While it moves it is left out of the voxels, which are slow to rebuild; standing still it blocks and gives light like anything else.
 - `js/power.js`: reactor, main switchboards, a board per district, junction boxes, a fuse per room. Each board has a second feed. Change a part's `fault`, call `settle(P)`, and exactly what hangs below it goes dark or comes back (`room.live`).
 - `js/signs.js`: location codes and signs. `D 14 P2` is deck D, 14 frames (6 m) from the bow, port side, second lane from the middle; `S` is starboard, `C` spans the middle. Direction signs come from real walking routes.
+- A sign with a wall (`k`) and `rows` is hung up in the ship exactly as planned; the maps read the same list. `js/plates.js` turns it into a plate in the room's mesh and one instance per letter, `js/font.js` is the lettering (strokes turned into a distance field at start), `js/letters.js` draws it, one call per cell. Plates claim their place before shelves and pipes do. To add a kind: a `hangUp` in `signs.js` and a colour in `LOOK` in `plates.js`.
 - `from` keeps leisure rooms and shops off ships with too few people; small ships only get kiosks (`P.kiosks`), and long narrow versions of what they do need. Officers' cabins lie near the bridge, windowless bunkrooms far from it.
 - Every district has its own janitor's closet, waste, ventilation and heating rooms (`every`). Waste rooms stack where they can, for a trash chute.
 - `js/crawl.js`: crawlways inside the walls, under the floor below doorways, and between decks beside the shafts. Small hatches for maintenance bots, larger ones for crew, all connected to a bot bay.

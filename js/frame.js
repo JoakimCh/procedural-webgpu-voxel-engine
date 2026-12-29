@@ -14,6 +14,7 @@ import { doors, doorsSeen, placeDoors, drawDoor } from './doors.js';
 import { live, objects, sunny, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
 import { headlamp } from './bots.js';
 import { runImpacts } from './impact.js';
+import { drawLetters } from './letters.js';
 import { moveMarks, drawMarks } from './marks.js';
 import { drawDebris } from './debris.js';
 import { hand, TOOLS, heldRow } from './tools.js';
@@ -78,7 +79,7 @@ export function frame(dt, boot = false) {
       const p = enc.beginRenderPass({ colorAttachments: [{ clearValue: [0, 0, 0, 1], loadOp: 'clear', ...color }], depthStencilAttachment: { view: z, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }, timestampWrites: w }); p.setBindGroup(0, group); if (rect) { const a = Math.floor((rect[0] * .5 + .5) * rect[4]), b = Math.floor((.5 - rect[3] * .5) * rect[5]); p.setScissorRect(a, b, Math.max(1, Math.ceil((rect[2] * .5 + .5) * rect[4]) - a), Math.max(1, Math.ceil((.5 - rect[1] * .5) * rect[5]) - b)); } const main = z === G.vZ && P.count === 4;
       if (main && held) { p.setPipeline(G.pHeld); p.setVertexBuffer(0, G.vb); p.setVertexBuffer(1, G.rooms); p.setIndexBuffer(G.ib, 'uint16'); const [a, n] = G.meshes.props[held.mesh]; p.drawIndexed(n, 1, SLOTS * W.MAXI + a, SLOTS * W.MAXV, HELD); }   // nearest, so first
       if (P.depth) { p.setPipeline(P.depth); drawRooms(p, vis, near, things, lod); } const t = drawRooms(p, list, ds, os, lod, P.main);
-      if (main) { drawBodies(p); drawMarks(p, vis); drawTanks(p, vis); drawPanes(p, vis, glass); }
+      if (main) { drawBodies(p); drawLetters(p, vis); drawMarks(p, vis); drawTanks(p, vis); drawPanes(p, vis, glass); }
       orbs.forEach((o, k) => { if (o.on) { p.setPipeline(P.orb); p.draw(4, 1, 0, k); } }); if (!cam.inside) { p.setPipeline(P.sky); p.draw(3); } if (main) drawDebris(p); p.end(); return t;
     };
     if (mirror) scene(G.pMirror, G.bgMirror, { view: G.vMir, storeOp: 'store' }, G.vMz, tw(6, 'Floor mirror'), 5);

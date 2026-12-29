@@ -7,7 +7,7 @@ import { live, addLive, removeLive, shove, wake, boxOf } from './objects.js';
 import { playOwn } from './sound.js';
 
 const FAST = 7, SLOW = 1.6, PULL = 1.1, BRAKE = 1.3, HALF = 2.3, SIDE = 1.2, GAP = .3, Y = .25;   // m/s, m/s2, metres
-export const tram = { car: null };      // car: { x, v (along x, signed), to: a stop or null, power, lit, ... }, null on ships without one
+export const tram = { car: null, why: () => why };      // car: { x, v (along x, signed), to: a stop or null, power, lit, ... }, null on ships without one
 let ship = null;
 
 function build(S) { // it stands where the plan says it stopped
@@ -20,7 +20,7 @@ export const aboard = () => { const c = tram.car; return !!c && deck.S.tram.d ==
 const inDoorway = c => Math.abs(cam.x - c.x) < 1 && Math.abs(Math.abs(cam.z - c.z) - SIDE) < .36 || live.some(o => { if (o === c || o.k === 'block' || Math.abs(o.x - c.x) > 1.2 || Math.abs(o.z - c.z) > 2) return false; const b = boxOf(o); return b[3] > c.x - .7 && b[0] < c.x + .7 && [-1, 1].some(s => b[5] > c.z + s * SIDE - .12 && b[2] < c.z + s * SIDE + .12); });
 
 // How far the track is clear ahead, and what is in the way.
-const way = { d: 0, o: null };
+const way = { d: 0, o: null }; let why = '';   // why: what slows it down, for the checks
 function look(c, dir, far) {
   way.d = far; way.o = null; const front = c.x + dir * HALF; if (!within(c, cam) && Math.abs(cam.z - c.z) < SIDE + GAP) { const d = (cam.x - front) * dir - .24; if (d > -.6 && d < way.d) { way.d = d; way.o = cam; } }
   for (const o of live) { if (o === c || o.k === 'block' || Math.abs(o.z - c.z) > SIDE + 1 || within(c, o)) continue; const b = boxOf(o); if (b[5] < c.z - SIDE || b[2] > c.z + SIDE || b[1] > Y + 2.6) continue; const d = dir > 0 ? b[0] - front : front - b[3]; if (d > -.6 && d < way.d) { way.d = d; way.o = o; } }
@@ -30,7 +30,7 @@ function drive(c, dt) {
   const gap = stopX(c.to) - c.x, dir = Math.sign(gap) || 1, d = Math.abs(gap), can = m => Math.sqrt(2 * BRAKE * Math.max(0, m));
   if (d < .02) { c.x = stopX(c.to); c.v = 0; c.to = null; c.open = 1; playOwn('chime', .5, [c.x, 2, c.z]); return 0; }
   let most = Math.min(powered(c.x) ? FAST : SLOW, Math.max(.12, can(d))); const w = look(c, dir, c.v * c.v / BRAKE + 2);
-  if (c.alive && !ready(c.x + dir * (HALF + 3))) most = 0;                          // the way ahead is still being built
+  why = w.o ? w.o === cam ? 'you' : w.o.k : ''; if (c.alive && !ready(c.x + dir * (HALF + 3))) { most = 0; why = 'building ahead'; }                          // the way ahead is still being built
   most = Math.min(most, can(w.d - .3)); if (w.o && w.d < .5) { // something stands on the track: ring, and nudge it along if it can be
     if ((c.held += dt) % 3 < dt) playOwn('bell', .7, [c.x + dir * HALF, 1, c.z]); if (c.held > 2.5 && w.o !== cam) { if (w.d > .02) most = .35; else if (shove(w.o, 0, dir * .35 * dt)) return dir * .35 * dt; }
   } else c.held = 0;

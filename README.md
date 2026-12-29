@@ -84,7 +84,8 @@ Lenovo TB310FU, Mali-G52 MC2 (Bifrost, much slower than the phone), low, 736x102
 | Same, helper functions pasted in | 25.88 | 13.25 | 4.47 |
 | Directions and highlights too (used) | 25.05 | 12.78 | 4.47 |
 
-Helper functions cost nothing: the compiler already pastes them in, so one source serves both precisions. The pictures differ by 45 to 58 dB PSNR from 32 bit. If a 16-bit shader fails to start, the engine starts again in 32 bit and remembers it. Measured on low only so far.
+Helper functions cost nothing: the compiler already pastes them in, so one source serves both precisions. The pictures differ by 45 to 58 dB PSNR from 32 bit. If a 16-bit shader fails to start, the engine starts again in 32 bit and remembers it. 
+On high the tablet goes from 46.1 to 43.3 ms and 22.8 to 24.3 fps. The Galaxy A26 (Mali, Valhall) at high, 960x1736: rooms 7.07 ms in 32 bit, 6.30 with colours in 16 bit, 6.38 with everything. It holds its 60 fps screen limit either way.
 
 ## Memory
 
@@ -95,6 +96,27 @@ Garbage matters as much as leaks: collecting it can cost a frame. Code that runs
 ## Robots
 
 `js/bots.js`: two maintenance robots roam the loaded rooms, open doors, push light things and step aside for the player. A robot is an ordinary object of kind `robot`, so drawing, voxels, shadows and collisions come for free. It is never saved: one that is left behind disappears, and a new one starts in a room out of sight. The nearest robot's headlamp is traced by the light probes, so it costs nothing per pixel. The rooms it lights get a small fixed share of the probe updates (`s.bot`).
+
+## Hits
+One event, one table, no special cases. A tool (or a robot, or a game) calls `impact()`; whoever cares listens with `onImpact()`.
+
+| File | Job |
+|---|---|
+| `js/surfaces.js` | the table: what each surface does when hit (mark, chips, dust, sparks, sound), per kind of damage |
+| `js/raycast.js` | exact hits against the triangles that are drawn: rooms, doors, every part of every object |
+| `js/impact.js` | the event, its queue and its listeners |
+| `js/marks.js` | bullet holes and dents, cut out of the mesh they lie on, following parts that move |
+| `js/debris.js` | chips, dust, sparks, drops: written to the GPU once, then moved by the vertex shader |
+| `js/sound.js`, `js/synth.js` | sounds worked out from notes and noise, in a worker, after the first touch |
+| `js/tools.js` | the pistol and the crowbar, as data |
+
+- A surface is not a texture. A book and a steel panel share the paint texture, so every vertex has a surface number. It stays on the CPU: the GPU's vertex format did not change.
+- Adding to it: `defineSurface('ice', { on: { any: { mark, chips } }, sound })`, then build meshes inside `as(SURF.ice, () => ...)`. A new kind of damage is just a new word in a tool and in `on`; `any` covers surfaces that do not know it.
+- `e.at` names the object and part that was hit, so a game can add damage or breaking as one more listener.
+- Budgets are in `FX` in `js/config.js`: 256 marks, 512 pieces, 6 impacts per frame, 12 voices. The oldest makes room.
+- Cost: a ray takes about 35 us on a desktop. Answering an impact takes about 0.2 ms. The data for exact hits is 8.3 MB for 28 rooms.
+- Measured with 10 shots a second for 20 s: rooms pass +0.35 ms on the tablet (low), +0.05 ms on the phone (high). Nothing while nothing is hit.
+- Lesson: do not make textures visible to the vertex stage. Geometry then waits for the compute passes that write them, which cost the tablet 0.7 ms in every frame, used or not.
 
 ## Moving objects
 Doors (`js/doors.js`) are the pattern to follow for anything that moves and should affect light:
@@ -126,6 +148,5 @@ On by default, off while benchmarking. It shows every 2nd refresh on a 120 Hz sc
 - The fog volume is 8 bits per channel, stored as sqrt(light / 4).
 
 ## Optimisation candidates
-- 16-bit shader floats where the GPU offers them.
 - Fewer probes in open air (50 cm grid away from surfaces).
 - Rendering only the half of the panorama that visible windows face.

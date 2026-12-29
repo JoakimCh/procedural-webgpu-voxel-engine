@@ -4,6 +4,8 @@ import * as S from './shaders.js';
 import { QUALITY } from './config.js';
 import { G, SLOTS, st } from './state.js';
 import { MAXPARTS } from './objects.js';
+import { MARKS } from './surfaces.js';
+import { FX } from './config.js';
 
 const { VR, VY, NX, NZ, FR } = W;
 
@@ -16,8 +18,8 @@ const shader = async (label, code) => { const m = G.dev.createShaderModule({ lab
 export async function setup(progress) {
   G.Qs = QUALITY[G.qn]; const TB = TU.TEXTURE_BINDING, SB = TU.STORAGE_BINDING, CD = TU.COPY_DST, RA = TU.RENDER_ATTACHMENT, D3 = { dimension: '3d' };
   G.ub = buf(2400, BU.UNIFORM | BU.COPY_DST); G.ubM = buf(2400, BU.UNIFORM | BU.COPY_DST); G.units = buf(1024, BU.UNIFORM | BU.COPY_DST); G.panoU = buf(1056, BU.UNIFORM | BU.COPY_DST); G.postU = buf(16, BU.UNIFORM | BU.COPY_DST);
-  G.vb = buf((SLOTS + 1) * W.MAXV * W.STRIDE, BU.VERTEX | BU.COPY_DST); G.ib = buf((SLOTS + 1) * W.MAXI * 2, BU.INDEX | BU.COPY_DST); G.rooms = buf((SLOTS * 5 + MAXPARTS) * W.INST * 4, BU.VERTEX | BU.COPY_DST); 
-  G.meshes = W.instancedMeshes(); G.dev.queue.writeBuffer(G.vb, SLOTS * W.MAXV * W.STRIDE, G.meshes.vb); G.dev.queue.writeBuffer(G.ib, SLOTS * W.MAXI * 2, G.meshes.ib);
+  G.meshes = W.instancedMeshes(); G.vb = buf(SLOTS * W.MAXV * W.STRIDE + G.meshes.vb.byteLength, BU.VERTEX | BU.COPY_DST); G.ib = buf(SLOTS * W.MAXI * 2 + G.meshes.ib.byteLength, BU.INDEX | BU.COPY_DST); G.rooms = buf((SLOTS * 5 + MAXPARTS + 1) * W.INST * 4, BU.VERTEX | BU.COPY_DST); 
+  G.dev.queue.writeBuffer(G.vb, SLOTS * W.MAXV * W.STRIDE, G.meshes.vb); G.dev.queue.writeBuffer(G.ib, SLOTS * W.MAXI * 2, G.meshes.ib);
   const g3 = [NX * VR, VY, NZ * VR];
   G.vox = tex(g3, 'rgba8unorm', TB | CD, D3); G.pA = tex(g3, 'rgba16float', TB | CD, D3); G.pB = tex(g3, 'rgba16float', TB | CD, D3);
   G.sA = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3); G.sB = tex([VR, G.Qs.units * 4, VR], 'rgba16float', SB | TU.COPY_SRC, D3);
@@ -30,6 +32,7 @@ export async function setup(progress) {
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, fc = F | C;
   const t = (viewDimension = '2d', sampleType = 'float') => ({ texture: { viewDimension, sampleType } }), smp = type => ({ sampler: { type } });
   const defs = [{ buffer: {} }, smp('filtering'), smp('filtering'), smp('filtering'), smp('comparison'), t('3d'), t('3d'), t('3d'), t('2d-array'), t('2d-array'), t(), t('2d', 'depth'), t('2d', 'depth'), t('3d'), t(), t(), t(), t(), smp('filtering')];
+  // Vertex shaders may read the uniforms only. With textures here too, all geometry waits for the light update: +0.7 ms on a Mali-G52, even unused.
   const sceneL = G.dev.createBindGroupLayout({ entries: defs.map((d, binding) => ({ binding, visibility: binding ? fc : V | fc, ...d })) });
   const depthL = G.dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: V, buffer: {} }] });
   const L = 'linear', cl = 'clamp-to-edge';
@@ -59,6 +62,7 @@ export async function setup(progress) {
     step(G.build(4, 0)), step(G.build(1, 0, 'mirror')),
     shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: G.Qs.rays }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat), comp(mMip),
     post('first', 'rgba16float'), post('down', 'rgba16float'), post('upp', 'rgba16float', { color: one, alpha: one }), post('outp', G.fmt)]); G.P = G.full; G.debug = null; G.pProbeBot = null;
+  G.pMark = G.pBits = G.pHeld = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
   { const dev = G.dev; dev.createComputePipelineAsync({ layout: pl(sceneL, probeL), compute: { module: mProbe, entryPoint: 'main', constants: { RAYS: G.Qs.rays, BOTS: 1 } } }).then(p => { if (G.dev === dev) G.pProbeBot = p; }).catch(e => console.error(e.message)); } // start-up does not wait for it
   const bg = (p, i, ...r) => G.dev.createBindGroup({ layout: p.getBindGroupLayout ? p.getBindGroupLayout(i) : p, entries: r.map((resource, binding) => ({ binding, resource })) }); G.bg = bg;
   G.bgProbe = bg(probeL, 0, G.sA.createView(), G.sB.createView(), { buffer: G.units }); G.bgFog = bg(fogL, 0, G.fog.createView()); G.bgPano = G.pano.map(p => bg(G.pPano, 0, { buffer: G.panoU }, p.createView()));
@@ -70,6 +74,24 @@ export async function setup(progress) {
   p.end(); G.dev.queue.submit([enc.finish()]);
 
   if (G.hasTime) { G.qs = G.dev.createQuerySet({ type: 'timestamp', count: 16 }); G.qr = buf(256, BU.QUERY_RESOLVE | BU.COPY_SRC); G.qm = [0, 1, 2].map(() => ({ b: buf(128, BU.COPY_DST | BU.MAP_READ), busy: false })); }
+}
+
+// Everything hits need. Start-up does not wait for it, and a scene without marks, pieces or a tool never touches it.
+async function hits(module, vtx, layout, sceneL) {
+  const dev = G.dev, F = GPUShaderStage.FRAGMENT, N = 128, mips = 8, add = 'add', depth = { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' }, multisample = { count: 4 };
+  G.markV = buf(FX.marks * FX.verts * 36, BU.VERTEX | BU.COPY_DST); G.bits = buf(FX.bits * 48, BU.VERTEX | BU.COPY_DST);
+  const t = tex([N, N, MARKS.length], 'rgba8unorm', TU.TEXTURE_BINDING | TU.STORAGE_BINDING, { mipLevelCount: mips }), view = l => t.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 }), markL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: { viewDimension: '2d-array' } }, { binding: 1, visibility: F, sampler: {} }] });
+  G.bgMark = dev.createBindGroup({ layout: markL, entries: [{ binding: 0, resource: t.createView({ dimension: '2d-array' }) }, { binding: 1, resource: G.sLinM = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) }] });
+  const f32 = (stepMode, arrayStride, ...a) => { let offset = 0; return [{ arrayStride, stepMode, attributes: a.map((format, shaderLocation) => { const r = { shaderLocation, offset, format }; offset += format === 'unorm8x4' ? 4 : +format.slice(-1) * 4; return r; }) }]; };
+  const pipe = (vs, fs, l, buffers, blend, o = {}) => dev.createRenderPipelineAsync({ layout: l, vertex: { module, entryPoint: vs, buffers }, fragment: { module, entryPoint: fs, targets: [{ format: 'rgb10a2unorm', blend: blend ? { color: { operation: add, ...blend }, alpha: { operation: add, srcFactor: 'zero', dstFactor: 'one' } } : undefined }], constants: fs === 'fs' ? { Q: G.Qs.Q, OFF: 512 } : {} }, primitive: { topology: vs === 'vsBit' ? 'triangle-strip' : 'triangle-list', cullMode: o.cull || 'none' }, depthStencil: { ...depth, ...o.depth }, multisample });
+  const art = await shader('marks', S.MARKART), pArt = await dev.createComputePipelineAsync({ layout: 'auto', compute: { module: art, entryPoint: 'main' } }); if (dev !== G.dev) return;
+  const enc = dev.createCommandEncoder(), p = enc.beginComputePass(), group = (q, ...r) => dev.createBindGroup({ layout: q.getBindGroupLayout(0), entries: r.map((resource, binding) => ({ binding, resource })) });
+  p.setPipeline(pArt); p.setBindGroup(0, group(pArt, view(0))); p.dispatchWorkgroups(N / 8, N / 8, MARKS.length); p.setPipeline(G.pMip); for (let l = 1; l < mips; l++) { p.setBindGroup(0, group(G.pMip, view(l - 1), view(l))); const n = Math.ceil((N >> l) / 8); p.dispatchWorkgroups(n, n, MARKS.length); } p.end(); dev.queue.submit([enc.finish()]);
+  const [a, b, c] = await Promise.all([
+    pipe('vsMark', 'fsMark', dev.createPipelineLayout({ bindGroupLayouts: [sceneL, markL] }), f32('vertex', 36, 'float32x3', 'float32x3', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, { depth: { depthBias: -2, depthBiasSlopeScale: -1 } }),
+    pipe('vsBit', 'fsBit', layout, f32('instance', 48, 'float32x4', 'float32x4', 'unorm8x4', 'float32x3'), { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }),
+    pipe('vsHeld', 'fs', layout, vtx, null, { cull: 'back', depth: { depthWriteEnabled: true } })]);
+  if (dev === G.dev) { G.pMark = a; G.pBits = b; G.pHeld = c; }
 }
 
 // Screen-sized targets. MSAA colour and depth never leave tile memory where the browser supports it.

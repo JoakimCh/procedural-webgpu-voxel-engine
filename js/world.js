@@ -4,6 +4,7 @@
 // One room call returns: a merged mesh, its 25 cm voxels, its decay map and its lamp.
 
 import { MAT, STRIDE, MAXV, MAXI, mesher } from './mesh.js';
+import { SURF } from './surfaces.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 export { STRIDE, MAXV, MAXI };
 export const INST = 9;       // floats per instance: xyz, lamp flicker, cos, sin, decay-map offset xz, tint (rgba8, 127 = 1)
@@ -90,7 +91,7 @@ export function genRoom(i, j) {
       vox[o + 3] = glow ? 255 : 128;
     }
   };
-  const { vert, poly, box, tube, blade, into, use, shift, pack } = mesher(stamp);
+  const { vert, poly, box, tube, blade, as, into, use, shift, pack } = mesher(stamp);
   const green = () => { const h = rnd(); return [.16 + .22 * h, .34 + .2 * rnd(), .07 + .06 * h]; };
   const fern = (p, s) => { const n = 7 + Math.floor(rnd() * 5), o = rnd() * 6; for (let k = 0; k < n; k++) blade(p, o + k / n * 6.283 + rnd() * .4, s * (.6 + .5 * rnd()), .045 * (.7 + s), s * (.7 + .6 * rnd()), green(), s * (.5 + .5 * rnd())); };
 
@@ -121,7 +122,7 @@ export function genRoom(i, j) {
   const clutter = (F, x0, x1, y, z0, z1, room) => { // things left on a surface
     let x = x0 + .05; while (x < x1 - .12) { const k = rnd(), w = .08 + .16 * rnd(), z = z0 + .04, d = Math.min(z1 - z0 - .06, .12 + .14 * rnd()); if (x + w > x1) break;
       if (k < .4) F.box([x, y, z], [x + w, y + Math.min(room, .08 + .16 * rnd()), z + d], pick([MAT.paint, MAT.wood, MAT.tread]), paintC(), .008, { skip: 'y-' });
-      else if (k < .6) bottle(F, x + .05, y, z + d * .5); else if (k < .75) { let b = x; for (let n = 0; n < 5; n++) { const t = .025 + .02 * rnd(); F.box([b, y, z], [b + t, y + Math.min(room, .17 + .06 * rnd()), z + .15], MAT.paint, paintC(), 0, { skip: 'y-' }); b += t + .003; } x = b - w; }
+      else if (k < .6) as(SURF.glass, () => bottle(F, x + .05, y, z + d * .5)); else if (k < .75) as(SURF.soft, () => { let b = x; for (let n = 0; n < 5; n++) { const t = .025 + .02 * rnd(); F.box([b, y, z], [b + t, y + Math.min(room, .17 + .06 * rnd()), z + .15], MAT.paint, paintC(), 0, { skip: 'y-' }); b += t + .003; } x = b - w; });
       x += w + .03 + .12 * rnd(); }
   };
   const metal = T.trim.map(x => x * .45 + .2), darkM = [.13, .13, .13];
@@ -141,7 +142,7 @@ export function genRoom(i, j) {
       const top = T.wall === MAT.wood ? MAT.wood : MAT.tread; F.box([-.66, .95, 0], [.66, 1.0, .6], top, T.fc.map(x => x * 1.15), .012); for (const x of [-.62, .57]) for (const z of [.03, .52]) F.box([x, .24, z], [x + .05, .95, z + .05], MAT.paint, metal, .008);
       F.box([-.6, .42, .27], [.6, .46, .32], MAT.paint, metal, .006); F.box([-.6, .87, .03], [.6, .95, .06], MAT.paint, metal, .006); clutter(F, -.62, .2, 1.0, .03, .4, .3);
       F.box([.26, 1.0, .1], [.62, 1.27, .34], MAT.paint, darkM, .015); F.box([.29, 1.03, .34], [.59, 1.24, .345], MAT.glow, [.08, .36, .3], 0); F.box([.24, 1.0, .4], [.6, 1.018, .54], MAT.paint, [.3, .3, .28], .005); // terminal and keyboard
-      into(3, () => { for (let k = 0; k < 24; k++) F.box([.255 + (k % 8) * .042, 1.018, .41 + (k >> 3) * .04], [.285 + (k % 8) * .042, 1.026, .438 + (k >> 3) * .04], MAT.paint, darkM, 0, { skip: 'y-' }); }); F.solid(); }],
+      into(3, () => as(SURF.plastic, () => { for (let k = 0; k < 24; k++) F.box([.255 + (k % 8) * .042, 1.018, .41 + (k >> 3) * .04], [.285 + (k % 8) * .042, 1.026, .438 + (k >> 3) * .04], MAT.paint, darkM, 0, { skip: 'y-' }); })); F.solid(); }],
     pipes: [1.3, .3, 3.2, F => {
       for (let k = 0; k < 5; k++) { const x = -.52 + k * .26, rr = .045 + .035 * rnd(); F.tube([[x, .24, .14], [x, 3.6, .14]], rr, 9, k & 1 ? MAT.rust : MAT.paint, k & 1 ? [.8, .8, .8] : paintC()); for (const y of [.7, 1.9, 3]) F.box([x - rr - .015, y, 0], [x + rr + .015, y + .05, .14 + rr + .015], MAT.paint, darkM, .008);
         if (rnd() < .6) { const w = [], y = 1.1 + .6 * rnd(); for (let q = 0; q <= 12; q++) w.push([x + .085 * S(q / 6 * Math.PI), y + .085 * Math.cos(q / 6 * Math.PI), .28]); F.tube(w, .012, 5, MAT.paint, [.65, .1, .06]); F.tube([[x, y, .14], [x, y, .28]], .018, 5, MAT.paint, darkM); into(3, () => { F.tube([[x - .08, y, .28], [x + .08, y, .28]], .008, 4, MAT.paint, [.65, .1, .06]); F.tube([[x, y - .08, .28], [x, y + .08, .28]], .008, 4, MAT.paint, [.65, .1, .06]); }); } } }],
@@ -166,7 +167,7 @@ export function genRoom(i, j) {
       if (k === 'planter') { const w = .62 + .4 * rnd(); if (w > roomOn(cz ? types.z1 : types.z0) || .62 > roomOn(cx ? types.x1 : types.x0)) continue;
         const at = (x0, x1, y0, y1, z0, z1, m, c, bev = .025) => { const p = [X + sx * x0, y0, Z + sz * z0], q = [X + sx * x1, y1, Z + sz * z1]; box(p.map((v, e) => Math.min(v, q[e])), p.map((v, e) => Math.max(v, q[e])), m, c, bev, { solid: true, skip: 'y-' }); };
         at(0, w, .25, .72, 0, .62, MAT.conc, [.55, .52, .47], .035); busy.push([[X + (cx ? -w : 0), .25, Z + (cz ? -.62 : 0)], [X + (cx ? 0 : w), 1.5, Z + (cz ? 0 : .62)]]);
-        poly([[X + sx * .06, .725, Z + sz * .06], [X + sx * (w - .06), .725, Z + sz * .06], [X + sx * (w - .06), .725, Z + sz * .56], [X + sx * .06, .725, Z + sz * .56]], [0, 1, 0], MAT.conc, [.12, .08, .05]);
+        as(SURF.soil, () => poly([[X + sx * .06, .725, Z + sz * .06], [X + sx * (w - .06), .725, Z + sz * .06], [X + sx * (w - .06), .725, Z + sz * .56], [X + sx * .06, .725, Z + sz * .56]], [0, 1, 0], MAT.conc, [.12, .08, .05]));
         for (let q = 0; q < 5; q++) fern([X + sx * (.15 + rnd() * (w - .3)), .72, Z + sz * (.15 + rnd() * .32)], .4 + .45 * rnd()); break; }
       if (put(k)) break;
     }
@@ -244,7 +245,7 @@ export function genRoom(i, j) {
   for (const a of [1, 2.35, 3.85, 5.2]) box(across ? [a, 3.57, .25] : [.25, 3.57, a], across ? [a + .16, 3.75, zEnd] : [6, 3.75, a + .16], MAT.paint, T.trim.map(x => x * .5 + .08), .025, { skip: 'y+' });
   const pc = [[.55, .16, .09], [.5, .5, .48], [.24, .36, .3]][Math.floor(rnd() * 3)];
   for (let k = 0; k < 2 + rnd() * 2; k++) { const a = .55 + k * .19, r = .04 + .045 * rnd(); tube(across ? [[.25, 3.44, a], [6, 3.44, a]] : [[a, 3.44, .25], [a, 3.44, zEnd]], r, 8, k & 1 ? MAT.rust : MAT.paint, k & 1 ? [.8, .8, .8] : pc); }
-  for (let k = 0; k < 2; k++) { const a = [.6 + rnd() * 4.8, 3.6, .3 + rnd() * .3], b = [.6 + rnd() * 4.8, 3.6, zEnd - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); into(3, () => tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35)); }
+  for (let k = 0; k < 2; k++) { const a = [.6 + rnd() * 4.8, 3.6, .3 + rnd() * .3], b = [.6 + rnd() * 4.8, 3.6, zEnd - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); into(3, () => as(SURF.plastic, () => tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35))); }
 
   { // tiles between the ribs, a duct along one side, a cable tray along the other
     const bays = [.25, 1.08, 2.43, 3.93, 5.28, across ? 6 : zEnd], span = across ? zEnd : 6;
@@ -252,7 +253,7 @@ export function genRoom(i, j) {
     const D = (a0, a1, y0, y1, b0, b1, m, c, bev, o) => box(across ? [b0, y0, a0] : [a0, y0, b0], across ? [b1, y1, a1] : [a1, y1, b1], m, c, bev, o); // a: across the duct, b: along it
     const end = across ? 6 : zEnd, wide = across ? zEnd : 6, da = wide - .85, duct = T.trim.map(x => x * .25 + .36);
     if (rnd() < .7) { D(da, da + .5, 3.18, 3.5, .25, end, MAT.paint, duct, .02); for (let b = .8; b < end - .3; b += 1.1) D(da - .03, da + .53, 3.15, 3.53, b, b + .05, MAT.paint, duct.map(x => x * .7), .01); for (let k = 0; k < 6; k++) D(da + .08, da + .42, 3.165, 3.185, 1.95 + k * .06, 1.98 + k * .06, MAT.paint, darkM, 0); }
-    else { for (const a of [da, da + .3]) D(a, a + .02, 3.42, 3.48, .25, end, MAT.paint, darkM, 0); into(3, () => { for (let b = .4; b < end; b += .3) D(da, da + .32, 3.42, 3.435, b, b + .03, MAT.paint, darkM, 0); }); for (let k = 0; k < 4; k++) { const a = da + .06 + k * .06, q = []; for (let t = 0; t <= 8; t++) q.push(across ? [.25 + (end - .25) * t / 8, 3.45 + .012 * rnd(), a + .02 * rnd()] : [a + .02 * rnd(), 3.45 + .012 * rnd(), .25 + (end - .25) * t / 8]); tube(q, .016, 5, MAT.paint, pick([[.08, .08, .08], [.5, .12, .05], [.1, .16, .3], [.45, .4, .1]])); } }
+    else { for (const a of [da, da + .3]) D(a, a + .02, 3.42, 3.48, .25, end, MAT.paint, darkM, 0); into(3, () => { for (let b = .4; b < end; b += .3) D(da, da + .32, 3.42, 3.435, b, b + .03, MAT.paint, darkM, 0); }); for (let k = 0; k < 4; k++) { const a = da + .06 + k * .06, q = []; for (let t = 0; t <= 8; t++) q.push(across ? [.25 + (end - .25) * t / 8, 3.45 + .012 * rnd(), a + .02 * rnd()] : [a + .02 * rnd(), 3.45 + .012 * rnd(), .25 + (end - .25) * t / 8]); as(SURF.plastic, () => tube(q, .016, 5, MAT.paint, pick([[.08, .08, .08], [.5, .12, .05], [.1, .16, .3], [.45, .4, .1]]))); } }
   }
   if (rnd() < .5) { const x = pick([1.7, 4]), z = pick([1.7, 4]); box([x, .24, z], [x + .6, .262, z + .6], MAT.paint, metal, .006, { skip: 'y-' }); box([x + .04, .25, z + .04], [x + .56, .2625, z + .56], MAT.paint, [.03, .03, .03], 0, { skip: 'y-' }); for (let k = 0; k < 9; k++) box([x + .04, .25, z + .055 + k * .057], [x + .56, .268, z + .08 + k * .057], MAT.paint, metal, 0, { skip: 'y-' }); } // floor grate
   into(3, () => { // litter: scraps, flakes and small parts where it is dirty
@@ -311,7 +312,7 @@ export function instancedMeshes() {
     at(2.93, 2.955, 1.2, 1.6, .035, .215, MAT.glow, [.1, .5, .42], 0, 'y-y+');                      // status light
     doors.push([first, count() - first]);
   }
-  const props = propMeshes(M); return { ...M.pack('instanced meshes'), doors, props };
+  const props = propMeshes(M); return { ...M.pack('instanced meshes', 65535, 1e6), doors, props };
 }
 
 // ---- the far corridor table: 5 texels per room, enough to draw a room as a plain lit box
@@ -331,4 +332,4 @@ export function farTable(i0) { // a ring: moving one room on only needs one new 
 
 // Worker entry
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
-  self.onmessage = e => { const r = genRoom(e.data.i, e.data.j); self.postMessage(r, [r.vb, r.ib, r.vox, r.base, r.field]); };
+  self.onmessage = e => { const r = genRoom(e.data.i, e.data.j); self.postMessage(r, [r.vb, r.ib, r.sf.buffer, r.box.buffer, r.vox, r.base, r.field]); };

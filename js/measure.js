@@ -1,0 +1,54 @@
+// The frame loop, adaptive resolution, statistics, benchmark and cost test.
+import { RS } from './world.js';
+import { clamp } from './maths.js';
+import { BUILD } from './config.js';
+import { cam, st, orbs, info, G, $, SLOTS } from './state.js';
+import { vis } from './rooms.js';
+import { frame } from './frame.js';
+import { simulate, tourStart, home } from './game.js';
+import { sync } from './controls.js';
+
+let last = 0, ema = 16.7, slow = 0, fast = 0, hudT = 0, ceilScale = 1, hist = [];
+export function govern(ms) {
+  G.pace = clamp(ms > 18.5 ? G.pace * .85 : G.pace + .02, .35, 1);
+  if (st.bench) return; const target = 1000 / 60; ema += (ms - ema) * .08; const g = Object.values(info.gpu).reduce((a, b) => a + b, 0) ; slow = ema > target * 1.15 ? slow + 1 : 0; fast = ema < target * 1.06 && (!G.hasTime || g < target * .7) ? fast + 1 : 0;
+  if (slow > 20 && st.scale > G.Qs.minScale) { ceilScale = st.scale; st.scale = Math.max(G.Qs.minScale, st.scale - (ema > 28 ? .16 : .08)); slow = -30; fast = 0; } else if (fast > (st.scale + .08 >= ceilScale ? 900 : 150) && st.scale < 1) { st.scale = Math.min(1, st.scale + .08); fast = 0; }
+}
+export function loop(now) { // never more than 3 frames queued: low input lag, honest frame times
+  if (!st.run) return; requestAnimationFrame(loop); if (now === last || G.queued > 2) return; const ms = now - last; last = now; const dt = Math.min(.05, ms / 1000);
+  simulate(dt); frame(dt); const d = G.dev; G.queued++; d.queue.onSubmittedWorkDone().then(() => { if (d === G.dev) G.queued--; }, () => { });
+  if (ms < 1500) { govern(ms); if (st.bench) benchStep(ms); }
+  if (now - hudT > 400) { hudT = now; hud(); }
+}
+export function hud() {
+  $('fps').textContent = Math.round(1000 / ema); $('ms').textContent = ema.toFixed(1) + ' ms'; if (!$('panel').open) return;
+  const g = Object.entries(info.gpu), tot = g.reduce((a, b) => a + b[1], 0), row = (a, b, w) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); if (w != null) { const i = document.createElement('i'); i.style.width = clamp(w * 100, 1, 100) + '%'; r.append(i); } return r; };
+  $('stats').replaceChildren(row('Resolution', `${G.w} × ${G.h}`), row('Rooms drawn', `${vis.length} of ${SLOTS}`), row('Triangles', Math.round(info.tris / 100) / 10 + 'k'), row('Scene draw calls', String(info.draws)), row('Probes updated per frame', (info.units * 2304).toLocaleString('en')));
+  $('gpu').replaceChildren(...(G.hasTime && g.length ? [...g.map(([k, v]) => row(k, v.toFixed(2) + ' ms', v / Math.max(tot, 1))), row('GPU total', tot.toFixed(2) + ' ms')] : [row('GPU timers', 'not offered by this browser')]));
+}
+export function benchStart() {
+  $('panel').close(); home(); orbs.forEach(o => o.on = 0); st.flash = false; st.lampT = 1; st.view = 0; st.tour = true; tourStart(7); st.scale = 1; st.bench = { t: -1500, ms: [], gpu: {}, n: 0 }; sync(); $('note').textContent = 'Benchmark running, 20 seconds'; $('note').hidden = false;
+}
+// Cost test: replay the same frames with one thing changed at a time. The baseline repeats to show the noise.
+// off: bits from the scene shader; n: samples; k: resolution scale; plain: no anisotropic filtering; pre: depth first
+export const COSTS = [{ name: 'Everything on' }, { name: 'Without window view', off: 128 }, { name: 'Half the pixels', k: .707 }, { name: 'Flat colour, no shading', off: 64 }, { name: 'Flat colour, no antialiasing', off: 64, n: 1 }, { name: 'Everything on, 2nd run' }, { name: 'Without anisotropic filtering', plain: true }, { name: 'Without fog lookup', off: 32 }, { name: 'Without rust and moss layer', off: 1 }, { name: 'Without flashlight', off: 16 }, { name: 'Without sun and flashlight', off: 272 }, { name: 'Depth drawn first', pre: true }, { name: 'Without all optional features', off: 319, plain: true }, { name: 'Everything on, 3rd run' }, { name: 'Everything on, from an inner room', inner: true }, { name: 'Inner room, without window view', inner: true, off: 128 }];
+export async function costTest(frames = 80) {
+  $('panel').close(); st.run = false; st.bench = {}; const keep = st.scale, out = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : NaN, d = G.dev; st.flash = true; st.lampT = 1; st.view = 0; st.scale = 1; orbs.forEach(o => o.on = 0); $('note').hidden = false;
+  try {
+    // Two frames stay queued: an idle phone GPU lowers its clock and every result would look slow.
+    const base = []; for (const { name, off = 0, n = 4, k: res = 1, plain = false, pre = false, inner = false } of COSTS) {
+      $('note').textContent = `Cost test ${out.length + 1} of ${COSTS.length}: ${name.toLowerCase()}`; G.P = { ...(off || n !== 4 ? await G.build(n, off) : G.full), plain, depth: pre ? await G.buildDepth() : null }; st.scale = res; let wait = []; home(); if (inner) cam.z = RS + 3.1; tourStart(7); st.tour = true; st.t = 0; st.cost = { rooms: [] }; const c = st.cost;
+      for (let k = 0; k < frames; k++) { if (k === Math.min(12, frames >> 1)) c.rooms.length = 0; simulate(1 / 20); frame(1 / 20); wait.push(d.queue.onSubmittedWorkDone()); if (wait.length > 2) await wait.shift(); await new Promise(r => requestAnimationFrame(r)); if (d !== G.dev) return; }
+      await Promise.all(wait); await new Promise(r => setTimeout(r, 60)); const v = med(c.rooms); if (!off && res === 1 && n === 4 && !plain && !pre && !inner) base.push(v); out.push([name, v]);
+    }
+    showResult([`Cost test, quality ${G.qn}, ${G.w}x${G.h}, GPU ${gpuName()}`, 'Rooms plus floor mirror, median ms, and change from the average baseline', ...out.map(([a, v]) => { const b = base.reduce((x, y) => x + y, 0) / base.length; return `${a}: ${v.toFixed(2)} (${v < b ? '' : '+'}${(v - b).toFixed(2)})`; })]);
+  } catch (e) { showResult(['Cost test failed', e.message]); }
+  st.cost = null; st.bench = null; G.P = G.full; st.scale = keep; st.flash = false; $('note').hidden = true; sync(); G.queued = 0; st.run = true; last = performance.now(); requestAnimationFrame(loop);
+}
+export const gpuName = () => { const a = G.adapter || {}; return [a.vendor, a.architecture, a.description].filter(Boolean).join(' ') || 'not reported'; };
+export function showResult(lines) { $('result').value = [`Build ${BUILD}`, ...lines].join('\n'); $('resultBox').hidden = false; $('panel').showModal(); hud(); $('resultBox').scrollIntoView(); }
+export function benchStep(ms) {
+  const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
+  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
+}
+export const resetClock = () => { ema = 16.7; ceilScale = 1; }, wake = () => { last = performance.now(); };

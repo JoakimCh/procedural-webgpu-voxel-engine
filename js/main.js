@@ -29,9 +29,13 @@ async function start(q) {
   for (let k = 0; k < 160 / G.Qs.units; k++) frame(1 / 60, true); await d.queue.onSubmittedWorkDone(); // light settles before the first picture
   $('boot').hidden = true; st.run = true; wake(); requestAnimationFrame(loop);
 }
-async function restart(q) { st.run = false; $('boot').hidden = false; progress(0); const d = G.dev; G.dev = null; d.destroy(); restartWorker(); try { await start(q); } catch (e) { fail('The engine could not start', e.message); } }
+// A GPU may offer 16-bit floats and still refuse a shader that uses them. Then start again in 32 bit, and remember it.
+async function begin(q) {
+  try { await start(q); } catch (e) { if (!G.half) throw e; console.error('16-bit shaders failed, using 32-bit:', e.message); store.set('deck-half', '0'); const d = G.dev; G.dev = null; d?.destroy(); G.err = null; $('note').hidden = true; restartWorker(); await start(q); }
+}
+async function restart(q) { st.run = false; $('boot').hidden = false; progress(0); const d = G.dev; G.dev = null; d.destroy(); restartWorker(); try { await begin(q); } catch (e) { fail('The engine could not start', e.message); } }
 export async function boot(keep = {}) {
   G.canvas = $('view'); home(); if (keep.x != null) { Object.assign(cam, { x: keep.x, z: clamp(keep.z, .6, 23.4), yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(restart); startWorker(); st.cap = store.get('deck-cap') !== '0';
-  const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await start(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
+  const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
 globalThis.engine = { cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot };

@@ -84,7 +84,7 @@ Lenovo TB310FU, Mali-G52 MC2 (Bifrost, much slower than the phone), low, 736x102
 | Same, helper functions pasted in | 25.88 | 13.25 | 4.47 |
 | Directions and highlights too (used) | 25.05 | 12.78 | 4.47 |
 
-Helper functions cost nothing: the compiler already pastes them in, so one source serves both precisions. The pictures differ by 45 to 58 dB PSNR from 32 bit.
+Helper functions cost nothing: the compiler already pastes them in, so one source serves both precisions. The pictures differ by 45 to 58 dB PSNR from 32 bit. If a 16-bit shader fails to start, the engine starts again in 32 bit and remembers it. Measured on low only so far.
 
 ## Memory
 

@@ -1,7 +1,7 @@
 // Which rooms exist, and which can be seen.
 import * as W from './world.js';
 import { mod } from './maths.js';
-import { cam, G, grid, slots, slotOf, ringOf, listOf, sides, spare, pages, here, SIDE, UPS } from './state.js';
+import { cam, G, grid, slots, slotOf, ringOf, listOf, sides, spare, pages, here, SIDE, UPS, wanted, loaded } from './state.js';
 import { deck, plan, roomId, useShip, useDeck, onDeck, holesAt, hallAt, edge, OPENING, GAP, crawlAt, hatchesAt, ductAt } from './deck.js';
 import { sendLetters } from './letters.js';
 import { MAXG } from './plates.js';
@@ -44,6 +44,7 @@ function needs() {
   while (q.length) { const s = q.shift(), { i, j } = s; if (s.out || s.need > ONWARD) continue; const b = crawlAt(i, j);
     for (let k = 0; k < 4; k++) { const ax = k > 1 ? 2 : 0, u = i + (k === 1), v = j + (k === 3); if (W.OPENS(ax ? W.edgeZ(u, v) : W.edgeX(u, v))) step(s, k, W.doorAt(ax, u, v) ? 1 : 0); }
     if (b) for (let k = 0; k < 8; k++) if (has(b, LINK, k)) step(s, k >> 1, cam.inside ? 0 : 2); const air = cam.inside && ductAt(i, j); if (air) for (let k = 0; k < 4; k++) if (has(air, 0, k) || has(air, MOUTH, k)) step(s, k, 0); for (const { h, k } of hatchesAt(i, j)) if (!h.inner || cam.inside) step(s, k, 1); }
+  for (const cells of wanted.by.values()) for (const [i, j] of cells) if (loaded(i, j)) { const s = slotOf(i, j); if (s.need > ONWARD) s.need = ONWARD; }   // built quietly, after what you can see
   for (const s of slots) if (!s.ready && s.need <= ONWARD) request(s);
 }
 function request(s) { const k = s.i + ',' + s.j + ',' + s.d; if (grid.pending.has(k)) return; const q = grid.queue.find(q => q.k === k); if (q) q.s = s; else grid.queue.push({ k, s, i: s.i, j: s.j, d: s.d }); }
@@ -69,7 +70,7 @@ const follow = (x, at, half) => { const n = Math.floor(x / RS) - half; return Ma
 export function stream(max) {
   const n = follow(cam.x, grid.i0, NX >> 1), m = follow(cam.z, grid.j0, NZ >> 1);
   if (n !== grid.i0 || m !== grid.j0) { grid.i0 = n; grid.j0 = m; grid.sunRooms = true; fill(true); }
-  const at = `${floor(cam.x / RS)},${floor(cam.z / RS)},${deck.d},${n},${m},${!!cam.inside},${mod(cam.z, RS) < WELL.z1}`; if (at !== grid.at) { grid.at = at; needs(); lookIn(); }
+  const at = `${floor(cam.x / RS)},${floor(cam.z / RS)},${deck.d},${n},${m},${!!cam.inside},${mod(cam.z, RS) < WELL.z1},${wanted.v}`; if (at !== grid.at) { grid.at = at; needs(); lookIn(); }
   build();
   while (max-- > 0 && grid.inbox.length) {
     let at = 0; if (grid.inbox.length > 1) { const need = r => slotOf(r.i, r.j, r.d - deck.d)?.need ?? 9; grid.inbox.forEach((r, k) => { if (need(r) < need(grid.inbox[at])) at = k; }); }   // the most needed first

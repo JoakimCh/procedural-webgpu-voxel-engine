@@ -23,7 +23,7 @@ export const openCell = (d, c) => d.has && c > 8 && c < 15 && (c < 12 ? 11 - c :
 
 const edge = v => { const m = v - RS * Math.floor(v / RS); return m < 1.4 || m > RS - 1.3; }, beside = [];
 export function moveDoors(dt) {
-  beside.length = 0; for (const o of live) if (o.k !== 'block' && (edge(o.x) || edge(o.z))) beside.push(o);   // only these can stand near a door
+  beside.length = 0; for (const o of live) if (o.k !== 'block' && o.y < 2 && (edge(o.x) || edge(o.z))) beside.push(o);   // only these can stand near a door
   for (const d of doors) {
     if (!d.has || !pages[d.id].ready || d.d !== deck.d) continue;
     const x = d.i * RS + (d.ax ? 3 : .125), z = d.j * RS + (d.ax ? .125 : 3), near = (p, deep, wide) => Math.abs((d.ax ? p.z : p.x) - (d.ax ? z : x)) < deep && Math.abs((d.ax ? p.x : p.z) - (d.ax ? x : z)) < wide;

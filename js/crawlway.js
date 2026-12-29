@@ -78,7 +78,7 @@ export function crawlTip() {
 export function freed(e) { const o = e.at?.o; if (o?.k === 'hatch' && o.jam && e.damage === 'blunt') { o.jam = false; o.open = 1; objects.keep(o); } }   // a blow with the crowbar opens a jammed one
 
 // ---- movement. Returns true while it moves the player
-const clear = (x, z) => ![[BODY, BODY], [BODY, -BODY], [-BODY, BODY], [-BODY, -BODY]].some(([a, b]) => solidStill(x + a, 3.35, z + b) || solidStill(x + a, 3.6, z + b)) && (!gate(x, z) || gate(x, z) === gate(cam.x, cam.z));
+const clear = (x, z) => ![[BODY, BODY], [BODY, -BODY], [-BODY, BODY], [-BODY, -BODY]].some(([a, b]) => solidStill(x + a, 3.35, z + b) || solidStill(x + a, 3.6, z + b)) && (!gate(x, z) || gate(x, z) === gate(cam.x, cam.z)) && !live.some(o => o.errand && o.y > 2.5 && Math.hypot(o.x - x, o.z - z) < .46 && Math.hypot(o.x - x, o.z - z) < Math.hypot(o.x - cam.x, o.z - cam.z));   // nor through a robot
 export function moveCrawl(dt, v) {
   if (seen !== objects.version) { seen = objects.version; deck.ajar.clear(); for (const o of live) if (o.k === 'hatch' && o.t > 0) deck.ajar.add(o.hatch); }   // which hatches can be seen through
   if (st.tour) { if (on) { leave(); cam.y = EYE; } return false; } if (travel.busy) return !!on;

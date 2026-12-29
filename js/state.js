@@ -25,3 +25,6 @@ export const loaded = (i, j, m = 0) => i >= grid.i0 + m && i < grid.i0 + NX - m 
 export function solid(x, y, z) {
   const vx = Math.floor(x * 4), vy = Math.floor(y * 4), vz = Math.floor(z * 4), i = Math.floor(vx / VR), j = Math.floor(vz / VR), up = Math.floor(vy / VY), s = slotOf(i, j, up); return !here(s, i, j) || s.vox[((vx - i * VR) + VR * (vy - up * VY + VY * (vz - j * VR))) * 4 + 3] > 127;
 }
+// Cells that something needs though you cannot see them, such as the way of a robot: want(who, [[i, j], ...]), and want(who) when it is done.
+export const wanted = { by: new Map(), v: 0 };
+export function want(who, cells = null) { if (!cells && !wanted.by.has(who)) return; if (cells) wanted.by.set(who, cells); else wanted.by.delete(who); wanted.v++; }

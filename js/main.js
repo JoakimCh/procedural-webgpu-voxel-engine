@@ -14,7 +14,7 @@ import { startWorker, loadShip, goDeck, turnDeck, crossDeck, readyAt, settled, v
 import { pano, panoInit, stir } from './light.js';
 import { setup } from './gpu.js';
 import { doors } from './doors.js';
-import { live, objects, dropAll, forget, toggle, push } from './objects.js';
+import { live, objects, solidStill, dropAll, forget, toggle, push } from './objects.js';
 import { onImpact, impact, impacts, shoot } from './impact.js';
 import { raycast } from './raycast.js';
 import { addMark, clearMarks, shiftMarks, marksInfo } from './marks.js';
@@ -25,6 +25,7 @@ import { playHit, soundInfo } from './sound.js';
 import { hand, hold, useTool } from './tools.js';
 import { defineSurface, SURFACES } from './surfaces.js';
 import { bots, resetBots } from './bots.js';
+import * as errands from './errands.js';
 import { life, moveLife, birth, resetLife, SPECIES } from './life.js';
 import { bodiesInfo } from './bodies.js';
 import { arms } from './railarm.js';
@@ -80,4 +81,4 @@ export async function boot(keep = {}) {
   G.canvas = $('view'); startWorker(); await loadShip(keep.ship ?? savedShip()); goDeck(clamp(keep.d ?? startOf().d, 0, deck.S.D - 1)); home(); if (keep.x != null && roomId(Math.floor(keep.x / 6), Math.floor(keep.z / 6)) >= 0) { Object.assign(cam, { x: keep.x, z: keep.z, yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(restart); shipPanel(); startMenu(); st.cap = store.get('deck-cap') !== '0'; st.animals = store.get('deck-animals') !== '0'; startMini(); startMap();
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { arms, lifts, send, inLift, liftTip, body, jump, crouch, crawling, crawlTo, tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };
+globalThis.engine = { solidStill, errands, arms, lifts, send, inLift, liftTip, body, jump, crouch, crawling, crawlTo, tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };

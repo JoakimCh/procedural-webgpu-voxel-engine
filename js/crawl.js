@@ -21,6 +21,17 @@ export function crawlBoxes(bits, hatches) {
   for (let k = 0; k < 4; k++) { const ax = k < 2 ? 0 : 2, [a, b] = LANE[k & 1]; if (has(bits, RUN, k)) put(ax, a, b, .25, 5.75, FLOOR, ROOF); if (has(bits, SHAFT, k)) put(ax, a, b, HOLE[0], HOLE[1], .25, ROOF); for (const c of [0, 1]) if (has(bits, LINK, k * 2 + c)) put(ax, k & 1 ? 4.75 : 0, k & 1 ? 6 : 1.25, ...LANE[c], FLOOR, ROOF); }
   for (const { k, inner } of hatches) { const s = k & 1; put(k < 2 ? 0 : 2, ...(inner ? s ? [4.5, 4.75] : [1.25, 1.5] : s ? [5.75, 6] : [0, .25]), ...HOLE); } return out;
 }
+// The way through the crawlways of one deck from the shaft at a to the one at b ({ i, j, k }), as points [x, z] in metres, or null.
+// bitsAt(i, j): the bits of a cell, 0 where it may not go.
+const SPOT = n => n > 3 ? [[.75, 3], [5.25, 3], [3, .75], [3, 5.25]][n - 4] : [n & 1 ? 5.25 : .75, n & 2 ? 5.25 : .75];
+export function tunnel(bitsAt, a, b) {
+  const key = (i, j, n) => i + ',' + j + ',' + n, Q = [[a.i, a.j, 4 + a.k]], from = new Map([[key(...Q[0]), null]]), goal = key(b.i, b.j, 4 + b.k);
+  for (const q of Q) { if (key(...q) === goal) { const out = []; for (let p = q; p; p = from.get(key(...p))) { const [x, z] = SPOT(p[2]); out.unshift([p[0] * 6 + x, p[1] * 6 + z]); } return out; }
+    const [i, j, n] = q, bits = bitsAt(i, j), go = (...p) => { const k = key(...p); if (!from.has(k) && bitsAt(p[0], p[1])) { from.set(k, q); Q.push(p); } };
+    for (let k = 0; k < 4; k++) { if (has(bits, RUN, k)) if (n === 4 + k) for (const c of CORNERS[k]) go(i, j, c); else if (CORNERS[k].includes(n)) go(i, j, 4 + k);
+      for (const c of [0, 1]) if (has(bits, LINK, k * 2 + c) && n === (k < 2 ? k + 2 * c : c + 2 * (k - 2))) go(i + NEXT[k][0], j + NEXT[k][1], n ^ (k < 2 ? 1 : 2)); } }
+  return null;
+}
 export function crawl(P, rnd) {
   const { L, W, rooms, own, get, districts, at } = P, pick = a => a[Math.floor(rnd() * a.length)], cells = {}, runs = [], ladders = [], none = { cells, runs, ladders, hatches: [] };
   const { isWay, side, blank } = P.walls4 = corridorWalls(P);

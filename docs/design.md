@@ -33,7 +33,7 @@ Notes for whoever changes the engine or builds a game on it. Numbers and their h
 | `js/props.js`, `js/objects.js` | things that can be pushed or opened: the catalogue and the behaviour |
 | `js/game.js`, `js/body.js`, `js/climb.js`, `js/crawlway.js` | the player and the tour, the body on foot, ladders and stairs, behind the walls |
 | `js/travel.js`, `js/tram.js`, `js/lift.js` | the place label and its buttons, the tram that drives, the lifts |
-| `js/bots.js`, `js/life.js`, `js/railarm.js`, `js/bodies.js` | robots, animals and the welder, the arms on rails, and how they are drawn |
+| `js/bots.js`, `js/errands.js`, `js/life.js`, `js/railarm.js`, `js/bodies.js` | robots and where they go, animals and the welder, the arms on rails, and how they are drawn |
 | `js/controls.js`, `js/action.js`, `js/menu.js` | input, the one action that E and the Use button do, the menu |
 | `js/minimap.js`, `js/bigmap.js`, `js/shipmap.js` | the small and the big map, and the painter both share with `map.html` |
 | `js/font.js`, `js/plates.js`, `js/letters.js` | the ship's lettering, the plates it is on, and drawing it |
@@ -165,6 +165,8 @@ Loading follows need, not distance. `needs()` in `js/rooms.js` counts the shut d
 | 1 | about 14 | built quietly, so the next door can open at any moment |
 | more | the rest | nothing, until you come closer. Solid and dark in the light grid |
 
+Whatever else needs a cell says so with `want(who, cells)` in `js/state.js`, and it is built like one behind a shut door. Robots do that for the way to their dock.
+
 The worker gets three cells at a time, so it never builds what you have already left. On the other decks at most 36 cells are loaded: those with a stair, ladder or lift within about 15 m, what lies open around the nearest one, and the tall rooms in sight. They are drawn and lit, but nothing moves there.
 
 Heights count from the floor of the deck your eyes are on. When they pass a deck, `crossDeck()` renumbers: the cells change lists (`slots`, `sides`), nothing is built or lit again, and there is no pause. The light grid is three decks high and wraps, so each deck keeps its layer.
@@ -264,6 +266,13 @@ Crates, drums, stools, lockers, cabinets and drawers (`js/props.js` is the catal
 `js/bots.js`: two maintenance robots roam the loaded rooms, open doors, push light things and step aside for the player. A robot is an ordinary object of kind `robot`, so drawing, voxels, shadows and collisions come for free. It is never saved: one that is left behind disappears, and a new one starts in a room out of sight. The nearest robot's headlamp is traced by the light probes, so it costs nothing per pixel. The rooms it lights get a small fixed share of the probe updates (`s.bot`).
 
 The gardener is the second one: it looks for the greener rooms and waters what grows there.
+
+### Errands
+`js/errands.js` is where robots go on purpose. An errand is a list of legs (drive there, climb, open or shut a hatch, charge) along places the plan says are open, so a robot always has a real position.
+- The cleaner is lower than the 75 cm crawlways. Every third room it looks for a hatch: it opens it, climbs the shaft, follows `tunnel()` (`js/crawl.js`) and comes out of another one. The gardener is too tall and takes the corridors.
+- A battery lasts seven minutes (`LIFE`). Below a quarter the robot heads for a bot bay in the loaded window, on foot or through the walls, and reverses into a free dock.
+- It waits when you are in the way. In a tunnel it then backs out the way it came.
+- Check: `node tools/check.js errands`.
 
 ### Bot bays, surgeries and the arm on a rail
 - `js/fittings.js` plans what needs a fixed place (`P.fittings.items`: charging docks, shelves of parts, the repair stand, the operating table) and the rails above them (`P.fittings.rails`). A bay lies along a corridor (`front` in `ROOMS`), so one part of its long wall has the door and another a hatch into the crawlways.

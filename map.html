@@ -39,11 +39,11 @@ label{display:grid;gap:4px}label b{font-weight:600}input{font:inherit;font-size:
 <label for="seed"><b>Ship number</b><input id="seed" type="number" min="1" max="99999"></label>
 </form>
 <script type="module">
-import { planShip, ROOMS, LIMITS, DEFAULTS, VOID, OUT, INSET, thickSide } from './js/ship.js';
+import { planShip, ROOMS, LIMITS, DEFAULTS, VOID, OUT, INSET, ZONE_COLOURS, thickSide } from './js/ship.js';
 import { KINDS, settle } from './js/power.js';
 import { fanState, pressFan, crankFan } from './js/crawl.js';
 import { codeAt } from './js/signs.js';
-const $ = i => document.getElementById(i), ZC = { command: '#e0b84c', living: '#cf8f63', medical: '#dcd8cc', life: '#77ab62', engineering: '#c8553c', cargo: '#7d97a3', transit: '#4a5f5a' };
+const $ = i => document.getElementById(i), ZC = ZONE_COLOURS;
 const SC = { dusty: '#8d8777', worn: '#6d7f7c', rusted: '#b0602f', mouldy: '#6b6f45', overgrown: '#5fae4c', rotten: '#7a4a35', flooded: '#3f94b8', burnt: '#0a0c0b' }, LC = { air: '#dfe8e4', water: '#4fb3e0', power: '#f2c53d', coolant: '#e86aa6' };
 const VIEWS = { rooms: 'Rooms', damp: 'Damp', wear: 'Wear', pipes: 'Pipes', power: 'Power', signs: 'Signs', crawl: 'Behind walls' }, deckName = d => 'Deck ' + String.fromCharCode(65 + P.D - 1 - d), saved = (() => { try { return JSON.parse(localStorage.getItem('ship-map')) || {}; } catch { return {}; } })();
 let opt = { ...DEFAULTS, ...saved.opt }, view = VIEWS[saved.view] ? saved.view : 'rooms', deck = 1, chosen = null, cell = -1, P, C, tall;

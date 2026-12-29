@@ -11,6 +11,7 @@ import { resetLife } from './life.js';
 import { simulate, tourStart, home, stand } from './game.js';
 import { deck } from './deck.js';
 import { showPlace } from './travel.js';
+import { drawMini } from './minimap.js';
 import { sync } from './controls.js';
 
 let last = 0, ema = 16.7, slow = 0, fast = 0, hudT = 0, ceilScale = 1, hist = [];
@@ -23,7 +24,7 @@ export function loop(now) { // never more than 3 frames queued: low input lag, h
   if (!st.run) return; requestAnimationFrame(loop); const step = now - tick; tick = now; if (step > 3 && step < 60) { steps.push(step); if (steps.length > 90) steps.shift(); }
   // Cap: show every 2nd refresh on a 120 Hz screen, and so on. Even waits look smoother than uneven faster ones.
   if (now === last || G.queued > 2) return; const every = refresh(); if (st.cap && !st.bench && every.skip > 1 && now - last < (every.skip - .5) * every.ms) return; const ms = now - last; last = now; const dt = Math.min(.05, ms / 1000);
-  simulate(dt); frame(dt); const d = G.dev; G.queued++; d.queue.onSubmittedWorkDone().then(() => { if (d === G.dev) G.queued--; }, () => { });
+  simulate(dt); frame(dt); drawMini(); const d = G.dev; G.queued++; d.queue.onSubmittedWorkDone().then(() => { if (d === G.dev) G.queued--; }, () => { });
   if (ms < 1500) { govern(ms); if (st.bench) benchStep(ms); }
   if (now - hudT > 250) { hudT = now; hud(); }
 }

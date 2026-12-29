@@ -98,6 +98,7 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. "C
 | `js/deck.js` | the plan as the game reads it: what is on each side of a cell, routes, ways up and down |
 | `js/interior.js` | looks per room type, and the pieces of furniture |
 | `js/travel.js`, `js/climb.js` | lifts, tram and the ship panel; climbing by hand |
+| `js/minimap.js` | the small map on screen, painted once per cell entered: 0.4 ms, then 0.005 ms per turn |
 
 - One deck is loaded at a time, as a window of 7x5 cells that follows the player.
 - Ladders and stairs are paths the feet follow (`PATHS`), used for both the mesh and the climbing. Walk into one to climb; back turns round.

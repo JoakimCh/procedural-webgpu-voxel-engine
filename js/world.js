@@ -163,7 +163,7 @@ export function genRoom(i, j) {
   const got = k => { const n = must.indexOf(k); if (n >= 0) must.splice(n, 1); };
   const YAW = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
   for (const f of fitsAt(i, j)) { // what the plan gives a fixed place, see fittings.js
-    const [w, d, h, make] = pieces[f.piece], F = frame(f.x - i * RS, f.z - j * RS, f.q, w, d, h); make(F); const one = (k, a, y, b, turn, c) => { const p = F.m([a, 0, b]); obj(k, p[0], p[2], y, YAW[f.q] + turn, c); }, worn = f.whole ? [1, 1, 1] : [.62, .58, .54];
+    const [w, d, h, make] = pieces[f.piece], F = frame(f.x - i * RS, f.z - j * RS, f.q, w, d, h); make(F, narrow ? { ...f, roof: boxed[f.q & 1 ? f.z - j * RS < 3 ? 2 : 3 : f.x - i * RS < 3 ? 0 : 1] ? 2.76 : 3.74 } : f); const one = (k, a, y, b, turn, c) => { const p = F.m([a, 0, b]); obj(k, p[0], p[2], y, YAW[f.q] + turn, c); }, worn = f.whole ? [1, 1, 1] : [.62, .58, .54];
     if (f.piece === 'dock' && f.bot) one(f.bot === 'robot' ? 'parkedRobot' : 'parkedGardener', 0, .265, .39, 0, worn); if (f.piece === 'stand') one('openRobot', 0, STAND.top + .01, .33, Math.PI / 2, [.8, .76, .72]);
     if (f.lamp) { const at = (a, y, b) => [a, y, b]; F.tube([at(.1, 3.72, .3), at(.1, 2.75, .3), at(0, 2.6, .35)], .025, 7, MAT.paint, metal); F.tube([at(0, 2.5, .35), at(0, 2.6, .35)], .26, 16, MAT.paint, [.68, .7, .68]); F.box([-.12, 2.49, .23], [.12, 2.502, .47], q0.lamps === 'on' ? MAT.glow : MAT.paint, q0.lamps === 'on' ? [.8, .85, .8] : [.3, .3, .3], 0); }
   }
@@ -174,6 +174,7 @@ export function genRoom(i, j) {
   for (let n = 0; n < 4 && !hall?.down; n++) {   // nothing stands on a walkway
     const cx = n & 1, cz = n >> 1, freeX = noWall[cx], freeZ = noWall[2 + cz], X = freeX ? (cx ? 5.4 : .6) : cx ? nx1 - .12 : nx0 + .12, Z = freeZ ? (cz ? 5.4 : .6) : cz ? nz1 - .12 : nz0 + .12, sx = cx ? -1 : 1, sz = cz ? -1 : 1;
     if (narrow && !deep[cx] && !deep[2 + cz]) continue;            // the corner of a crossing is solid
+    if (narrow && fitsAt(i, j).some(f => f.x - i * RS > 3 === !!cx && f.z - j * RS > 3 === !!cz)) continue;   // nothing in front of what hangs on this end of the wall
     const roomOn = (t, tall, less = 0) => (t === ARCH ? .62 : t === DOOR ? 1.68 : t === WIN ? (tall ? .5 : 1.9) : 2.2) - less, lessX = narrow ? (cx ? 6 - X : X) - .37 : 0, lessZ = narrow ? (cz ? 6 - Z : Z) - .37 : 0; // free wall before the opening begins
     const settle = (w, d, h) => { const lx = roomOn(cz ? types.z1 : types.z0, h > .8, lessX), lz = roomOn(cx ? types.x1 : types.x0, h > .8, lessZ), a = !freeZ && (!narrow || deep[2 + cz]) && w <= lx && (d <= lz || narrow && !deep[cx]), b = !freeX && (!narrow || deep[cx]) && w <= lz && (d <= lx || narrow && !deep[2 + cz]);
       if (freeX && freeZ) { if (w > 2.2 || d > 2.2) return null; const q = look.isle ? H(q0.id, 40) < .5 ? 0 : 2 : 0; return { x: cx ? 4.55 : 1.55, z: (cz ? 4.5 : 1.5) + (q ? d : -d) / 2, q }; }   // no wall near: it stands free, in rows with its like
@@ -260,6 +261,7 @@ export function genRoom(i, j) {
         const wtube = (pts, r, m, c) => tube(pts.map(p => map(...p)), r, 7, m, c), m = (a0 + a1) / 2, f = rnd(), W2 = Math.min(.4, (a1 - a0) / 2 - .1), grey = T.trim.map(x => x * .4 + .22), black = [.1, .1, .1];
         if (f < .25 && fits(m - W2, m + W2, 2.55, 3.05, .2)) { // vent
           wbox(m - W2, m + W2, 2.55, 3.05, .075, MAT.paint, grey, .015); wbox(m - W2 + .05, m + W2 - .05, 2.6, 3.0, .08, MAT.paint, [.04, .04, .04], 0); for (let k = 0; k < 7; k++) wbox(m - W2 + .05, m + W2 - .05, 2.615 + k * .055, 2.645 + k * .055, .1, MAT.paint, grey, .005);
+        } else if (f < .5 && narrow) { // bare: what is electrical in a corridor hangs where the plan says, see wallgear.js
         } else if (f < .5 && fits(m - .22, m + .22, 1.45, 2.1, .25)) { // junction box, conduit up to the ceiling
           wbox(m - .18, m + .18, 1.5, 2.02, .17, MAT.paint, grey, .015); wbox(m - .15, m + .15, 1.54, 1.98, .18, MAT.paint, grey.map(x => x * 1.2), .008); wtube([[m - .08, 2, .1], [m - .08, roof, .1]], .02, MAT.paint, black); wtube([[m + .07, 2, .1], [m + .07, 3.2, .1], [m + .07, 3.3, .1], [a1 - .05, 3.32, .1]], .014, MAT.paint, black);
           for (let k = 0; k < 3; k++) wbox(m - .1 + k * .07, m - .07 + k * .07, 1.88, 1.91, .19, k === 1 ? MAT.glow : MAT.paint, k === 1 ? [.7, .3, .06] : black, 0); wbox(m + .09, m + .12, 1.68, 1.82, .21, MAT.paint, black, .006);

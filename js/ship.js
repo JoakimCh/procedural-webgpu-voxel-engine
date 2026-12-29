@@ -9,6 +9,7 @@ import { codeOf, signs } from './signs.js';
 import { trails } from './trails.js';
 import { crawl, ducts } from './crawl.js';
 import { fittings } from './fittings.js';
+import { roomFor, wallgear } from './wallgear.js';
 
 export const DEFAULTS = { seed: 7, length: 66, width: 12, decks: 5, without: [] };
 // Corridors are narrow: their walls stand INSET metres into the 6 m cell, except where the corridor itself goes on. The game builds
@@ -174,7 +175,7 @@ export function planShip(options = {}) {
   const spread = from => { const dist = new Float64Array(N).fill(1e9), up = new Int32Array(N).fill(-1), Q = [[]]; for (const a of from) { dist[a] = 0; Q[0].push(a); }
     for (let c = 0; c < Q.length; c++) for (const a of Q[c] || []) { if (dist[a] !== c) continue; const x = a % L, z = Math.floor(a / L) % W, d = Math.floor(a / L / W), here = cell[a], go = (b, w) => { if (c + w < dist[b]) { dist[b] = c + w; up[b] = a; (Q[c + w] ||= []).push(b); } }; for (const [u, v] of dirs) { const t = get(x + u, z + v, d); if (t < 0) continue; const T = rooms[t].type; go(at(x + u, z + v, d), T === 'corridor' || T === 'station' ? 2 : T === 'lift' || T === 'stairs' || T === 'tram' ? 3 : rooms[t].tall > 1 ? 40 : t === here ? 5 : 14); } if (here >= 0 && rooms[here].shaft !== undefined) for (const e of [-1, 1]) { const t = get(x, z, d + e); if (t >= 0 && rooms[t].shaft === rooms[here].shaft) go(at(x, z, d + e), 3); } }
     return { dist, up }; };
-  const lines = {}, ends = [], power = wire({ rooms, L, W, at, get, districts }, spread); lines.power = power.edges; for (const n of power.nodes) if (n.kind !== 'reactor' && !n.light) ends.push({ sys: 'power', room: n.kind === 'fuse' ? n.room : -1, a: n.a });
+  const lines = {}, ends = [], power = wire({ rooms, L, W, at, get, districts, roomFor: roomFor({ rooms, doors, ladders, at, own: (x, z, d) => inside(x, z, d) ? own(at(x, z, d)) : OUT }) }, spread); lines.power = power.edges; for (const n of power.nodes) if (n.kind !== 'reactor' && !n.light) ends.push({ sys: 'power', room: n.kind === 'fuse' ? n.room : -1, a: n.a });
   for (const sys of Object.keys(SYSTEMS)) { if (sys === 'power') continue;
     const { dist, up } = spread(rooms.filter(r => ROOMS[r.type].feeds === sys).map(r => at(r.x + (r.w >> 1), r.z + (r.h >> 1), r.d)));
     const load = new Map(); for (const r of rooms) { const T = ROOMS[r.type]; if (r.type === 'corridor' || T.feeds === sys || r.shaft !== undefined || !(sys === 'air' && r.type !== 'tram' || T.uses?.includes(sys))) continue; let b = -1; for (let x = r.x; x < r.x + r.w; x++) for (let z = r.z; z < r.z + r.h; z++) { const a = at(x, z, r.d); if (b < 0 || dist[a] < dist[b]) b = a; } if (dist[b] > 1e8) continue; ends.push({ sys, room: r.id, a: b }); while (up[b] >= 0) { load.set(b, (load.get(b) || 0) + 1); b = up[b]; } }
@@ -200,5 +201,5 @@ export function planShip(options = {}) {
   for (const s of shafts) if (s.type === 'lift') s.at = s.stuck ? s.from + Math.floor(luck() * (s.to - s.from)) + .35 + .3 * luck() : s.from + Math.floor(luck() * (s.to - s.from + 1));   // where the car stands, in decks: a stuck one hangs in between
   P.climbable = () => { next.forEach(a => a.length = 0); const both = (a, b) => { next.get(a).push(b); next.get(b).push(a); }; for (const k of linked.keys()) both(Math.floor(k / 32768), k % 32768); for (const s of shafts) for (let d = s.from; d < s.to; d++) if (!s.blocked.includes(d)) both(get(s.x, s.z, d), get(s.x, s.z, d + 1)); for (const l of ladders) if (!l.hall) both(get(l.x, l.z, l.d), get(l.x, l.z, l.d + 1)); const f = rooms.find(r => r.type === 'corridor').id, seen = new Set([f]), Q = [f]; for (const a of Q) for (const b of next.get(a)) if (!seen.has(b)) { seen.add(b); Q.push(b); } return seen.size; };   // rooms a person can get to without any lift running
   for (const s of shafts) if (s.blocked.length && P.climbable() < seen.size) s.blocked = [];
-  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.fittings = fittings(P, random(o.seed + 811)); P.trails = trails(P); P.signs = signs(P); return P;
+  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.fittings = fittings(P, random(o.seed + 811)); P.trails = trails(P); P.labels = wallgear(P); P.signs = signs(P); return P;
 }

@@ -1,0 +1,28 @@
+// WHAT HANGS ON THE CORRIDOR WALLS BY PLAN: the junction boxes and district boards of the power grid (power.js), emergency points, and warnings
+// beside the doors to high voltage. A stretch of wall has two places for them, one at each end, clear of doors, hatches, ladders and signs.
+// They are fixed places like those in fittings.js, so the ship is built from them, the map shows them, and tools/built.mjs tries to reach them.
+import { NEXT, corridorWalls } from './crawl.js';
+import { DOOR } from './ship.js';
+export const ENDS = [.8, 5.2];                                                // metres along the wall
+const FACING = [1, 3, 0, 2], INTO = 1.5;                                      // quarter turns of a piece on wall k, and how far the wall stands into the cell
+
+// The places in a corridor cell, as [wall, end]. An end counts only where the corridor goes on past it: elsewhere the corner is solid.
+export function places(W4, x, z, d) {
+  const out = []; if (!W4.isWay(x, z, d)) return out; const S = [0, 1, 2, 3].map(k => W4.side(x, z, d, k));
+  for (const e of [0, 1]) for (let k = 0; k < 4; k++) { const { next, t, thick } = S[k], open = S[k < 2 ? 2 + e : e]; if (next && thick && (!t || t === DOOR) && !W4.laddered(x, z, d, k) && !open.thick) out.push([k, e]); } return out;
+}
+// Before the grid is wired: which cells have room for a box.
+export const roomFor = P => { const W4 = corridorWalls(P); return (x, z, d) => places(W4, x, z, d).length > 1; };
+
+// Adds the pieces to P.fittings and returns their labels, for signs.js.
+export function wallgear(P) {
+  const { L, W, at } = P, taken = new Set(), labels = [];
+  const claim = (x, z, d, ok = () => true) => { const q = places(P.walls4, x, z, d).find(([k, e]) => ok(k) && !taken.has(at(x, z, d) * 8 + k * 2 + e)); if (q) taken.add(at(x, z, d) * 8 + q[0] * 2 + q[1]); return q; };
+  const put = (piece, x, z, d, [k, e], more) => { const v = k & 1 ? 6 - INTO : INTO, [a, b] = k < 2 ? [v, ENDS[e]] : [ENDS[e], v]; P.fittings.items.push({ d, i: x, j: z, x: x * 6 + a, z: z * 6 + b, q: FACING[k], piece, room: P.own(x, z, d), ...more }); };
+  const label = (kind, x, z, d, [k, e], y, rows, what, more) => labels.push({ kind, x, z, d, k, rows, what, more: { y, u: ENDS[e], big: .075, room3: .74, ...more } });
+  // What has to be somewhere comes first: the warnings at the doors, then the parts of the grid.
+  for (const q of P.doors) { if (q.t !== DOOR) continue; const A = [q.x, q.z], B = [q.x + 1 - q.ax, q.z + q.ax]; for (const [me, it, k] of [[A, B, q.ax ? 3 : 1], [B, A, q.ax ? 2 : 0]]) { const r = P.rooms[P.own(...it, q.d)]; if (!['switchgear', 'reactor'].includes(r?.type) || !P.walls4.isWay(...me, q.d)) continue; const s = claim(...me, q.d, w => w === k); if (s) label('danger', ...me, q.d, s, 1.75, [{ t: 'DANGER' }, { t: r.type === 'reactor' ? 'RADIATION' : 'HIGH VOLTAGE', s: .8 }], `Beside the door to the ${r.kind || P.types[r.type].name}: `); } }
+  for (const n of P.power.nodes) { if (n.kind !== 'box' && n.kind !== 'board') continue; const x = n.a % L, z = Math.floor(n.a / L) % W, d = Math.floor(n.a / L / W), s = claim(x, z, d); if (!s) continue; const board = n.kind === 'board'; put(board ? 'board' : 'junction', x, z, d, s, { node: n.id, live: n.live, whole: !n.fault }); label('danger', x, z, d, s, board ? .69 : 1.32, [{ t: n.name }, { t: 'DANGER 400 V', s: .7 }], `${board ? 'District board' : 'Junction box'}: `, { node: n.id }); }
+  for (const r of P.rooms) if (r.type === 'corridor' && (L - r.x) % 5 === 2) { const s = claim(r.x, r.z, r.d); if (!s) continue; put('emergency', r.x, r.z, r.d, s, { live: r.lamps !== 'off' }); label('emergency', r.x, r.z, r.d, s, 2.1, [{ t: 'EMERGENCY' }, { t: 'EXTINGUISHER, FIRST AID', s: .5 }], 'Emergency point: '); }
+  return labels;
+}

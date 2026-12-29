@@ -12,7 +12,7 @@ export function corridorWalls(P) {
   const way = (x, z, d, k) => ways.get(at(x + (k === 1), z + (k === 3), d) * 2 + (k >> 1)), side = (x, z, d, k) => { const [u, v] = NEXT[k], next = typeAt(x + u, z + v, d), t = way(x, z, d, k); return { next, t, thick: thickSide('corridor', next, !!t) }; };
   const laddered = new Set(P.ladders.flatMap(l => [l.d, l.d + 1].map(d => at(l.x, l.z, d) * 4 + l.wall)));
   const blank = (x, z, d, k) => { const s = side(x, z, d, k); return !!s.next && s.thick && !s.t && !laddered.has(at(x, z, d) * 4 + k); };      // room for a shaft
-  return { isWay, side, blank };
+  return { isWay, side, blank, laddered: (x, z, d, k) => laddered.has(at(x, z, d) * 4 + k) };
 }
 // The space itself, in metres within one corridor cell, as [low corner, high corner]: what world.js cuts out of the walls.
 export const FLOOR = 3, ROOF = 3.75, HOLE = [2.5, 3.5, .25, 1.25], LANE = [[.25, 1.25], [4.75, 5.75]];    // HOLE: a hatch, along the wall and up

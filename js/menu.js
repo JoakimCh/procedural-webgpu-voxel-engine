@@ -9,7 +9,7 @@ import { BUILD } from './config.js';
 const tabs = {}, all = () => [...document.querySelectorAll('[data-tab]')];
 export const menu = { tab: null };                                           // the tab on screen, null while the menu is shut
 export const tab = (name, on) => { tabs[name] = on; };
-const pause = on => { st.paused = on; hush(on); };
+const pause = on => { if (on && document.pointerLockElement) document.exitPointerLock(); st.paused = on; hush(on); };
 const leave = () => { const t = menu.tab; menu.tab = null; if (t) tabs[t]?.hide?.(); };
 export function openMenu(name = store.get('deck-tab') || 'settings') {
   if (st.bench || menu.tab === name) return; if (!$(name)?.closest('#menu')) name = 'settings'; leave(); menu.tab = name; store.set('deck-tab', name);

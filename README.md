@@ -31,7 +31,7 @@ Then open http://localhost:8000. `http://localhost:8000/map.html` shows the ship
 
 | | Keyboard | Touch |
 |---|---|---|
-| Walk and look | W A S D and drag, Shift to run | drag on the left side and the right side |
+| Walk and look | click, then the mouse and W A S D, Shift to run, Esc to let go of the mouse | drag on the left side and the right side |
 | Open, press, crawl in | E | Use |
 | Jump, crouch | Space, C | Jump, Crouch |
 | Flashlight, throw an orb | F, G | the buttons at the bottom |
@@ -61,6 +61,7 @@ The plan is the blueprint: the world, the maps and the signs are all made from i
 | `node tools/menu.js 390x780` | goes through the menu's tabs, fullscreen and the action line; under 600 wide it is a phone |
 | `node tools/built.mjs 7 all` | builds a whole ship, then walks and crawls through its voxels: is it the planned ship? One deck: `7 1` |
 | `node tools/holes.mjs 1 24` | do stairs, ladders and shafts of 24 ships go through the same opening on both decks? |
+| `node tools/mouse.js` | a click takes hold of the mouse, the map lets go |
 | `node tools/maps.js 390x780` | presses the buttons of both maps, with pictures |
 | `node tools/check.js tram` | plays through `tools/checks/tram.js` headless on this machine. `tram:ride,walls` runs only those |
 | `node tools/pair.js '{...}'` | two pictures with a small change in time, place or angle between them, and a third of what changed |

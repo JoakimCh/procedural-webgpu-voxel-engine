@@ -3,10 +3,11 @@
 Ticked when it is built, checked and on `main`. New ideas go in as soon as they come up.
 
 ## Next
-- [ ] Light that rests: no patches drifting over still walls, and robot light and shadow that follow the robot
+- [x] Light that rests: no patches drifting over still walls, and robot light and shadow that follow the robot
 - [ ] Darker corners: soft shadow where ducts, pipes and furniture meet a wall, floor or ceiling
-- [ ] Climbing creatures cast a shadow from the flashlight
-- [ ] Ladders: walk freely past them, get on with the action key, off by itself at the ends or with the key on a deck between. A jump off lands you on the deck just below
+- [x] Climbing creatures cast a shadow from the flashlight
+- [x] The mouse looks around after a click, without dragging
+- [x] Ladders: walk freely past them, get on with the action key, off by itself at the ends or with the key on a deck between. A jump off lands you on the deck just below
 - [ ] Crawlways for robots at floor level inside the corridor walls, without ladders. At a junction they come out, cross the floor and go in again. Air ducts stay as what people crawl through
 - [x] Danger labels on electrical parts, names at tram stops, emergency points
 - [x] Tall rooms open from deck to deck, with the galleries looking into them

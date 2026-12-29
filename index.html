@@ -18,7 +18,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:active{tr
 #acts{justify-self:end;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #hint{margin:0;max-width:90vw;color:rgba(243,237,226,.82);font-size:17px;text-align:center;text-shadow:0 0 3px #000,0 1px 6px #000;pointer-events:none}#hint kbd{font:600 15px/1 Barlow,sans-serif;margin-right:8px;padding:2px 7px;border:1px solid rgba(243,237,226,.55);border-radius:4px}
 #moves{justify-self:end;display:flex;gap:10px;align-items:end}#bAct,#bJump,#bDuck{width:68px;height:68px;padding:0;border-radius:50%;font-size:14px}@media(not (pointer:coarse)){#bAct,#bJump,#bDuck{display:none}}@media(pointer:coarse){#hint kbd{display:none}}#bAct{transition:opacity .15s}#bAct.idle{opacity:.45}
-#bFire{width:84px;height:84px;padding:0;border-radius:50%;background:var(--hot);color:#1a0d05;font-size:18px}#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(243,237,226,.85);pointer-events:none}
+#bFire{width:84px;height:84px;padding:0;border-radius:50%;background:var(--hot);color:#1a0d05;font-size:18px}#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(243,237,226,.85);pointer-events:none}.held #dot{display:block}.byMouse{display:none}@media(hover:hover)and(pointer:fine){.byMouse{display:inline}.byTouch{display:none}}
 #note{margin:0;max-width:520px;padding:10px 14px;border-radius:6px;background:var(--glass);text-align:center;pointer-events:none}
 #stick{position:fixed;left:-56px;top:-56px;width:112px;height:112px;border-radius:50%;border:2px solid rgba(243,237,226,.35);pointer-events:none}#knob{position:absolute;inset:32px;border-radius:50%;background:rgba(243,237,226,.55)}
 #here{position:fixed;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}#mini{position:static;border-radius:6px;cursor:pointer}#bMap{padding:0;line-height:0;pointer-events:auto}
@@ -41,10 +41,10 @@ textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(
 </style>
 </head>
 <body>
-<canvas id="view" aria-label="3D view of the ship. Drag to look, use the left side of a touch screen or WASD to walk."></canvas>
+<canvas id="view" aria-label="3D view of the ship. Click to look around with the mouse, or drag; use the left side of a touch screen or WASD to walk."></canvas>
 <button id="open" aria-label="Menu">Menu <span id="fps">0</span> <span id="ms">fps</span></button>
 <div id="stick" hidden><div id="knob"></div></div>
-<div id="foot"><p id="note">Touring by itself. Drag the left side to walk, the right side to look. Tap lockers and drawers to open them.</p>
+<div id="foot"><p id="note">Touring by itself. <span class="byTouch">Drag the left side to walk, the right side to look. Tap lockers and drawers to open them.</span><span class="byMouse">Click to look around with the mouse, W A S D to walk, E to use things. Esc lets go of the mouse.</span></p>
 <div id="ways" hidden></div>
 <p id="hint" aria-live="polite" hidden><kbd>E</kbd><span id="hintT"></span></p>
 <div id="moves"><button id="bAct" class="idle">Use</button><button id="bJump">Jump</button><button id="bDuck" aria-pressed="false">Crouch</button><button id="bFire" hidden>Fire</button></div>
@@ -78,7 +78,7 @@ textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(
   </section>
   <section id="help" role="tabpanel" aria-label="Controls" hidden>
     <h3>Touch</h3><dl><dt>Left side</dt><dd>Drag to walk</dd><dt>Right side</dt><dd>Drag to look</dd><dt>Use</dt><dd>Do what the line of text says: open, crawl in, call the tram</dd><dt>Tap</dt><dd>Open what you tap, or use the tool in hand</dd><dt>Small map</dt><dd>Tap to open the big one</dd></dl>
-    <h3>Keyboard</h3><dl><dt>W A S D</dt><dd>Walk, with Shift to run</dd><dt>Space</dt><dd>Jump</dd><dt>C</dt><dd>Crouch, tap or hold</dd><dt>E</dt><dd>Open, press or crawl in</dd><dt>F</dt><dd>Flashlight</dd><dt>G</dt><dd>Throw an orb</dd><dt>1 2 3</dt><dd>Hands, pistol, crowbar</dd><dt>Q or click</dt><dd>Use what is in hand</dd><dt>M</dt><dd>Map</dd><dt>L T V</dt><dd>Lamps, tour, view</dd></dl>
+    <h3>Mouse and keyboard</h3><dl><dt>Click</dt><dd>Look around with the mouse. Esc lets go of it</dd><dt>W A S D</dt><dd>Walk, with Shift to run</dd><dt>Space</dt><dd>Jump</dd><dt>C</dt><dd>Crouch, tap or hold</dd><dt>E</dt><dd>Open, press or crawl in</dd><dt>F</dt><dd>Flashlight</dd><dt>G</dt><dd>Throw an orb</dd><dt>1 2 3</dt><dd>Hands, pistol, crowbar</dd><dt>Q or click</dt><dd>Use what is in hand, or open what the dot is on</dd><dt>M</dt><dd>Map</dd><dt>L T V</dt><dd>Lamps, tour, view</dd></dl>
   </section>
   <footer class="build"></footer>
 </dialog>

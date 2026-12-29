@@ -12,7 +12,8 @@ Raw WebGPU engine demo. No libraries, no build step, no asset files.
 - `js/frame.js`: the GPU passes of one frame. `js/gpu.js`: textures and pipelines. `js/light.js`: which light to refresh, and the map of space.
 - `js/measure.js`: frame loop, adaptive resolution, benchmark, cost test. `js/controls.js`: input and buttons.
 - `js/state.js`, `js/maths.js`: shared state and helpers. The world's layout comes from the ship's plan (`deck.js`); the shaders read it from there.
-- `tools/shot.js`: renders fixed views headless with Playwright, for checking changes.
+- `js/tram.js`: the tram that drives.
+- `tools/`: checks and measurements, see [Testing](#testing).
 
 ## Frame
 1. Flashlight shadow map (only when it moved). Sun shadow map only when rooms stream in.
@@ -114,7 +115,7 @@ Some panels are missing (`recess` in `js/world.js`). The room lists them as `spo
 Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.
 
 ### Not built yet, although it is in the plan
-- The tram and lifts move the player at once instead of driving. The tram tunnel itself is real: rails, and service doors at most some 25 m apart.
+- Lifts move the player at once instead of driving. The tram does drive, see below.
 - Crawlways and large ducts cannot be entered. About two thirds of the planned crawlways run in 25 cm room walls, where nobody fits: the planner has to route them through thick walls, or thicken the walls it uses.
 - Tall rooms are not open from deck to deck.
 
@@ -194,7 +195,9 @@ Once the light in view has settled, only a quarter of the probe updates run. Roo
 - Shared rooms are counted by the people aboard (`per` in `ROOMS`) and spread out, so no two mess halls or gyms are neighbours.
 - Rooms that belong together are placed as one group (`with`): mess, kitchen, freezer and pantry; sickbay, surgery, pharmacy and quarantine. Those marked `inside` open only onto their parent. If a group has no space it moves; on cramped ships the last try may leave a part out.
 - `tall` rooms (hangar, reactor, engines, gardens, loading bays, cinema, atrium) are open through several decks, with gallery doors from the decks above.
-- Ships of 360 m and more with a deck below the atrium have a tram, with a stop at every crossing.
+- Ships of 360 m and more with a deck below the atrium have a tram, with a stop at every crossing. Its tunnel can be walked, with service doors at most some 25 m apart.
+- The tram (`js/tram.js`) is one real car. Call it at a stop, step in, choose where to go. It carries whatever is in it, waits for the player on the track and nudges crates along. In a tunnel without power it stands dead until somebody starts its battery on board, and then crawls until it reaches power.
+- It is an object with `solids` in `KINDS`: a list of boxes instead of one, so a thing can be hollow, and `door` boxes that are gone while it is open. While it moves it is left out of the voxels, which are slow to rebuild; standing still it blocks and gives light like anything else.
 - `js/power.js`: reactor, main switchboards, a board per district, junction boxes, a fuse per room. Each board has a second feed. Change a part's `fault`, call `settle(P)`, and exactly what hangs below it goes dark or comes back (`room.live`).
 - `js/signs.js`: location codes and signs. `D 14 P2` is deck D, 14 frames (6 m) from the bow, port side, second lane from the middle; `S` is starboard, `C` spans the middle. Direction signs come from real walking routes.
 - `from` keeps leisure rooms and shops off ships with too few people; small ships only get kiosks (`P.kiosks`), and long narrow versions of what they do need. Officers' cabins lie near the bridge, windowless bunkrooms far from it.
@@ -225,7 +228,18 @@ Crates, drums, stools, lockers, cabinets and drawers (`js/props.js` is the catal
 On by default, off while benchmarking. It shows every 2nd refresh on a 120 Hz screen. A 90 Hz screen runs at 90 and a
 144 Hz screen at 72, because skipping refreshes there would mean uneven waits or 45 fps.
 
-`node tools/shot.js` takes `"sim":1` to run the simulation while rendering, so doors near the camera open, and `"open":1` to open all furniture.
+## Testing
+| Command | What it does |
+|---|---|
+| `node tools/plan.mjs 1 24` | plans 24 ships and builds the rooms of one, without a GPU: everything reachable, everything fits |
+| `node tools/check.js tram` | plays through `tools/checks/tram.js` headless on this machine (needs Playwright). `tram:ride,walls` runs only those |
+| `node tools/device.mjs` | lists the devices: this PC, and phones and tablets over adb |
+| `node tools/device.mjs all bench` | the benchmark on all of them at once, as one table. `phone,tablet`, a check and a quality also work |
+| `node tools/shot.js '[...]'` | pictures of fixed views. `"sim":1` runs the simulation meanwhile, `"open":1` opens all furniture |
+
+- Checks: `tram`, `climb`, `welder`, `roam` (is everything in view drawn?) and `bench`. A new one is a function in a file in `tools/checks`; `kit.js` there has the helpers.
+- `device.mjs` makes sure the engine is in the only open tab. It closes other tabs only with `--close-tabs`; without it, it stops and says so.
+- On Linux, headless Chrome needs `--enable-features=Vulkan --use-angle=vulkan` to reach the GPU. `device.mjs` sets both.
 
 ## Room shader rules
 - Code a room cannot need is compiled out, not branched around: `G.build` makes variants without flashlight and without sun.

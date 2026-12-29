@@ -28,3 +28,10 @@ export function settle(P) { // call again after anything was broken or repaired
   // lamps: on, emergency (dim red, from the district's battery, only where people had to find their way out), or off
   for (const r of P.rooms) { r.live = N[r.fuse].live; let n = N[r.fuse]; while (n && n.kind !== 'board') n = N[n.parent]; const b = spare.get(n?.id); r.battery = b?.id; r.lamps = r.live ? 'on' : b && !b.fault && !['burnt', 'flooded'].includes(r.state) && (['corridor', 'station', 'tram', 'lift', 'stairs', 'pods'].includes(r.type) || r.w * r.h * r.tall >= 4) ? 'emergency' : 'off'; }
 }
+// Mends one part of a packed plan (deck.js). Returns the rooms and the cells that look different afterwards. The page and the worker both do this, so they agree.
+export function mend(S, id) {
+  const { L, W, rooms, power, fittings } = S, look = r => r.lamps + r.live, was = rooms.map(look); power.nodes[id].fault = null; settle(S); const cells = new Set(), changed = rooms.filter((r, k) => look(r) !== was[k]);
+  for (const r of changed) for (let d = r.d; d < r.d + r.tall; d++) for (let z = r.z; z < r.z + r.h; z++) for (let x = r.x; x < r.x + r.w; x++) cells.add(x + L * (z + W * d));
+  for (const f of fittings.items) { const n = power.nodes[f.node], live = n ? n.live : f.piece === 'emergency' ? rooms[f.room].lamps !== 'off' : f.live, whole = n ? !n.fault : f.whole; if (live !== f.live || whole !== f.whole) { f.live = live; f.whole = whole; cells.add(f.i + L * (f.j + W * f.d)); } }
+  return { rooms: changed, cells: [...cells] };
+}

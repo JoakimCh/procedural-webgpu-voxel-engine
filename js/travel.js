@@ -3,6 +3,7 @@ import { cam, st, $, store } from './state.js';
 import { deck, deckName, roomAt, shaftAt } from './deck.js';
 import { climbTip, climbing } from './climb.js';
 import { crawlWays, crawlTip } from './crawlway.js';
+import { repairWays, repairTip } from './repair.js';
 import { tramWays, tramTip } from './tram.js';
 import { liftWays, liftTip, inLift } from './lift.js';
 import { DEFAULTS, LIMITS, FEATURES } from './ship.js';
@@ -16,11 +17,11 @@ const title = r => { const n = r.kind || r.name; return n[0].toUpperCase() + n.s
 function ways() {
   if (cam.inside) return crawlWays();
   const l = liftWays(); if (l.length) return l;
-  const t = tramWays(); return t.length ? t : crawlWays();
+  const t = tramWays(); if (t.length) return t; const r = repairWays(); return r.length ? r : crawlWays();
 }
 let shown = '';
 export function showPlace() {
-  const r = roomAt(...cellOf(cam)); if (!r) return; const w = st.bench || travel.busy ? [] : ways(), tip = crawlTip() || (climbing() ? climbTip() : inLift() ? liftTip() : [liftTip(), climbTip()].filter(Boolean).join('. ')) || tramTip(), key = r.id + '|' + deck.d + '|' + tip + '|' + w.map(x => x[0]); if (key === shown) return; shown = key;
+  const r = roomAt(...cellOf(cam)); if (!r) return; const w = st.bench || travel.busy ? [] : ways(), tip = repairTip() || crawlTip() || (climbing() ? climbTip() : inLift() ? liftTip() : [liftTip(), climbTip()].filter(Boolean).join('. ')) || tramTip(), key = r.id + '|' + deck.d + '|' + tip + '|' + w.map(x => x[0]); if (key === shown) return; shown = key;
   const [a, b] = $('where').children; a.textContent = cam.inside ? 'Behind the walls' : title(r); const s = shaftAt(...cellOf(cam)); b.textContent = tip || `${r.code}, deck ${deckName(deck.d)}, ${r.state}${s?.stuck ? ', out of order' : ''}${r.lamps === 'on' ? '' : r.lamps === 'off' ? ', no power' : ', emergency light'}`;
   travel.ways = w; $('ways').replaceChildren(...w.map(([label, f]) => { const e = document.createElement('button'); e.textContent = label; e.onclick = f; return e; }));
 }

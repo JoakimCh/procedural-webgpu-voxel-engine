@@ -14,7 +14,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
   - [x] The same rail and arm in some surgeries, as a surgical robot with lamps and fine instruments over the operating table (build the rail once, for both)
 
 ## Later
-- [ ] Power you can repair in the ship: fuses, junction boxes, switchboards
+- [x] Power you can repair in the ship: fuses, junction boxes, switchboards
 - [ ] Kiosks and shops in the great halls
 - [ ] More materials
 - [ ] Traces of the people who lived here

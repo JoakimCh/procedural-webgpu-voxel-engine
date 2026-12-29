@@ -13,7 +13,8 @@ const FAST = 1.7, PULL = 1.1, HIGH = 4, FLOOR = .25, { x: MX, z: MZ, hx: HX, hz:
 let ship = null; export const lifts = [];
 function build(S) {
   ship = S; lifts.length = 0; S.shafts.forEach((s, k) => { if (s.type !== 'lift') return; const x = s.x * 6 + MX, z = s.z * 6 + MZ;
-    lifts.push({ s, to: null, v: 0, hold: 0, load: [], power: S.rooms.some(r => r.type === 'lift' && r.x === s.x && r.z === s.z && r.live), car: { id: 'lift' + k, k: 'lift', tint: [1, 1, 1], x, y: 0, z, yaw: Math.PI / 2, home: [x, z], t: 0, open: 0, vx: 0, vy: 0, vz: 0, lit: false, moving: false, alive: false } }); });
+    const own = S.rooms.filter(r => r.type === 'lift' && r.x === s.x && r.z === s.z);
+    lifts.push({ s, to: null, v: 0, hold: 0, load: [], get power() { return own.some(r => r.live); }, car: { id: 'lift' + k, k: 'lift', tint: [1, 1, 1], x, y: 0, z, yaw: Math.PI / 2, home: [x, z], t: 0, open: 0, vx: 0, vy: 0, vz: 0, lit: false, moving: false, alive: false } }); });
 }
 const within = (c, p) => Math.abs(p.x - c.x) < HX && Math.abs(p.z - c.z) < HZ, aboard = ({ car: c }) => c.alive && !cam.inside && within(c, cam) && Math.abs(body.y - c.y) < 1;
 const inDoorway = c => { const y = c.z + FRONT, bar = (p, r) => Math.abs(p.x - c.x) < .75 + r && p.z + r > y - .05 && p.z - r < y + .25; return bar(cam, .24) || live.some(o => o.k !== 'liftdoor' && o !== c && o.k !== 'block' && Math.abs(o.x - c.x) < 1 && Math.abs(o.z - y) < 1 && bar(o, .3)); };

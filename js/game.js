@@ -1,4 +1,5 @@
 // Everything that moves: the player, the guided tour, light orbs.
+import { moveRepair } from './repair.js';
 import * as W from './world.js';
 import { add, basis, mod } from './maths.js';
 import { EYE } from './config.js';
@@ -45,7 +46,7 @@ function tourStep(dt) {
   const dy = mod(yaw - cam.yaw + Math.PI, Math.PI * 2) - Math.PI; cam.yaw += dy * Math.min(1, dt * 1.6); cam.pitch += (-.07 + .06 * Math.sin(st.t * .31) - cam.pitch) * Math.min(1, dt); const v = sp * Math.max(.25, Math.cos(Math.min(1.5, Math.abs(dy)))); return d > .01 ? [dx / d * v, dz / d * v] : [0, 0];
 }
 export function simulate(dt) {
-  moveDoors(dt); moveBots(dt); moveLife(dt); moveArms(dt); moveTram(dt); moveLift(dt); moveObjects(dt); moveTools(dt); moveWater(dt);
+  moveDoors(dt); moveBots(dt); moveLife(dt); moveArms(dt); moveTram(dt); moveLift(dt); moveObjects(dt); moveTools(dt); moveWater(dt); moveRepair(dt);
   let v; if (st.tour) v = tourStep(dt); else {
     let x = input.mx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), z = input.mz + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } const s = keys.ShiftLeft ? 4.6 : 2.6, c = Math.cos(cam.yaw), n = Math.sin(cam.yaw); v = [(c * x + n * z) * s, (n * x - c * z) * s];
   }

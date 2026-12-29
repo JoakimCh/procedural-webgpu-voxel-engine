@@ -271,6 +271,12 @@ The gardener is the second one: it looks for the greener rooms and waters what g
 `js/wallgear.js` gives the junction boxes and district boards of the power grid, the emergency points and the warnings beside high-voltage doors a fixed place each, at the end of a stretch of corridor wall. They are `fittings`, so they are built, mapped and tested like the docks in a bot bay. Nothing electrical in a corridor is decoration: a box you see is a box in the grid, and its lamp shows whether it has power. `power.js` only puts boxes where there is room to hang them. Tram stops have a sign on both sides with the next stop each way.
 - Check: `node tools/check.js gear --pictures`.
 
+### Repairing the power
+`js/repair.js`: stand in front of a junction box, a district board or a main switchboard and the label says whether it has power, and if not, which part is to blame and where it hangs. Mending takes a few seconds; walking off stops it. The fuses of the rooms are in the junction box that feeds them.
+- The plan goes to the game with its whole grid (`S.power`). `mend()` in `js/power.js` works it out again and returns the cells that look different. The page and the worker both call it, so they agree.
+- `rebuild()` in `js/rooms.js` builds loaded cells anew in place. The old one is drawn until the new one arrives, and whatever stands or moves there is left alone. It holds for any change to the plan that does not move furniture.
+- Check: `node tools/check.js repair`.
+
 ### Errands
 `js/errands.js` is where robots go on purpose. An errand is a list of legs (drive there, climb, open or shut a hatch, charge) along places the plan says are open, so a robot always has a real position.
 - The cleaner is lower than the 75 cm crawlways. Every third room it looks for a hatch: it opens it, climbs the shaft, follows `tunnel()` (`js/crawl.js`) and comes out of another one. The gardener is too tall and takes the corridors.

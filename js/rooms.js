@@ -47,13 +47,17 @@ function needs() {
   for (const cells of wanted.by.values()) for (const [i, j] of cells) if (loaded(i, j)) { const s = slotOf(i, j); if (s.need > ONWARD) s.need = ONWARD; }   // built quietly, after what you can see
   for (const s of slots) if (!s.ready && s.need <= ONWARD) request(s);
 }
+// Builds loaded cells anew where the plan has changed, such as the lamps after a repair. What stands and moves there stays as it is, and the old
+// room is drawn until the new one arrives. news: what the worker has to know first. hit(i, j, d): is this cell touched?
+let edition = 0, touched = null;
+export function rebuild(news, hit) { const old = touched, mine = ++edition; touched = (i, j, d, e) => hit(i, j, d) && e < mine || !!old?.(i, j, d, e); worker?.postMessage(news); for (const l of [slots, ...UPS.map(up => sides[up])]) for (const s of l) if (s?.ready && !s.out && hit(s.i, s.j, s.d)) { s.again = true; request(s); } farMap(); }
 function request(s) { const k = s.i + ',' + s.j + ',' + s.d; if (grid.pending.has(k)) return; const q = grid.queue.find(q => q.k === k); if (q) q.s = s; else grid.queue.push({ k, s, i: s.i, j: s.j, d: s.d }); }
 // Hands the worker a few cells at a time, the most needed first, so that it never builds what you have already left behind.
 function build() {
   if (!grid.queue.length || grid.pending.size > 2) return; const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
   const rank = ({ s, i, j, d }) => { const x = i * RS + 3 - cam.x, z = j * RS + 3 - cam.z, l = Math.hypot(x, z); return s.need * 100 + (d === deck.d ? 0 : 50) + l - .4 * Math.max(0, x * fx + z * fz); };
-  grid.queue = grid.queue.filter(({ s, i, j, d }) => s.i === i && s.j === j && s.d === d && !s.ready && s.need <= ONWARD); for (const q of grid.queue) q.r = rank(q); grid.queue.sort((a, b) => a.r - b.r);
-  while (grid.queue.length && grid.pending.size < 3) { const q = grid.queue.shift(), { i, j, d } = q; grid.pending.set(q.k, q); if (worker) worker.postMessage({ i, j, d, v: turn }); else setTimeout(() => { if (d >= grid.low && d < grid.low + 3) grid.inbox.push(onDeck(d, () => W.genRoom(i, j))); grid.pending.delete(q.k); }, 0); }
+  grid.queue = grid.queue.filter(({ s, i, j, d }) => s.i === i && s.j === j && s.d === d && (!s.ready || s.again) && s.need <= ONWARD); for (const q of grid.queue) q.r = rank(q); grid.queue.sort((a, b) => a.r - b.r);
+  while (grid.queue.length && grid.pending.size < 3) { const q = grid.queue.shift(), { i, j, d } = q; grid.pending.set(q.k, q); if (worker) worker.postMessage({ i, j, d, v: turn, e: edition }); else setTimeout(() => { if (d >= grid.low && d < grid.low + 3) grid.inbox.push(onDeck(d, () => W.genRoom(i, j))); grid.pending.delete(q.k); }, 0); }
 }
 // Where a cell's voxels and light live: the light grid is three decks high and wraps, so a deck keeps its layer while you climb.
 const layer = d => mod(d, 3), spot = (i, j, d) => [mod(i, NX) * VR, layer(d) * VY, mod(j, NZ) * VR];
@@ -74,12 +78,13 @@ export function stream(max) {
   build();
   while (max-- > 0 && grid.inbox.length) {
     let at = 0; if (grid.inbox.length > 1) { const need = r => slotOf(r.i, r.j, r.d - deck.d)?.need ?? 9; grid.inbox.forEach((r, k) => { if (need(r) < need(grid.inbox[at])) at = k; }); }   // the most needed first
-    const [r] = grid.inbox.splice(at, 1), up = r.d - deck.d, s = slotOf(r.i, r.j, up), q = G.dev.queue; if (!s || s.ready || s.i !== r.i || s.j !== r.j || s.d !== r.d) continue; const id = s.id;
+    const [r] = grid.inbox.splice(at, 1), up = r.d - deck.d, s = slotOf(r.i, r.j, up), q = G.dev.queue; if (!s || s.ready && !s.again || s.i !== r.i || s.j !== r.j || s.d !== r.d) continue; const id = s.id, again = s.ready; s.again = false;
     q.writeBuffer(G.vb, id * W.MAXV * W.STRIDE, r.vb); q.writeBuffer(G.ib, id * W.MAXI * 2, r.ib);
     q.writeTexture({ texture: G.vox, origin: spot(r.i, r.j, r.d) }, r.vox, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     q.writeTexture({ texture: G.field, origin: [mod(r.i, NX) * FR, mod(r.j, NZ) * FR, layer(r.d)] }, r.field, { bytesPerRow: FR * 4 }, [FR, FR]);
     s.glyphs = Math.min(r.glyphs, MAXG); s.text = r.text; sendLetters(s, up);
-    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.high = r.high; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; s.list = r.objs; s.holes = onDeck(r.d, () => holesAt(r.i, r.j)); resetDoors(s); if (up) showRoom(s); else { if (loadRoom(s, r.objs)) markDirty(s); if (inSun(r.j)) grid.sunRooms = true; }
+    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.high = r.high; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; s.list = r.objs; if (touched?.(r.i, r.j, r.d, r.e ?? edition)) { s.again = true; request(s); }   // built before the last repair
+    if (again) { markDirty(s); continue; } s.holes = onDeck(r.d, () => holesAt(r.i, r.j)); resetDoors(s); if (up) showRoom(s); else { if (loadRoom(s, r.objs)) markDirty(s); if (inSun(r.j)) grid.sunRooms = true; }
   }
 }
 // Every place in the window that shows another cell than it should is emptied for the right one.

@@ -58,6 +58,7 @@ import { hang, place, SECTION } from './plates.js';
 import { TRAILS, LANE_W, laneAt, sidesOf } from './trails.js';
 import { drawLines, drawDuct, COLOURS } from './lines.js';
 import { RAIL, STAND } from './fittings.js';
+import { mend } from './power.js';
 import { crawlBoxes, has, RUN, LINK, SHAFT, UP, DOWN, HOLE, ductBoxes, DUCT, DUCT_FLOOR, ROOF, MOUTH, GRILLE } from './crawl.js';
 const lengthwise = (q, i, j) => q.type === 'lift' || q.type === 'corridor' ? !thick(i, j, 0) || !thick(i, j, 1) : H(q.id, 5) < .5;   // which way ribs, pipes, ducts and lamps run, the same all through a room
 export function lampOf(i, j) {
@@ -174,7 +175,7 @@ export function genRoom(i, j) {
   for (let n = 0; n < 4 && !hall?.down; n++) {   // nothing stands on a walkway
     const cx = n & 1, cz = n >> 1, freeX = noWall[cx], freeZ = noWall[2 + cz], X = freeX ? (cx ? 5.4 : .6) : cx ? nx1 - .12 : nx0 + .12, Z = freeZ ? (cz ? 5.4 : .6) : cz ? nz1 - .12 : nz0 + .12, sx = cx ? -1 : 1, sz = cz ? -1 : 1;
     if (narrow && !deep[cx] && !deep[2 + cz]) continue;            // the corner of a crossing is solid
-    if (narrow && fitsAt(i, j).some(f => f.x - i * RS > 3 === !!cx && f.z - j * RS > 3 === !!cz)) continue;   // nothing in front of what hangs on this end of the wall
+    if (fitsAt(i, j).some(f => f.piece === 'mains' ? freeX || freeZ : narrow && f.x - i * RS > 3 === !!cx && f.z - j * RS > 3 === !!cz)) continue;   // nothing in front of what hangs on this end of the wall
     const roomOn = (t, tall, less = 0) => (t === ARCH ? .62 : t === DOOR ? 1.68 : t === WIN ? (tall ? .5 : 1.9) : 2.2) - less, lessX = narrow ? (cx ? 6 - X : X) - .37 : 0, lessZ = narrow ? (cz ? 6 - Z : Z) - .37 : 0; // free wall before the opening begins
     const settle = (w, d, h) => { const lx = roomOn(cz ? types.z1 : types.z0, h > .8, lessX), lz = roomOn(cx ? types.x1 : types.x0, h > .8, lessZ), a = !freeZ && (!narrow || deep[2 + cz]) && w <= lx && (d <= lz || narrow && !deep[cx]), b = !freeX && (!narrow || deep[cx]) && w <= lz && (d <= lx || narrow && !deep[2 + cz]);
       if (freeX && freeZ) { if (w > 2.2 || d > 2.2) return null; const q = look.isle ? H(q0.id, 40) < .5 ? 0 : 2 : 0; return { x: cx ? 4.55 : 1.55, z: (cz ? 4.5 : 1.5) + (q ? d : -d) / 2, q }; }   // no wall near: it stands free, in rows with its like
@@ -464,4 +465,4 @@ export function farTable() {
 
 // Worker entry. It plans the ship, sends the plan back, and then builds cells of whichever deck is asked for.
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
-  self.onmessage = ({ data: m }) => { if (m.ship) { const S = m.ship.rooms ? m.ship : plan(m.ship); useShip(S); useDeck(0); if (S !== m.ship) self.postMessage({ ship: S, v: m.v }); return; } if (deck.d !== m.d) useDeck(m.d); const r = genRoom(m.i, m.j); r.v = m.v; self.postMessage(r, [r.text, r.vb, r.ib, r.sf.buffer, r.box.buffer, r.vox, r.base, r.field]); };
+  self.onmessage = ({ data: m }) => { if (m.ship) { const S = m.ship.rooms ? m.ship : plan(m.ship); useShip(S); useDeck(0); if (S !== m.ship) self.postMessage({ ship: S, v: m.v }); return; } if (m.mend !== undefined) { mend(deck.S, m.mend); return; } if (deck.d !== m.d) useDeck(m.d); const r = genRoom(m.i, m.j); r.v = m.v; r.e = m.e; self.postMessage(r, [r.text, r.vb, r.ib, r.sf.buffer, r.box.buffer, r.vox, r.base, r.field]); };

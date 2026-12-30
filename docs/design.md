@@ -226,6 +226,14 @@ They run at floor level inside the thick corridor walls, 1 m wide and 1 m high, 
 
 A hatch is an ordinary object that opens: it slides up inside the wall (`rise` in `KINDS`), so nothing swings into the corridor. Jammed ones need the crowbar, or a push from inside. Room culling goes on through crawlways only while you are in one, and through a hatch only while it stands open.
 
+### Graphics settings
+`EFFECTS` in `js/config.js` is one table: a row per effect, with its levels and which level each preset picks. `js/effects.js` turns it into the menu, into what is saved and into `G.Qs`, which the engine reads. What a shader needs is compiled in (`shaderSettings()` in `js/gpu.js`), so an effect that is off costs nothing. Changes wait until the menu closes and then share one short reload.
+- To add an effect: one row, and read `G.Qs.name` where it matters.
+- What does it cost? `node tools/device.mjs all bench:hall --effects='{"shine":0}'`. Do they all work? `node tools/device.mjs all effects`.
+
+### What is in the light's grid
+The light travels through 25 cm voxels. Things that stand still belong there (`stampProp()` in `js/props.js`). What is always on the move, or thinner than a voxel, does not: its shadow would jump and the light would lag behind. Those have `cells: false` and a `shade`, a soft shadow drawn exactly under them.
+
 ### Materials
 Nothing is downloaded: `MATERIALS` in `js/shaders.js` paints every picture once at the start. A surface is put together from three sizes, so that no picture has to do everything:
 - **The material** (`height()`), 2 m wide, repeats. It holds what is regular anyway: seams, rivets, tread, planks, grain. Never put a patch or stain in it, because the eye finds it again on every panel.
@@ -347,7 +355,7 @@ One event, one table, no special cases. A tool (or a robot, or a game) calls `im
 `js/glass.js`. Any object kind can carry a `pane` (see `mirror` in `js/props.js`).
 - A hit cuts the pane into pieces around that point: uneven rays and rings, clipped to the outline. Cracked glass is those pieces, still in place, each tilted a little. One blow of the crowbar or three bullets lets go of them.
 - A falling piece is written to the GPU once and lands where a walk through the voxels says it will. It stays on the floor, and some pieces stay in the frame. Broken mirrors stay broken when you come back.
-- One mirror at a time gets a true reflection: the nearest one on screen within 9 m. It is a second, small picture (`glass` in `QUALITY`) from the camera reflected in the mirror's plane, limited to the mirror's outline. Which rooms it needs comes from the same doorway search as the main view, started at the mirror.
+- One mirror at a time gets a true reflection: the nearest one on screen within 9 m. It is a second, small picture (`glass` in `EFFECTS`) from the camera reflected in the mirror's plane, limited to the mirror's outline. Which rooms it needs comes from the same doorway search as the main view, started at the mirror.
 - Loose pieces, and mirrors without a picture, follow one short ray through the voxels.
 - Measured in front of a mirror: phone (high) +1.0 ms, tablet (low) +1.9 ms, 0 when none is in view. Before the doorway search the tablet needed 2.4 ms.
 

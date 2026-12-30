@@ -26,9 +26,17 @@ function showFull() { const can = document.fullscreenEnabled || document.webkitF
 
 document.querySelectorAll('.build').forEach(e => { e.textContent = `Build ${BUILD}`; });   // at once, so it is there while the ship is being built
 
+// Sub tabs, for a tab that has grown long: buttons [data-sub=name] in a .subs, and parts [data-part=name] beside it. The last one used is remembered.
+export function sub(section, name) {
+  const B = [...$(section).querySelectorAll('[data-sub]')]; if (!B.some(b => b.dataset.sub === name)) name = B[0].dataset.sub; store.set('deck-sub-' + section, name);
+  for (const b of B) { const on = b.dataset.sub === name; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of $(section).querySelectorAll('[data-part]')) p.hidden = p.dataset.part !== name; $(section).scrollTop = 0;
+}
+const arrows = (list, go) => e => { const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!k) return; e.preventDefault(); const B = list(), b = B[(B.findIndex(b => b.getAttribute('aria-selected') === 'true') + k + B.length) % B.length]; go(b); b.focus(); };
+
 export function startMenu() {
   const M = $('menu'); for (const b of all()) b.onclick = () => openMenu(b.dataset.tab);
-  $('tabs').addEventListener('keydown', e => { const B = all(), k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!k) return; e.preventDefault(); const b = B[(B.findIndex(b => b.dataset.tab === menu.tab) + k + B.length) % B.length]; openMenu(b.dataset.tab); b.focus(); });
+  $('tabs').addEventListener('keydown', arrows(all, b => openMenu(b.dataset.tab)));
+  for (const q of document.querySelectorAll('.subs')) { const id = q.closest('section').id, go = b => sub(id, b.dataset.sub); for (const b of q.children) b.onclick = () => go(b); q.addEventListener('keydown', arrows(() => [...q.children], go)); sub(id, store.get('deck-sub-' + id)); }
   $('open').onclick = () => openMenu(); $('close').onclick = closeMenu; M.addEventListener('close', () => { if (!M.open && menu.tab) shut(); }); M.addEventListener('click', e => { if (e.target === M) closeMenu(); });
   // The browser puts a page that goes fullscreen on top of an open dialog, so the dialog has to be shown again.
   $('bFull').onclick = toggleFull; for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { showFull(); if (M.open) { M.close(); M.showModal(); $('bFull').focus(); } }); showFull();

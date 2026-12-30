@@ -4,7 +4,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 
 ## Next
 - [x] Light that rests: no patches drifting over still walls (drifts about 40 % less on the PC)
-- [ ] Robot light and shadow that follow the robot without lagging behind
+- [x] Robot light and shadow that follow the robot without lagging behind
 - [x] Darker corners: soft shadow where ducts, pipes and furniture meet a wall, floor or ceiling
 - [x] Climbing creatures cast a shadow from the flashlight
 - [x] The mouse looks around after a click, without dragging
@@ -28,14 +28,15 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Rust with scales and pits, moss with tufts, both finer up close
 - [x] Ceiling lamps shine down only
 - [x] Benches, tables, racks and sinks are in the light grid, so it is darker under them
-- [ ] A painted soft shadow under furniture that still seems to float
+- [ ] A painted soft shadow under furniture that still seems to float (`shade` in `KINDS`, the stool has one; look for others)
 - [x] Robots that meet in a doorway: one backs off
 - [x] Rats, cats, roaches and robots go over fallen wall panels, not through them
-- [ ] Graphics settings: each effect its own switch (corner shadows, painted shadows, close-up detail, rays, fog, mirrors, resolution); low, medium and high are presets
+- [x] Graphics settings: each effect its own choice (`EFFECTS` in `js/config.js`); low, medium and high are presets
+- [ ] Corner shadows as a choice of their own
 - [x] Sharper close up: a picture of 38 cm per material with scratches, brush strokes, wood fibres, threads and grains, on medium and high
 - [x] No pattern that repeats from afar: flaking paint, stains and worn steel come from slow noise laid across the ship
 - [ ] Win back what that costs the phone (resolution .91 to .84 on high)
-- [ ] Close-up detail on low too, if the tablet can afford it
+- [x] Close-up detail on low too, if the tablet can afford it
 - [x] Finer detail up close, with the new materials: scratches, brushed metal, wood grain, threads in cloth; fading in near you so that distance costs nothing
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
 - [ ] Toilets and showers: stalls, urinals and shower cabins in the washrooms (they only have sinks and washing machines), small toilets near work: engineering, medical, offices, the bridge

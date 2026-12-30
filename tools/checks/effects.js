@@ -1,7 +1,7 @@
 // The graphics settings: a choice in the menu starts one reload when it closes, sticks, and every level of every effect gives a working engine.
 //   node tools/device.mjs all effects        (or only effects:one, which is quick)
 import { E, st, pause } from './kit.js';
-import { openMenu, closeMenu } from '../../js/menu.js';
+import { openMenu, closeMenu, sub } from '../../js/menu.js';
 import { EFFECTS } from '../../js/config.js';
 import { describe } from '../../js/effects.js';
 export const live = true;   // needs the page's own loop
@@ -16,6 +16,6 @@ export const checks = {
     const q = E.G.qn, e = EFFECTS.find(e => e.key === 'res'), o = (e.at[['low', 'medium', 'high'].indexOf(q)] + 1) % 3, a = await apply(() => { pick('fine', 0); pick('fine', 1); pick('res', o); }), now = describe(), px = E.G.Qs.pixels;
     const b = await apply(() => { pick('res', (o + 1) % 3); pick('res', o); }), c = await reset(); return { ok: a.told && a.again && a.frames > 5 && px === e.levels[o][1].pixels && !b.again && c.again && describe() === q && !a.err && !c.err, a, now, b, c };
   },
-  async shown() { openMenu('settings'); pick('shine', 0); $('fx').scrollIntoView(); await pause(300); const over = [...document.querySelectorAll('#fx label')].filter(l => l.scrollWidth > l.clientWidth).length; return { ok: !over, over }; },   // for its picture
+  async shown() { openMenu('settings'); pick('shine', 0); sub('settings', 'graphics'); await pause(300); const over = [...document.querySelectorAll('#fx label')].filter(l => l.scrollWidth > l.clientWidth).length; return { ok: !over, over }; },   // for its picture
   async all() { const bad = [], n = Math.max(...EFFECTS.map(e => e.levels.length)); for (let v = 0; v < n; v++) { const r = await apply(() => { for (const e of EFFECTS) pick(e.key, Math.min(v, e.levels.length - 1)); }); if (r.err || r.frames < 5) bad.push([v, r]); } await reset(); return { ok: !bad.length, bad, sets: n }; },
 };

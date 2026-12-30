@@ -190,14 +190,15 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
   let k = sqrt(min(distance(w, u.cam.xyz) / FOGR, 1.)); let n = f32(textureDimensions(tFog).z);
   let f = textureSampleLevel(tFog, sLin, vec3f(px / u.res.xy, k - .5 / n), 0.); return c * f.a + f.rgb * f.rgb * 4.;
 }
-fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // layer 6 is the packed rust and moss, leaves and lights have none
+fn matUv(m: u32, uv: vec2f) -> vec2f { return select(uv, vec2f(.0625), m == 8u); }   // china is the glaze from the middle of one tile, without a joint
+fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8, 5, 5, 5, 5, 5, 5)[m & 15u]; }   // layer 6 is the packed rust and moss, leaves and lights have none
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   if (!on(64)) { return vec4f(i.c.rgb * abs(i.n.y * .5 + .5), 1.); }
   let ray = i.w - u.cam.xyz; let dist = length(ray); let V = L3(-ray / dist); let N0 = L3(normalize(i.n)); let px = i.pos.xy;
   let dith = fract(52.9829189 * fract(dot(px, vec2f(.06711056, .00583715)))) - .5;
   let leaf = i.m == 6u; let glow = i.m == 15u; let layer = matLayer(i.m);
   let T = select(normalize(cross(L3(0., 1., 0.), N0) + L3(1e-5, 0., 0.)), L3(1., 0., 0.), abs(N0.y) > .9); let B = cross(N0, T);
-  var uv = i.uv; let near = clamp(1.6 - dist * .3, 0., 1.);
+  let uv0 = matUv(i.m, i.uv); var uv = uv0; let near = clamp(1.6 - dist * .3, 0., 1.);
 
   let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = H4(textureSample(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y))); let vc = H4(i.c);
   let span = .5 * log2(max(dot(gx, gx), dot(gy, gy))); let lod = max(span + f32(textureNumLevels(tMA) - 1u), 0.);
@@ -206,7 +207,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
     let vt = vec2f(f32(dot(V, T)), f32(dot(V, B))) / max(f32(dot(V, N0)), .25) * .011 * near;
     // Read the height as blurred as the shift is long. Otherwise neighbouring pixels land in or jump over a groove, which draws dashes.
     let hl = max(lod, log2(length(vt) * f32(textureDimensions(tMN).x) + 1.) + .5);
-    for (var k = 0; k < RELIEF; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, hl).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
+    for (var k = 0; k < RELIEF; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, hl).b; uv = mix(uv, uv0 + vt * (h - 1.), .75); }
   }
   let maF = textureSample(tMA, sMat, uv, layer); var ma = H4(maF); let mn = H4(textureSample(tMN, sLinW, uv, layer)); let top = H(N0.y); let h = mn.b;
   // Rust and moss share one packed layer: colour ramp, normal, height. Skip it where decay and height rule both out.
@@ -224,13 +225,13 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   }
   // Each has a second, finer look at the same picture that fades in where you stand close.
   let worn = on(1) && !leaf && !glow; let fine = near > 0. && on(2); let cl = max(lod - .45, 0.); let ruv = uv * .73 + .31;
-  let wood = i.m == 4u; let bad = select(6u, 8u, wood);   // what the map calls rust is rot in wood
+  let wood = i.m == 4u || i.m == 9u; let bad = select(6u, 9u, wood);   // what the map calls rust is rot in wood
   if (worn && rs > -.36 && (i.m < 3u || wood)) { rn = H4(textureSampleLevel(tMA, sLinW, ruv, bad, cl)); if (fine) { rn += (H4(textureSampleLevel(tMA, sLinW, ruv * 3.7, bad, cl + 1.9)) - .5) * H4(.8, .8, .4, .7) * H(near); } }
   if (worn && ms > -.45) { mo = H4(textureSampleLevel(tMN, sLinW, ruv, 6, cl)); if (fine) { mo += (H4(textureSampleLevel(tMN, sLinW, ruv * 3.1, 6, cl + 1.6)) - .5) * H4(.8, .8, .4, .2) * H(near); } }
   // Decay, blended along the height map so it settles into gaps and creeps over edges.
   var alb = ma.rgb * ma.rgb * vc.rgb * vc.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1. + lift; var cav = mn.a;
   if (!leaf && !glow) { // paint fades and chalks, steel is walked bright, tiles and concrete get grimy, wood loses its varnish
-    let c = array<vec4f, 8>(vec4f(1.16, 1.15, 1.12, .14), vec4f(1.), vec4f(1.3, 1.28, 1.24, -.12), vec4f(.74, .68, .54, .3), vec4f(1.22, 1.24, 1.26, .22), vec4f(.72, .7, .66, -.12), vec4f(1.), vec4f(.8, .76, .7, 0.))[layer];
+    let c = array<vec4f, 9>(vec4f(1.16, 1.15, 1.12, .14), vec4f(1.), vec4f(1.3, 1.28, 1.24, -.12), vec4f(.74, .68, .54, .3), vec4f(1.22, 1.24, 1.26, .22), vec4f(.72, .7, .66, -.12), vec4f(1.), vec4f(.8, .76, .7, 0.), vec4f(1.16, 1.18, 1.2, .2))[layer];
     alb *= mix(H3(1.), H3(c.rgb), worn2) * (1. + .5 * slow.x); rough = clamp(rough + H(c.a) * worn2, .08, 1.);
     if (i.m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), H(clamp(v * 13., 0., 1.))); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); } }   // rusty where the paint ends, primer and dull steel further in
   let stain = F.a * .925; alb *= 1. - .45 * stain * (1. - .5 * h);
@@ -246,7 +247,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   let mk = select(smoothstep(.0, .16, ms + (mo.b - .5) * .75), 0., leaf || glow || top < -.5); let tip = clamp(mo.b, 0., 1.);
   let mg = mix(mix(H3(.018, .03, .007), H3(.075, .115, .018), smoothstep(.1, .55, tip)), mix(H3(.12, .17, .025), H3(.2, .2, .05), mo.a), smoothstep(.5, .95, tip)); alb = mix(alb, mg, mk); rough = mix(rough, .95, mk); nt = mix(nt, (mo.xy * 2. - 1.) * 1.25, mk); cav = mix(cav, .3 + .7 * tip, mk);
   // Close up: scratches, brush strokes, fibres, threads, grains. A picture of its own per material, 38 cm wide, that fades in within a few metres.
-  var micro = H2(0.); if (FINE > 0 && on(2) && near > 0. && !leaf && !glow) { let l = select(select(layer, 1u, max(rk, ok) > .5), 6u, mk > .5); let k = H(near); let d = H4(textureSampleLevel(tMF, sLinW, uv * 5.3, l, max(span + 1.95 + f32(textureNumLevels(tMF) - 1u), 0.))) - .5;
+  var micro = H2(0.); if (FINE > 0 && on(2) && near > 0. && !leaf && !glow) { let l = select(select(select(layer, 4u, layer == 8u), 1u, max(rk, ok) > .5), 6u, mk > .5); let k = H(near); let d = H4(textureSampleLevel(tMF, sLinW, uv * 5.3, l, max(span + 1.95 + f32(textureNumLevels(tMF) - 1u), 0.))) - .5;
     micro = d.xy * 2. * k; alb *= 1. + 1.5 * d.z * k; rough = clamp(rough + d.a * .8 * k, .05, 1.); }
   var wet = H(0.); if (top > .9 && wy < .27) { wet = smoothstep(.0, .2, F.r * 1.25 - .34 - h * .22) * (1. - mk * .7); }
   let damp = clamp(F.r * 1.6, 0., 1.) * H(select(.25, 1., top > .6)); alb *= 1. - .45 * max(damp * .7, wet); rough = mix(rough, rough * .55, damp * (1. - mk));
@@ -451,9 +452,9 @@ fn tankOut(c: vec3f, i: TO) -> vec4f { return vec4f(encode(fog(c * 1.25 + flash(
 
 // The same rooms for the floor mirror: one texture read, plain light. Drawn small.
 @fragment fn fsMirror(i: VO) -> @location(0) vec4f {
-  var m = H3(textureSample(tMA, sLinW, i.uv, matLayer(i.m)).rgb); if (i.m == 0u) { m = m.rrr; } let vc = H4(i.c); let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }
+  var m = H3(textureSample(tMA, sLinW, matUv(i.m, i.uv), matLayer(i.m)).rgb); if (i.m == 0u) { m = m.rrr; } let vc = H4(i.c); let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }
   var alb = vc.rgb * vc.rgb * 1.6; if (i.m != 6u) { alb *= m * m; }
-  let F = textureSampleLevel(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y), 0.); if (i.m < 3u) { alb = mix(alb, H3(.13, .07, .04), H(smoothstep(.25, .75, F.b))); } if (i.m == 4u) { alb = mix(alb, H3(.075, .045, .028), H(smoothstep(.35, .75, F.b))); }
+  let F = textureSampleLevel(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y), 0.); if (i.m < 3u) { alb = mix(alb, H3(.13, .07, .04), H(smoothstep(.25, .75, F.b))); } if (i.m == 4u || i.m == 9u) { alb = mix(alb, H3(.075, .045, .028), H(smoothstep(.35, .75, F.b))); }
   var E = irrH(probeH(i.w + N * .135), H3(N)) * vc.a; let ns = dot(N, u.sunD.xyz); if (i.w.z > u.hull.y - SUNR && ns > 0.) { E += H3(u.sunC.rgb * sunVis(i.w + N * .02) * ns); }
   let l = u.flashP.xyz - i.w; E += H3(flash(i.w + N * .02, false).rgb * max(dot(N, normalize(l)), 0.)); return vec4f(vec3f(encodeH(alb * E)), 1.);
 }
@@ -669,14 +670,19 @@ fn moss(p: vec2f) -> f32 {                              // cushions made of tuft
   let q = p + (vec2f(vn(p * 24., 24, 50u), vn(p * 24., 24, 51u)) - .5) * .03; let a = cell(q, 26, 52u); let b = cell(q, 88, 55u); let big = sqrt(max(1. - a.x * a.x * 1.3, 0.)) * (.55 + .45 * a.y);
   return clamp(.1 + .5 * big + .34 * (1. - b.x) * (.6 + .4 * b.y) + .16 * (vn(p * 256., 256, 58u) - .5), 0., 1.);
 }
-fn rot(p: vec2f) -> f32 {                               // soft wood: split along the grain (y) into long splinters, a few cracks across, and hollows where it fell out
-  let w = p + .02 * (vec2f(fb(p, 7, 80u), fb(p, 7, 81u)) - .5); let a = vn2(vec2f(w.x * 44., w.y * 5.), vec2i(44, 5), 82u); let c = vn2(vec2f(w.x * 97., w.y * 9.), vec2i(97, 9), 83u); let b = vn2(vec2f(w.x * 11., w.y * 34.), vec2i(11, 34), 84u);
-  let split = smoothstep(.0, .10, abs(a - .5)) * mix(1., smoothstep(.0, .13, abs(c - .5)), .6); let across = mix(1., smoothstep(.0, .05, abs(b - .5)), .6 * smoothstep(.45, .6, fb(p, 9, 85u))); let fall = smoothstep(.55, .72, fb(p, 9, 86u) + .1 * (a - .5));
-  let strands = vn2(vec2f(p.x * 230., p.y * 9.), vec2i(230, 9), 87u); return clamp((.42 + .34 * fb(p, 12, 88u) + .34 * (strands - .4)) * mix(.3, 1., split) * across * (1. - .55 * fall), 0., 1.);
+fn rot(p: vec2f) -> f32 {                               // soft wood: split along the grain (y) into long splinters, and hollows where it fell out
+  let w = p + .02 * (vec2f(fb(p, 7, 80u), fb(p, 7, 81u)) - .5); let a = vn2(vec2f(w.x * 44., w.y * 5.), vec2i(44, 5), 82u); let c = vn2(vec2f(w.x * 97., w.y * 9.), vec2i(97, 9), 83u);
+  let split = smoothstep(.0, .10, abs(a - .5)) * mix(1., smoothstep(.0, .13, abs(c - .5)), .6); let fall = smoothstep(.55, .72, fb(p, 9, 86u) + .1 * (a - .5));
+  let strands = vn2(vec2f(p.x * 230., p.y * 9.), vec2i(230, 9), 87u); return clamp((.42 + .34 * fb(p, 12, 88u) + .34 * (strands - .4)) * mix(.3, 1., split) * (1. - .55 * fall), 0., 1.);
+}
+fn board(p: vec2f) -> vec3f {                           // furniture: wide boards glued edge to edge and planed flat, so no gaps. Height, figure, and the board's own tone
+  let id = i32(floor(p.x * 9.)); let o = h2(vec2i(id, 5), 90u); let bow = vn2(vec2f(p.x * 9., p.y * 3.), vec2i(9, 3), 91u) * 5. + o * 7.; let ring = abs(fract(vn2(vec2f(p.x * 27., p.y * 2.), vec2i(27, 2), 92u) * 3. + bow * .6) - .5) * 2.;
+  let gr = vn2(vec2f(p.x * 240., p.y * 7.), vec2i(240, 7), 93u); return vec3f(.62 + .05 * smoothstep(.1, .6, ring) + .1 * gr, smoothstep(.05, .7, ring) * .6 + .4 * gr, o);
 }
 fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres, tiles
   switch m {
-    case 8u: { return rot(p); }
+    case 8u: { return board(p).x; }
+    case 9u: { return rot(p); }
     case 0u: { let q = abs(fract(p * 2.) - .5); let e = .5 - max(q.x, q.y); let g = smoothstep(.0, .012, e); let r = abs(fract(p * 16.) - .5) ; let mid = abs(fract((floor(p * 16.) + .5) / 8.) - .5); let k = select(0., rivet((fract(p * 16.) - .5) / 16., .008), .5 - max(mid.x, mid.y) < .1);
       return .62 * g + .22 * k + .035 * fb(p, 32, 1u) - .16 * smoothstep(.62, .8, fb(p, 5, 20u)); }
     case 1u: { return rust(p); }
@@ -719,8 +725,8 @@ fn near(id: vec3u, x: i32, y: i32) -> f32 { let n = i32(textureDimensions(tH).x)
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = f32(textureDimensions(oA).x); let p = (vec2f(id.xy) + .5) / n; let m = id.z; let layer = select(m, 7u, m == 6u); let h = near(id, 0, 0);
   let g = vec2f(near(id, 1, 0) - near(id, -1, 0), near(id, 0, 1) - near(id, 0, -1)) * n * .5;
-  let amp = array<f32, 9>(.012, .010, .013, .008, .008, .010, .005, .014, .006)[m]; let nn = normalize(vec3f(-g * amp, 1.));
-  if (m == 8u) { textureStore(oA, id.xy, 8, vec4f(nn.xy * .5 + .5, h, clamp(1.6 * fb(p, 7, 88u) - .3, 0., 1.))); return; }   // rot, packed like rust: normal, height, how dry
+  let amp = array<f32, 10>(.012, .010, .013, .008, .008, .010, .005, .014, .006, .006)[m]; let nn = normalize(vec3f(-g * amp, 1.));
+  if (m == 9u) { textureStore(oA, id.xy, 9, vec4f(nn.xy * .5 + .5, h, clamp(1.6 * fb(p, 7, 88u) - .3, 0., 1.))); return; }   // rot, packed like rust: normal, height, how dry
   // Moss is only ever a cover, so it needs no layer with colour: normal, height, and how fresh it is.
   if (m == 7u) { textureStore(oN, id.xy, 6, vec4f(nn.xy * .5 + .5, h, clamp(fb(p, 9, 60u) * 1.5 - .25 + .25 * (cell(p, 88, 55u).y - .5), 0., 1.))); return; }
   var c = vec3f(.7); var r = .6; let f1 = fb(p, 8, 31u); let f2 = fb(p, 40, 33u);
@@ -732,6 +738,7 @@ fn near(id: vec3u, x: i32, y: i32) -> f32 { let n = i32(textureDimensions(tH).x)
     case 2u: { let w = smoothstep(.45, .7, h); c = mix(vec3f(.3) * (.7 + .6 * f1), vec3f(.72), w); r = mix(.62, .33, w); }
     case 3u: { let w = smoothstep(.2, .6, h); let k = h2(vec2i(floor(p * 8.)), 7u); c = mix(vec3f(.16, .15, .13), vec3f(.78) * (.8 + .25 * k), w); r = mix(.9, .22 + .15 * f1, w); }
     case 4u: { let o = h2(vec2i(i32(floor(p.x * 10.)), 3), 5u); c = vec3f(.72, .66, .6) * (.55 + .4 * o) * (.55 + .7 * smoothstep(.3, .9, h)); r = .5 + .2 * f1; }
+    case 8u: { let b = board(p); c = vec3f(.72, .65, .58) * (.72 + .16 * b.z) * (.74 + .34 * b.y); r = .4 + .16 * f1; }
     case 6u: { c = vec3f(.74) * (.55 + .55 * smoothstep(.2, .95, h)) * (.78 + .3 * f1); r = .93; }
     default: { c = vec3f(.68) * (.65 + .5 * f1) * (.8 + .3 * f2); r = .85; }
   }

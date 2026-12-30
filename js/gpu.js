@@ -29,7 +29,7 @@ export async function setup(progress) {
   G.field = tex([NX * FR, NZ * FR, 3], 'rgba8unorm', TB | CD); G.fog = tex(G.Qs.fog, 'rgba8unorm', TB | SB, D3); G.fog0 = tex([1, 1, 1], 'rgba16float', TB, D3); G.far = tex([W.FARW, W.FARH], 'rgba8unorm', TB | CD); G.mir0 = tex([1, 1], 'rgb10a2unorm', TB);
   G.sun = tex([2048, 256], 'depth16unorm', TB | RA | CD); G.sunBase = tex([2048, 256], 'depth16unorm', RA | TU.COPY_SRC); G.flash = tex([G.Qs.flash, G.Qs.flash], 'depth16unorm', TB | RA);
   G.pano = tex(G.Qs.pano, 'rgba16float', TB | SB);
-  const mips = Math.log2(G.Qs.mat) + 1; G.mA = tex([G.Qs.mat, G.Qs.mat, 9], 'rgba8unorm', TB | SB, { mipLevelCount: mips }); G.mN = tex([G.Qs.mat, G.Qs.mat, 8], 'rgba8unorm', TB | SB, { mipLevelCount: mips });
+  const mips = Math.log2(G.Qs.mat) + 1; G.mA = tex([G.Qs.mat, G.Qs.mat, 10], 'rgba8unorm', TB | SB, { mipLevelCount: mips }); G.mN = tex([G.Qs.mat, G.Qs.mat, 9], 'rgba8unorm', TB | SB, { mipLevelCount: mips });
   const FN = G.Qs.fine || 1, fMips = Math.log2(FN) + 1; G.mF = tex([FN, FN, G.Qs.fine ? 8 : 1], 'rgba8unorm', TB | SB, { mipLevelCount: fMips });
 
   // One bind group with everything a scene shader can read.
@@ -76,8 +76,8 @@ export async function setup(progress) {
 
   // Materials: written once by compute, then thrown nowhere: no image is ever downloaded.
   const enc = G.dev.createCommandEncoder(), p = enc.beginComputePass(), m1 = (x, l) => x.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 });
-  const n8 = G.Qs.mat / 8, high = tex([G.Qs.mat, G.Qs.mat, 9], 'r32float', TB | SB), set = (p, o) => G.dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: Object.entries(o).map(([k, resource]) => ({ binding: +k, resource })) });
-  p.setPipeline(pHigh); p.setBindGroup(0, set(pHigh, { 3: high.createView() })); p.dispatchWorkgroups(n8, n8, 9); p.setPipeline(G.pMat); p.setBindGroup(0, set(G.pMat, { 0: m1(G.mA, 0), 1: m1(G.mN, 0), 2: high.createView() })); p.dispatchWorkgroups(n8, n8, 9); p.setPipeline(G.pMip);
+  const n8 = G.Qs.mat / 8, high = tex([G.Qs.mat, G.Qs.mat, 10], 'r32float', TB | SB), set = (p, o) => G.dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: Object.entries(o).map(([k, resource]) => ({ binding: +k, resource })) });
+  p.setPipeline(pHigh); p.setBindGroup(0, set(pHigh, { 3: high.createView() })); p.dispatchWorkgroups(n8, n8, 10); p.setPipeline(G.pMat); p.setBindGroup(0, set(G.pMat, { 0: m1(G.mA, 0), 1: m1(G.mN, 0), 2: high.createView() })); p.dispatchWorkgroups(n8, n8, 10); p.setPipeline(G.pMip);
   for (const x of [G.mA, G.mN]) for (let l = 1; l < mips; l++) { const n = Math.ceil((G.Qs.mat >> l) / 8); p.setBindGroup(0, bg(G.pMip, 0, m1(x, l - 1), m1(x, l))); p.dispatchWorkgroups(n, n, x.depthOrArrayLayers); }
   if (G.Qs.fine) { // the close-up pictures. The scene never waits for them
     const n = FN / 8, tall = tex([FN, FN, 8], 'r32float', TB | SB); p.setPipeline(pClose[0]); p.setBindGroup(0, set(pClose[0], { 3: tall.createView() })); p.dispatchWorkgroups(n, n, 8); p.setPipeline(pClose[1]); p.setBindGroup(0, set(pClose[1], { 0: m1(G.mF, 0), 2: tall.createView() })); p.dispatchWorkgroups(n, n, 8);

@@ -18,6 +18,7 @@ async function rotten(n, near) {
   await visit(r.d, r.x, r.z); let b = null; const X = r.x * 6, Z = r.z * 6; for (let x = 1; x < 5.2; x += .4) for (let z = 1; z < 5.2; z += .4) { if (E.solid(X + x, 1.65, Z + z) || E.solid(X + x, .4, Z + z)) continue; const v = near ? 0 : Math.hypot(x - 3, z - 3); for (const [a, c] of [[0, .9], [.9, 0], [0, -.9], [-.9, 0]]) { if (near && E.solid(X + x + a, .4, Z + z + c)) continue; const w = near ? E.W.decay(X + x + a, Z + z + c)[2] : v; if (!(b?.w >= w)) b = { w, x: X + x, z: Z + z, p: near ? [X + x + a, .25, Z + z + c] : [X + 3, 1, Z + 3] }; } }
   aim(b.p, b.x, b.z); return done({ room: r.code, type: r.type, rot: +r.rot.toFixed(2), rooms: l.length });
 }
+const tops = q => { const out = []; for (let x = .8; x < 5.4; x += .5) for (let z = .8; z < 5.4; z += .5) { const h = E.raycast([q.x + x, 1.3, q.z + z], [0, -1, 0], 2); if (h && h.p[1] > .9 && h.p[1] < 1.15) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) out.push([1, h.p, h.p[0] + a * 1.3, h.p[2] + b * 1.3]); } return out; };
 export const checks = {
   rot: () => rotten(0), rot2: () => rotten(3), rot3: () => rotten(7), rotnear: () => rotten(0, true), rotnear2: () => rotten(3, true),
   ceiling: () => best('corridor', 37, q => [[1, [q.x + 1.7, 3.8, q.z + 1.7], q.x + 3.4, q.z + 3.8]]),
@@ -30,6 +31,8 @@ export const checks = {
   paint: () => upClose('corridor', 23), wood: () => upClose('mess', 5), tiles: () => upClose('washroom', 3), concrete: () => upClose('storage', 3),
   steel: () => best('corridor', 23, q => [[Math.min(1, 1.2 - E.W.decay(q.x + 3, q.z + 2.4)[2]), [q.x + 3, .25, q.z + 2.4], q.x + 3, q.z + 3.4, .9]]),
   cloth: () => best('cabin', 5, q => { const out = []; for (let x = .8; x < 5.4; x += .5) for (let z = .8; z < 5.4; z += .5) { const h = E.raycast([q.x + x, 1.3, q.z + z], [0, -1, 0], 2); if (h && h.p[1] > .62 && h.p[1] < .82) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) out.push([1, h.p, h.p[0] + a * .8, h.p[2] + b * .8, 1.4]); } return out; }),
+  // Furniture: a desk or a table in the officers' rooms and the mess, from standing height.
+  desk: () => best('officer', 1, tops), tabletop: () => best('mess', 1, tops), porcelain: () => best('washroom', 3, tops),
   // Large walls and floors from afar, where a pattern that repeats shows: a room of that type, from one corner to the other.
   hangar: () => across('hangar'), farmess: () => across('mess'), fargarden: () => across('garden'), farstore: () => across('storage'), engines: () => across('engines'),
   hallway: () => best('corridor', 31, q => [[0, 1], [1, 0]].map(([a, b]) => { const h = E.raycast([q.x + 3, 1.6, q.z + 3], [a, 0, b], 40); return [Math.min(h ? h.t : 40, 30), [q.x + 3 + a * 9, 1.1, q.z + 3 + b * 9], q.x + 3, q.z + 3]; })),

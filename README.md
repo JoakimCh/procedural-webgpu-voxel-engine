@@ -67,6 +67,8 @@ The plan is the blueprint: the world, the maps and the signs are all made from i
 | `node tools/pair.js '{...}'` | two pictures with a small change in time, place or angle between them, and a third of what changed |
 | `node tools/device.mjs` | lists the devices: this PC, and phones and tablets over adb |
 | `node tools/device.mjs all bench` | the benchmark on all of them at once, as one table. `phone,tablet`, a check and a quality also work |
+| `node tools/duel.mjs tablet low --a='{"shade":0}' --b='{"shade":1}'` | two settings, or two copies of the engine, by turns: is one really faster, or was it luck? |
+| `sh tools/ab.sh pc look desk medium '{"shade":0}' '{"shade":1}'` | the same views with two settings, side by side |
 | `node tools/shot.js '[...]'` | pictures of fixed views. `"sim":1` runs the simulation meanwhile, `"open":1` opens all furniture |
 
 `plan.mjs` and `built.mjs` need only Node, `device.mjs` needs Chrome, plus adb for phones and tablets, and the others need Playwright. More about the checks is in [docs/design.md](docs/design.md#testing).

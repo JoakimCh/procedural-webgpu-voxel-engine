@@ -29,7 +29,7 @@ Notes for whoever changes the engine or builds a game on it. Numbers and their h
 | `js/main.js`, `js/config.js`, `js/state.js`, `js/maths.js` | start-up, quality levels and tuning, shared state, helpers |
 | `js/world.js`, `js/mesh.js`, `js/interior.js` | the room generator: mesh, voxels, decay map, lamp. Pure maths, runs in a worker |
 | `js/rooms.js`, `js/doors.js` | streaming and portal culling, sliding doors |
-| `js/frame.js`, `js/gpu.js`, `js/light.js`, `js/shaders.js` | the GPU passes of one frame, textures and pipelines, which light to refresh, all WGSL |
+| `js/frame.js`, `js/gpu.js`, `js/light.js`, `js/lampshade.js`, `js/shaders.js` | the GPU passes of one frame, the kept lamp shadows, textures and pipelines, which light to refresh, all WGSL |
 | `js/props.js`, `js/objects.js` | things that can be pushed or opened: the catalogue and the behaviour |
 | `js/game.js`, `js/body.js`, `js/climb.js`, `js/crawlway.js` | the player and the tour, the body on foot, ladders and stairs, behind the walls |
 | `js/travel.js`, `js/tram.js`, `js/lift.js` | the place label and its buttons, the tram that drives, the lifts |
@@ -59,6 +59,18 @@ The planner's files are listed under [The ship](#the-ship), those for hits under
 ## Light at rest
 
 Once the light in view has settled, only a quarter of the probe updates run. Rooms whose light never settles (a flickering lamp, a robot's headlamp) get a small steady share of their own. Before Build 14 one flickering lamp kept every visible probe at full rate: 5.9 ms instead of 3.7 on the phone (high), 5.8 instead of 3.2 on the tablet (low).
+
+## Lamp shadows
+
+The probes hold every lamp's light, softened over 25 cm. That is too coarse for a bottle on a table or the space under a bench. So each cell's ceiling lamp also gets a picture of what it sees (`js/lampshade.js`): the real shapes of its cell, drawn once into a depth texture and kept. It is drawn again only when something in the cell has moved or been rebuilt, at most one picture per frame. Robots and animals are left out, or their cell would be drawn all the time.
+
+Nothing is counted twice, and there is no second light lookup. A probe had one number free, and it now remembers how much of its own cell's lamp it saw. A pixel works out the lamp's light, takes away the share the probes gave and adds what the picture says (`lampLight()` in `js/shaders.js`). Where both agree nothing changes.
+
+- Lamps of other cells keep their soft shadows. Towards an open side the sharp shadows fade out, so no line shows where one cell's lamp hands over to the next.
+- Where light skims along a wall, one pixel of the picture covers a long streak, so the probes keep the say there. Shadows thinner than such a pixel are left out: they would show as teeth.
+- Setting: *Lamp shadows*. Off on low, one read on medium, four on high.
+
+The idea of keeping each lamp's shadow comes from Lost in Deep Space, which keeps them in small 3D boxes worked out from its voxels.
 
 ## Room shader rules
 - With 16 bits the square of anything below .008 is zero. So never divide by the length of a vector that may be short, and give every quotient the bound it has on paper. `tools/device.mjs all dots` looks for the white pixels this leaves.

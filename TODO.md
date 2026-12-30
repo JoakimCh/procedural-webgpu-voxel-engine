@@ -28,6 +28,8 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Rust with scales and pits, moss with tufts, both finer up close
 - [x] Ceiling lamps shine down only
 - [x] Benches, tables, racks and sinks are in the light grid, so it is darker under them
+- [x] Real shadows from the ceiling lamps, drawn once per lamp and kept, as a graphics setting
+- [x] Speed comparisons that tell a real difference from luck
 - [ ] A painted soft shadow under furniture that still seems to float (`shade` in `KINDS`, the stool has one; look for others)
 - [x] Robots that meet in a doorway: one backs off
 - [x] Rats, cats, roaches and robots go over fallen wall panels, not through them
@@ -41,6 +43,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
 - [x] Toilets and showers: stalls and shower cabins to walk into, urinals, toilets in every part of the ship, a private one for senior officers
 - [x] Rotten wood that splits and crumbles, furniture wood without floorboard joints, porcelain without tile joints
+- [ ] More modelled things in the rooms: phone and PC have speed to spare
 - [ ] Kiosks and shops in the great halls
 - [ ] Traces of the people who lived here
 - [ ] Sounds of the ship: air, hum, dripping

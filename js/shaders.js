@@ -156,9 +156,11 @@ override RELIEF: i32 = 0; override FINE: i32 = 0; override SHINE: i32 = 0; overr
 override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 flashlight, 32 fog, 64 all shading, 128 window view, 256 sun, 512 debug views.
 // Rooms are drawn with the variant that lacks what they cannot need: unused code still costs registers on a phone GPU.
 fn on(b: i32) -> bool { return (OFF & b) == 0; }
-struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32, @location(6) @interpolate(flat, either) home: vec2f };   // home: moved objects keep the rust they started with
+struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32, @location(6) @interpolate(flat, either) home: vec2f, @location(7) @interpolate(flat, either) la: vec4f, @location(8) @interpolate(flat, either) lc: vec4f };   // home: moved objects keep the rust they started with; la, lc: the lamp of its cell, looked up here once instead of for every pixel
 @vertex fn vs(v: VI) -> VO {
-  let w = place(v); return VO(u.vp * vec4f(w, 1.), w, spin(v.n.xyz, v.turn), vec4f(v.c.rgb * v.tint.rgb * 2.008, v.c.a), v.uv * 8., u32(round(v.n.w * 127.)), v.room.w, v.turn.zw);
+  let w = place(v); var la = vec4f(0.); var lc = vec4f(0.);
+  if (SHADE > 0 && v.room.y > -1. && v.room.y < 3.9) { let k = slotOf(vec2i(floor(v.room.xz / RS + .001))); let L = u.lamps[k - i32(u.fwd.w) * NX * NZ]; la = vec4f(L.p.xyz, f32(k)); lc = L.c; }
+  return VO(u.vp * vec4f(w, 1.), w, spin(v.n.xyz, v.turn), vec4f(v.c.rgb * v.tint.rgb * 2.008, v.c.a), v.uv * 8., u32(round(v.n.w * 127.)), v.room.w, v.turn.zw, la, lc);
 }
 fn p5(x: f32) -> f32 { let y = x * x; return y * y * x; }
 fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: f32) -> f32 {
@@ -176,11 +178,10 @@ fn irrH(s: Ph, n: H3) -> H3 {
   let a = (1. - r) / (1. + r); return s.c * (a + (1. - a) * (2. + 2. * r) * pow(q, 1. + 2. * r));
 }
 // Light the lamp of this cell adds or takes away here: what its picture says, less the share of it the probes already gave (seen).
-fn lampLight(w: vec3f, n0: vec3f, n: L3, seen: H) -> H3 {
-  let q = w + n0 * .045; let slot = slotOf(vec2i(floor(q.xz / RS))); let k = slot - i32(u.fwd.w) * NX * NZ; let c = u.lamps[k].c; let e = u.lamps[k].p.xyz - q;
-  if (c.w < .5 || q.y < 0. || e.y < .3) { return H3(0.); }
-  let s = vec2f(-e.x, e.z) / (e.y * WIDE); let side = (vec4u(u32(c.w) - 1u) >> vec4u(0u, 1u, 2u, 3u)) & vec4u(1u); let m = q.xz - floor(q.xz / RS) * RS;
-  let far = max(vec4f(m.x, RS - m.x, m.y, RS - m.y), vec4f(1u - side) * 9.); let fade = smoothstep(1., .85, max(abs(s.x), abs(s.y))) * smoothstep(.05, .7, min(min(far.x, far.y), min(far.z, far.w)));
+fn lampLight(w: vec3f, n0: vec3f, n: L3, seen: H, lamp: vec4f, c: vec4f) -> H3 {
+  if (c.w < .5) { return H3(0.); } let q = w + n0 * .045; let e = lamp.xyz - q; if (q.y < 0. || e.y < .3) { return H3(0.); }
+  let slot = i32(lamp.w + .5); let s = vec2f(-e.x, e.z) / (e.y * WIDE); let m = q.xz - floor(lamp.xz / RS) * RS; let open = fract((c.w - 1.) * vec4f(.5, .25, .125, .0625) + .001) >= vec4f(.5);   // sides without a wall
+  let far = select(vec4f(9.), vec4f(m.x, RS - m.x, m.y, RS - m.y), open); let fade = smoothstep(1., .85, max(abs(s.x), abs(s.y))) * smoothstep(.05, .7, min(min(far.x, far.y), min(far.z, far.w)));
   let uv = vec2f(s.x, -s.y) * .5 + .5; let r2 = dot(e, e); let l = e / sqrt(r2); let lean = dot(n0, l); var v = 0.;
   let z = (LNEAR - 1. / (e.y - .025 - .014 * e.y / max(lean, .2))) * LDEEP;      // a shadow thinner than a pixel of the picture would show as teeth: leave it out
   let skim = smoothstep(.12, .4, lean);              // along a wall one pixel of the picture is stretched over many here: leave it to the probes
@@ -281,7 +282,7 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
   let nv = H(max(dot(N, V), 0.)); let R = H3(reflect(-V, N)); let f0 = mix(.05, H(select(.05, .3, i.m == 2u)) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5H(1. - nv) * (1. - rough * .75);
   // In 16 bits the squares of anything below .008 are zero, so a faint direction has no length. Dividing by less than that made it 70 long, and the highlight not a number: white dots in gaps.
   let dl = length(P.d); let Ld = P.d / max(dl, .01);
-  var lit = H(1.); if (SHADE > 0 && on(8) && !leaf && !glow) { let was = E; E = max(E + lampLight(i.w, n0, N, P.s), E * .22); lit = min(E.g / max(was.g, .0001), 1.); }
+  var lit = H(1.); if (SHADE > 0 && on(8) && !leaf && !glow) { let was = E; E = max(E + lampLight(i.w, n0, N, P.s, i.la, i.lc), E * .22); lit = min(E.g / max(was.g, .0001), 1.); }
   var dif = E * ao; var spec = lit * P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) * H(max(dot(N, Ld), 0.));
   // Every floor is the same plane, so one small mirrored picture serves every puddle and glossy tile.
   let rl = H(select(.33, .5, SHINE > 1)); let shine = select(0., smoothstep(rl, rl * .6, rough), SHINE > 0);
@@ -314,7 +315,7 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
   let t = v.turn.xy; let y = vec4f(cos(v.room.w), sin(v.room.w), 0., 0.); var p = v.p.xyz * 8.; var n = v.n.xyz;
   p = vec3f(p.x, t.x * p.y - t.y * p.z, t.y * p.y + t.x * p.z); n = vec3f(n.x, t.x * n.y - t.y * n.z, t.y * n.y + t.x * n.z); p = spin(p, y) + v.room.xyz; n = spin(n, y);
   let w = u.cam.xyz + u.right.xyz * p.x + u.up.xyz * p.y - u.fwd.xyz * p.z; let wn = u.right.xyz * n.x + u.up.xyz * n.y - u.fwd.xyz * n.z;
-  var q = u.vp * vec4f(w, 1.); q.z *= .1; return VO(q, w, wn, v.c, v.uv * 8., u32(round(v.n.w * 127.)), 1., v.turn.zw - w.xz);
+  var q = u.vp * vec4f(w, 1.); q.z *= .1; return VO(q, w, wn, v.c, v.uv * 8., u32(round(v.n.w * 127.)), 1., v.turn.zw - w.xz, vec4f(0.), vec4f(0.));
 }
 
 // Marks: thin patches with their own colour.

@@ -58,7 +58,7 @@ const MOST = 9000;   // corners all small things of one cell may have. From half
 // Fills a surface from x0 to x1 with what fits: room is the free height above it, near.used what the cell has already. F is the frame of the piece it stands on (world.js).
 export function leave(F, { x0, x1, y, z0, z1, room }, set, r, near) {
   const { fine, as, SURF, leaves, lit, size } = near, start = size(), row = (za, zb, thick) => { const full = near.used > MOST ? 0 : thick * Math.max(.5, Math.min(1, 2 - 2 * near.used / MOST)); let x = x0 + .02 + .1 * r(), last = null; while (x < x1 - .1) {
-    const fits = set.filter(k => k !== last && THINGS[k][0] <= x1 - x && THINGS[k][1] <= zb - za && THINGS[k][2] <= room); if (!fits.length) break; if (r() > full) { x += .12 + .15 * r(); continue; }
+    const fits = set.filter(k => k !== last && THINGS[k][0] <= x1 - x && THINGS[k][1] <= zb - za && THINGS[k][2] <= room); if (!fits.length) break; if (r() > full) { x += .1 + .12 * r(); continue; }
     const k = last = fits[Math.floor(r() * fits.length)], [w, d, , draw] = THINGS[k], z = za + (zb - za - d) * r(), at = p => [x + p[0], y + p[1], z + p[2]], ends = (p, q, n, m, c) => { const v = []; for (let e = 0; e < n; e++) v.push(p(e / n * Math.PI * 2)); F.face(v, q, m, c); };
     draw({ lit, fine, soft: f => as(SURF.soft, f), glass: f => as(SURF.glass, f), plastic: f => as(SURF.plastic, f), leaves: (p, s) => leaves(F.m(at(p)), s),
       box: (a, b, m, c, bev = 0) => F.box(at(a), at(b), m, c, bev, { skip: 'y-' }), tube: (p, ...o) => F.tube(p.map(at), ...o),
@@ -66,6 +66,6 @@ export function leave(F, { x0, x1, y, z0, z1, room }, set, r, near) {
       disc: (p, w, h, m, c, n = 9) => { F.tube([at(p), at([p[0], p[1], p[2] + h])], w, n, m, c); ends(t => at([p[0] + w * Math.cos(t), p[1] + w * Math.sin(t), p[2] + h]), [0, 0, 1], n, m, c); },   // facing the room
       ring: (cx, cy, cz, R, w, m, c) => { const v = []; for (let e = 0; e <= 14; e++) v.push(at([cx + R * Math.cos(e / 7 * Math.PI), cy, cz + R * Math.sin(e / 7 * Math.PI)])); F.tube(v, w, 6, m, c); } }, r);
     x += w + .015 + .1 * r(); } };
-  if (z1 - z0 > .42) { row(z0, z0 + (z1 - z0) * .5, .7); row(z0 + (z1 - z0) * .52, z1, .5); } else row(z0, z1, .82);
+  if (z1 - z0 > .42) { row(z0, z0 + (z1 - z0) * .5, .9); row(z0 + (z1 - z0) * .52, z1, .65); } else row(z0, z1, .92);
   near.used += size() - start;
 }

@@ -253,7 +253,7 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
     alb *= mix(H3(1.), H3(c.rgb), worn2) * (1. + .5 * slow.x); rough = clamp(rough + H(c.a) * worn2, .08, 1.);
     if (m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), H(clamp(v * 13., 0., 1.))); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); } }   // rusty where the paint ends, primer and dull steel further in
   let stain = F.a * 1.1; alb *= 1. - .45 * stain * (1. - .5 * h);
-  if (top > .9 && wy < .27 && !leaf) { let k = smoothstep(.0, .3, F.a - .52 + H(slowF.x) * .9 - (h - .5) * .3) * .8; alb = mix(alb, H3(.075, .06, .044) * (.7 + .6 * ma.g), k); rough = mix(rough, .95, k); }   // dust and dirt on the floor: in the gaps first
+  if (top > .9 && wy < .27 && !leaf) { let k = smoothstep(.0, .26, F.a - .5 + H(slowF.x + slowF.y) * 1.3 - (h - .5) * .35) * .85; alb = mix(alb, H3(.07, .057, .042) * (.7 + .6 * ma.g), k); rough = mix(rough, .95, k); }   // dust and dirt on the floor: in the gaps first
   let metal = m < 3u;
   let rk = select(0., smoothstep(.0, .1, rs + (rn.a - .5) * .55), metal);
   // Rust: near black where it is deep, brown, then orange and pale dust. Its rim is where paint lifts: darker, with an edge.

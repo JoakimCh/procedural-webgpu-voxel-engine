@@ -4,6 +4,7 @@
 
 import { MAT, STRIDE, MAXV, MAXI, mesher } from './mesh.js';
 import { SURF } from './surfaces.js';
+import { SETS, leave } from './things.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 import { CUBICLE } from './plumbing.js';
 const ROWS = { stalls: ['stall', 2], showers: ['shower', 2], privy: ['stall', 1] };   // cubicles side by side: which, and how many at most
@@ -130,12 +131,13 @@ export function genRoom(i, j) {
   const obj = (k, x, z, y, yaw, c = [1, 1, 1]) => { objs.push({ home: KINDS[k].open ? clean : undefined, d: D0, id: `${D0}:${i},${j},${objs.length}`, k, x: i * RS + x, y, z: j * RS + z, yaw, tint: tint(c) }); };
   // What goes up into the ceiling goes on to the real one in the open middle of a tall room. A mesh ends 8 m up: with more above, it ends in a capped stub.
   let high = false; const rise = hall?.up ? (q0.d + q0.tall - 1 - deck.d === 1 ? 4 : -1.2) : 0, risen = p => { if (!rise || p[1] < 3.4 || !openAt(p[0], p[2], true)) return p; if (rise > 0) high = true; return [p[0], p[1] + rise, p[2]]; };
+  const faceIn = m => (p, n, mt, c) => { const o = m([0, 0, 0]), e = m(n); poly(p.map(m), [0, 1, 2].map(k => Math.round(e[k] - o[k])), mt, c); };   // a flat face in such a frame
   // Local frame of a piece: x along the wall, z out into the room. q = quarter turns.
   const frame = (x, z, q, w, d, h) => {
     const m = p => q === 0 ? [x + p[0], p[1], z + p[2]] : q === 1 ? [x + p[2], p[1], z - p[0]] : q === 2 ? [x - p[0], p[1], z - p[2]] : [x - p[2], p[1], z + p[0]];
     const bb = (a, b) => { const p = m(a), r = m(b); return [p.map((v, e) => Math.min(v, r[e])), p.map((v, e) => Math.max(v, r[e]))]; };
     busy.push(bb([-w / 2, .25, 0], [w / 2, .25 + h, d]));
-    return { m, box: (a, b, mt, c, bev = .012, o = {}) => box(...bb(a, b), mt, c, bev, o), tube: (p, ...a) => tube(p.map(m).map(risen), ...a), stamp: (a, b, c, glow) => stamp(...bb(a, b), c, glow),
+    return { m, box: (a, b, mt, c, bev = .012, o = {}) => box(...bb(a, b), mt, c, bev, o), tube: (p, ...a) => tube(p.map(m).map(risen), ...a), face: faceIn(m), stamp: (a, b, c, glow) => stamp(...bb(a, b), c, glow),
       plate: (y, c, u = -w / 2, v = w / 2) => { const m = (Math.floor(y * 4 - .04) + .5) / 4; stamp(...bb([u, m - .01, 0], [v, m + .01, d]), c); },      // a thin top or shelf at height y: light does not pass it, but reaches in below
       solid: (u = -w / 2, v = w / 2) => { const [a, b] = bb([u, .25, 0], [v, .25 + h, d]); objs.push({ d: D0, id: `${D0}:${i},${j},${objs.length}`, k: 'block', x: i * RS + (a[0] + b[0]) / 2, y: .25, z: j * RS + (a[2] + b[2]) / 2, yaw: 0, hx: (b[0] - a[0]) / 2, hz: (b[2] - a[2]) / 2, h, tint: [1, 1, 1] }); } };
   };
@@ -155,12 +157,8 @@ export function genRoom(i, j) {
   const pick = a => a[Math.floor(rnd() * a.length)], paintC = () => pick([[.6, .2, .08], [.16, .3, .42], [.62, .5, .12], [.34, .42, .36], [.5, .48, .44]]);
   const lid = (p, w, c) => { const q = []; for (let k = 0; k < 7; k++) q.push([p[0] + Math.cos(k / 7 * 6.2832) * w, p[1], p[2] + S(k / 7 * 6.2832) * w]); poly(q, [0, 1, 0], MAT.paint, c); };
   const bottle = (F, x, y, z) => { const h = .12 + .12 * rnd(), c = paintC(), w = .03 + .02 * rnd(); F.tube([[x, y, z], [x, y + h, z]], w, 7, MAT.paint, c); lid(F.m([x, y + h, z]), w, c.map(v => v * .8)); F.tube([[x, y + h, z], [x, y + h + .05, z]], w * .4, 6, MAT.paint, c); lid(F.m([x, y + h + .05, z]), w * .4, [.12, .12, .12]); };
-  const clutter = (F, x0, x1, y, z0, z1, room) => { // things left on a surface
-    let x = x0 + .05; while (x < x1 - .12) { const k = rnd(), w = .08 + .16 * rnd(), z = z0 + .04, d = Math.min(z1 - z0 - .06, .12 + .14 * rnd()); if (x + w > x1) break;
-      if (k < .4) F.box([x, y, z], [x + w, y + Math.min(room, .08 + .16 * rnd()), z + d], pick([MAT.paint, MAT.wood, MAT.tread]), paintC(), .008, { skip: 'y-' });
-      else if (k < .6) as(SURF.glass, () => bottle(F, x + .05, y, z + d * .5)); else if (k < .75) as(SURF.soft, () => { let b = x; for (let n = 0; n < 5; n++) { const t = .025 + .02 * rnd(); F.box([b, y, z], [b + t, y + Math.min(room, .17 + .06 * rnd()), z + .15], MAT.paint, paintC(), 0, { skip: 'y-' }); b += t + .003; } x = b - w; });
-      x += w + .03 + .12 * rnd(); }
-  };
+  const left = SETS[q0.type] || SETS[q0.zone] || SETS.transit, near = { used: 0, size, fine: f => into(3, f), as, SURF, leaves: (p, s) => fern(p, s), lit: q0.live && q0.lamps !== 'off' };
+  const clutter = (F, x0, x1, y, z0, z1, room) => leave(F, { x0, x1, y, z0, z1, room }, left, rnd, near);   // things left on a surface
   const metal = T.trim.map(x => x * .45 + .2), darkM = [.13, .13, .13];
   const lineSet = linesAt(i, j), has2 = ['water', 'coolant'].filter(s => lineSet?.[s]);   // pipes down a wall only where there is one to come from
   const pieces = makePieces({ poly: (...a) => into(3, () => poly(...a)), cell: [i, j], flow: has2.map(s => COLOURS[s]), T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt: fern, dead: shaftAt(i, j)?.stuck || !q0.live || !!look.must && q0.lamps === 'off' });
@@ -274,7 +272,7 @@ export function genRoom(i, j) {
           for (let k = 0; k < 3; k++) wbox(m - .1 + k * .07, m - .07 + k * .07, 1.88, 1.91, .19, k === 1 ? MAT.glow : MAT.paint, k === 1 ? [.7, .3, .06] : black, 0); wbox(m + .09, m + .12, 1.68, 1.82, .21, MAT.paint, black, .006);
         } else if (f < .72 && fits(m - W2, m + W2, 1.5, 2.3, .34)) { // shelf
           const q = ax === 0 ? (s > 0 ? 1 : 3) : (s > 0 ? 0 : 2), o = map(m, 0, .05), F = { box: null }, g = p => q === 0 ? [o[0] + p[0], p[1], o[2] + p[2]] : q === 1 ? [o[0] + p[2], p[1], o[2] - p[0]] : q === 2 ? [o[0] - p[0], p[1], o[2] - p[2]] : [o[0] - p[2], p[1], o[2] + p[0]];
-          F.box = (a, b, mt, c, bev, op) => { const p = g(a), r = g(b); box(p.map((v, e) => Math.min(v, r[e])), p.map((v, e) => Math.max(v, r[e])), mt, c, bev, op); }; F.tube = (p, ...a) => tube(p.map(g), ...a); F.m = g;
+          F.box = (a, b, mt, c, bev, op) => { const p = g(a), r = g(b); box(p.map((v, e) => Math.min(v, r[e])), p.map((v, e) => Math.max(v, r[e])), mt, c, bev, op); }; F.tube = (p, ...a) => tube(p.map(g), ...a); F.m = g; F.face = faceIn(g);
           F.box([-W2, 1.6, 0], [W2, 1.635, .27], T.wall === MAT.wood ? MAT.board : MAT.tread, grey.map(x => x * 1.2), .008); for (const x of [-W2 + .06, W2 - .09]) { F.box([x, 1.42, 0], [x + .03, 1.6, .03], MAT.paint, black, 0); F.box([x, 1.57, .03], [x + .03, 1.6, .22], MAT.paint, black, 0); } clutter(F, -W2, W2, 1.635, .02, .25, .4);
         } else if (f < .88 && has2.length && fits(m - .12, m + .2, .4, 3.7, .2)) { // two pipes with clamps
           for (const [d, r, c] of [[-.05, .035, [.75, .75, .75]], [.09, .05, has2.length ? COLOURS[has2[0]] : grey]]) { wtube([[m + d, .3, .12], [m + d, roof, .12]], r, d < 0 ? MAT.rust : MAT.paint, c); for (const y of [.8, 1.9, 3.1]) wbox(m + d - r - .012, m + d + r + .012, y, y + .04, .12 + r + .012, MAT.paint, black, .005); }

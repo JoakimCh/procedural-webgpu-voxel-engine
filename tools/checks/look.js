@@ -19,7 +19,12 @@ async function rotten(n, near) {
   aim(b.p, b.x, b.z); return done({ room: r.code, type: r.type, rot: +r.rot.toFixed(2), rooms: l.length });
 }
 const tops = q => { const out = []; for (let x = .8; x < 5.4; x += .5) for (let z = .8; z < 5.4; z += .5) { const h = E.raycast([q.x + x, 1.3, q.z + z], [0, -1, 0], 2); if (h && h.p[1] > .9 && h.p[1] < 1.15) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) out.push([1, h.p, h.p[0] + a * 1.3, h.p[2] + b * 1.3]); } return out; };
+// A rack, found as a block of its height, from in front; and a table or counter from close by.
+const racks = q => live.filter(o => o.k === 'block' && Math.abs(o.h - 1.85) < .02 && Math.abs(o.x - q.x - 3) < 3 && Math.abs(o.z - q.z - 3) < 3).flatMap(o => { const wide = o.hx > o.hz, s = wide ? Math.sign(q.z + 3 - o.z) : Math.sign(q.x + 3 - o.x); return [[1, [o.x, 1.25, o.z], o.x + (wide ? 0 : s * 1.35), o.z + (wide ? s * 1.35 : 0)]]; });
+const close = q => tops(q).map(([v, p, x, z]) => [v, p, p[0] + (x - p[0]) * .75, p[2] + (z - p[2]) * .75]);
 export const checks = {
+  // Small things on shelves and tables (js/things.js), by room.
+  kitchen: () => best('kitchen', 1, close), lab: () => best('lab', 1, close), workshop: () => best('workshop', 1, close), office: () => best('officer', 1, close), pharmacy: () => best('pharmacy', 1, racks), store: () => best('storage', 3, racks), parts: () => best('parts', 1, racks),
   rot: () => rotten(0), rot2: () => rotten(3), rot3: () => rotten(7), rotnear: () => rotten(0, true), rotnear2: () => rotten(3, true),
   ceiling: () => best('corridor', 37, q => [[1, [q.x + 1.7, 3.8, q.z + 1.7], q.x + 3.4, q.z + 3.8]]),
   corner: () => best('cabin', 5, q => [[1, [q.x + .3, 3.4, q.z + .3], q.x + 2.6, q.z + 2.6]]),

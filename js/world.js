@@ -240,7 +240,8 @@ export function genRoom(i, j) {
     as(SURF.soft, () => { flat(u, v, .262, c); if (q0.comfort > 2) { flat(u - .08, v - .08, .2628, g); flat(u - .11, v - .11, .2636, c.map(x => x * .8)); } for (let k = 0; k < (q0.comfort > 2 ? 3 : 1); k++) flat((u - .3) * (1 - k * .3), (v - .25) * (1 - k * .3), .2644 + k * .0008, k & 1 ? c : g.map(x => x * (.8 + .1 * k))); }); }
 
   // side: ax = axis the wall blocks, pl = its plane, s = direction into the room
-  const spots = [], flats = [], fungi = [];                                       // open panels: where there is something to mend
+  const spots = [], flats = [], fungi = [], hung = [];   // hung: what people put on the walls: [what, x, y, z, and the way it faces]
+                                       // open panels: where there is something to mend
   const carve = (a, b) => { const g = v => Math.round(v * 4); for (let z = g(a[2]); z < g(b[2]); z++) for (let y = g(a[1]); y < g(b[1]); y++) for (let x = g(a[0]); x < g(b[0]); x++) if (x >= 0 && z >= 0 && x < VR && z < VR) vox[(x + VR * (y + VY * z)) * 4 + 3] = 0; };
   // face: false for the hidden core of a thick wall, which is only voxels and the sides of its opening
   const wall = (ax, pl, s, type, lo, hi, owner, face = true, hole = null, whole = false) => { // hole: a hatch or a crawlway's mouth. whole: no panel may be missing
@@ -283,8 +284,8 @@ export function genRoom(i, j) {
         } else if (f < .88 && has2.length && fits(m - .12, m + .2, .4, 3.7, .2)) { // two pipes with clamps
           for (const [d, r, c] of [[-.05, .035, [.75, .75, .75]], [.09, .05, has2.length ? COLOURS[has2[0]] : grey]]) { wtube([[m + d, .3, .12], [m + d, roof, .12]], r, d < 0 ? MAT.rust : MAT.paint, c); for (const y of [.8, 1.9, 3.1]) wbox(m + d - r - .012, m + d + r + .012, y, y + .04, .12 + r + .012, MAT.paint, black, .005); }
         } else if (fits(m - .2, m + .2, 1.75, 2.1, .15)) { wbox(m - .2, m + .2, 1.8, 2.05, .06, MAT.paint, black, .008); wbox(m - .16, m + .16, 1.9, 1.96, .065, MAT.glow, [.08, .3, .26], 0); } // sign
-        if (size() < 20000) into(3, () => { let e = 0; const key = ax * 2 + (s > 0 ? 1 : 0) + Math.round(a0 * 40) * 4; hangOn(q0, a0, a1, f < .25 || f >= .5 || !narrow ? [[m - W2, m + W2]] : [], { box: (p, q, mt, c, bev) => { const u = map(...p), v = map(...q); box(u.map((x, k) => Math.min(x, v[k])), u.map((x, k) => Math.max(x, v[k])), mt, c, bev, { skip: 'xyz'[ax] + (s > 0 ? '-' : '+') }); },   // what people hung up
-          tube: (ps, w, n, mt, c) => tube(ps.map(p => map(...p)), w, n, mt, c), face: (ps, mt, c) => poly(ps.map(p => map(...p)), n, mt, c), fits: clear, fine: f => f(), soft: f => as(SURF.soft, f), lit: near.lit, r: () => H(i + D0 * 131, j, 31 + key, e++) }); });
+        if (size() < 15000) into(3, () => { let e = 0; const key = ax * 2 + (s > 0 ? 1 : 0) + Math.round(a0 * 40) * 4; hangOn(q0, a0, a1, f < .25 || f >= .5 || !narrow ? [[m - W2, m + W2]] : [], { box: (p, q, mt, c, bev) => { const u = map(...p), v = map(...q); box(u.map((x, k) => Math.min(x, v[k])), u.map((x, k) => Math.max(x, v[k])), mt, c, bev, { skip: 'xyz'[ax] + (s > 0 ? '-' : '+') }); },   // what people hung up
+          tube: (ps, w, n, mt, c) => tube(ps.map(p => map(...p)), w, n, mt, c), face: (ps, mt, c) => poly(ps.map(p => map(...p)), n, mt, c), fits: clear, fine: f => f(), soft: f => as(SURF.soft, f), lit: near.lit, r: () => H(i + D0 * 131, j, 31 + key, e++), note: (what, u, y) => { const p = map(u, y, 0); hung.push([what, i * RS + p[0], y, j * RS + p[2], n[0], n[2]]); } }); });
         if (T.wall !== MAT.wood && T.wall !== MAT.tile) into(3, () => { for (let k = 0; k < cnt; k++) for (const e of [.09, w - .09]) for (const y of [.52, 1.27, 1.53, 3.5]) { if (y > y1) continue; const a = a0 + k * w + e; wbox(a - .013, a + .013, y - .013, y + .013, y < 1.4 ? .08 : .055, MAT.paint, grey, 0); } }); // bolts
       }
     }
@@ -404,7 +405,7 @@ export function genRoom(i, j) {
       poly([[x - u[0] - v[0], y, z - u[2] - v[2]], [x + u[0] - v[0], y + .006, z + u[2] - v[2]], [x + u[0] + v[0], y + .012, z + u[2] + v[2]], [x - u[0] + v[0], y, z - u[2] + v[2]]], [0, 1, 0], kind < .5 ? T.wall : MAT.paint, c); }
   });
 
-  if (size() < 19000 && q0.type !== 'tram' && !hall?.down) into(3, () => { let n = 0; litter(q0, { poly, tube, as, SURF, fallen, wood: rot, r: () => H(i + D0 * 131, j, 23, n++), dirt: (x, z) => decay(i * RS + x, j * RS + z)[3],   // dice of its own, so the rest of the room stays as it was
+  if (size() < 17000 && q0.type !== 'tram' && !hall?.down) into(3, () => { let n = 0; litter(q0, { poly, tube, as, SURF, fallen, wood: rot, r: () => H(i + D0 * 131, j, 23, n++), dirt: (x, z) => decay(i * RS + x, j * RS + z)[3],   // dice of its own, so the rest of the room stays as it was
     free: (x, z, w) => { for (const [a, b] of [[0, 0], [w, 0], [-w, 0], [0, w], [0, -w]]) { const u = x + a, v = z + b; if (u < nx0 + .03 || v < nz0 + .03 || u > nx1 - .03 || v > nz1 - .03 || inWall(u, v) || vox[(Math.floor(u * 4) + VR * (1 + VY * Math.floor(v * 4))) * 4 + 3] || busy.some(([p, q]) => q[1] > .3 && p[1] < .5 && u > p[0] && u < q[0] && v > p[2] && v < q[2])) return false; } return !objs.some(o => o.y < .6 && Math.hypot(o.x - i * RS - x, o.z - j * RS - z) < w + Math.max(o.hx ?? KINDS[o.k].hx ?? .3, o.hz ?? KINDS[o.k].hz ?? .3)); } }); });
 
   // ---- signs: door plates, directions, wall markings
@@ -453,7 +454,7 @@ export function genRoom(i, j) {
   for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) { const u = (x + .5) * VR / FR, v = (z + .5) * VR / FR, a0 = Math.floor(u), b0 = Math.floor(v); let near = 16; if (!stands(a0, b0)) for (let b = b0 - 4; b <= b0 + 4; b++) for (let a = a0 - 4; a <= a0 + 4; a++) if (stands(a, b)) near = Math.min(near, Math.max(a - u, u - a - 1, 0) ** 2 + Math.max(b - v, v - b - 1, 0) ** 2);
     const o = (x + z * FR) * 4 + 3; field[o] = Math.min(255, field[o] * .72 + 150 * Math.max(0, 1 - Math.sqrt(near) / 4) ** 1.7); }
   let wet = 0; for (let k = 0; k < field.length; k += 4) wet = Math.max(wet, field[k] / 255);
-  return { i, j, d: D0, high, wet: wet > .27, gloss: T.floor === MAT.tile, ...pack(`room ${i},${j}`), vox: vox.buffer, base: base.buffer, objs, spots, flats, fungi, field: field.buffer, lamp: L, behind, drawn, lacks: must, ...words };
+  return { i, j, d: D0, high, wet: wet > .27, gloss: T.floor === MAT.tile, ...pack(`room ${i},${j}`), vox: vox.buffer, base: base.buffer, objs, spots, flats, fungi, hung, field: field.buffer, lamp: L, behind, drawn, lacks: must, ...words };
 }
 
 const doorColour = T => T.trim.map(x => x * .5 + .16);

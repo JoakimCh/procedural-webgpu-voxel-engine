@@ -31,7 +31,7 @@ export const checks = {
   // The cost of one setting without the luck of a walk: the same few places, pictures sent off without waiting, the time until the last is done.
   // Compare runs with --effects='{"shade":0}' and '{"shade":1}', by turns.
   async still() {
-    const out = { ok: true }, frame = () => { E.simulate(1 / 60); st.scale = E.G.qn === 'low' ? .5 : .8; E.frame(1 / 60); }, raf = window.requestAnimationFrame; st.tour = st.robots = st.animals = false;
+    const out = { ok: true, bits: E.G.half ? 16 : 32 }, frame = () => { E.simulate(1 / 60); st.scale = E.G.qn === 'low' ? .5 : .8; E.frame(1 / 60); }, raf = window.requestAnimationFrame; st.tour = st.robots = st.animals = false;
     window.requestAnimationFrame = f => raf.call(window, t => { if (f.name !== 'loop') f(t); else later = f; }); let later = null; await pause(200);
     try { for (const [t, n] of [['corridor', 3], ['mess', 0], ['cabin', 2], ['garden', 0]]) { const r = S().rooms.filter(r => r.type === t && r.lamps === 'on')[n]; if (!r) continue; await visit(r.d, r.x, r.z, Math.PI * .75); for (let k = 0; k < 120; k++) { frame(); if (k & 1) await E.G.qd(); } const a = []; for (let k = 0; k < 7; k++) { await E.G.qd(); const s = performance.now(); for (let q = 0; q < 12; q++) { frame(); if (q % 3 === 2) await pause(0); } await E.G.qd(); a.push((performance.now() - s) / 12); } out[t] = +a.sort((x, y) => x - y)[3].toFixed(2); } }
     finally { window.requestAnimationFrame = raf; if (later) raf.call(window, later); } return out;

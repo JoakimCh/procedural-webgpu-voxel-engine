@@ -104,7 +104,7 @@ export function genRoom(i, j) {
   };
   const { vert, poly, box, tube, blade, as, into, use, shift, pack, size } = mesher(stamp);
   const green = () => { const h = rnd(); return [.16 + .22 * h, .34 + .2 * rnd(), .07 + .06 * h]; };
-  const fern = (p, s) => { if (size() > 19000) return; const n = 7 + Math.floor(rnd() * 5), o = rnd() * 6; for (let k = 0; k < n; k++) blade(p, o + k / n * 6.283 + rnd() * .4, s * (.6 + .5 * rnd()), .045 * (.7 + s), s * (.7 + .6 * rnd()), green(), s * (.5 + .5 * rnd())); };
+  const fern = (p, s) => { if (size() > 22000) return; const n = 7 + Math.floor(rnd() * 5), o = rnd() * 6; for (let k = 0; k < n; k++) blade(p, o + k / n * 6.283 + rnd() * .4, s * (.6 + .5 * rnd()), .045 * (.7 + s), s * (.7 + .6 * rnd()), green(), s * (.5 + .5 * rnd())); };
 
   // ---- shell
   // A wall belongs to the cell on its far side. At the hull there is no such cell: then this one holds it, and ends 25 cm sooner.

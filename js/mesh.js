@@ -2,7 +2,7 @@
 import { SURF } from './surfaces.js';
 
 export const STRIDE = 20;                 // bytes per vertex
-export const MAXV = 24000, MAXI = 46000;  // budget per room in the shared buffers
+export const MAXV = 27000, MAXI = 54000;  // budget per room in the shared buffers
 export const RUN = 32;                    // triangles per box, see raycast.js
 // materials: texture layers, then special cases
 export const MAT = { paint: 0, rust: 1, tread: 2, tile: 3, wood: 4, conc: 5, leaf: 6, cloth: 7, china: 8, board: 9, glow: 15 };

@@ -161,7 +161,7 @@ export function genRoom(i, j) {
   const clutter = (F, x0, x1, y, z0, z1, room, what = left) => leave(F, { x0, x1, y, z0, z1, room }, what, rnd, near);   // things left on a surface
   const metal = T.trim.map(x => x * .45 + .2), darkM = [.13, .13, .13];
   const lineSet = linesAt(i, j), has2 = ['water', 'coolant'].filter(s => lineSet?.[s]);   // pipes down a wall only where there is one to come from
-  const pieces = makePieces({ poly: (...a) => into(3, () => poly(...a)), cell: [i, j], flow: has2.map(s => COLOURS[s]), T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt: fern, dead: shaftAt(i, j)?.stuck || !q0.live || !!look.must && q0.lamps === 'off' });
+  const pieces = makePieces({ poly: (...a) => into(3, () => poly(...a)), cell: [i, j], flow: has2.map(s => COLOURS[s]), T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt: fern, vigil: q0.vigil, dead: shaftAt(i, j)?.stuck || !q0.live || !!look.must && q0.lamps === 'off' });
   const must = [...look.must?.[((i - q0.x) + (j - q0.z) * q0.w) % look.must.length] || []];   // still to be placed in this cell
   if (q0.camp && (i - q0.x) + (j - q0.z) * q0.w < 2) must.push('camp');   // beds on the floor, where people stayed on
   const tints = { locker: T.trim.map(x => x * .7 + .55), cabinet: T.trim.map(x => x * .7 + .6), drawers: T.trim.map(x => x * .6 + .65) }, full = look.full ?? .85, noWall = [types.x0 === GAP, types.x1 === GAP, types.z0 === GAP, types.z1 === GAP];

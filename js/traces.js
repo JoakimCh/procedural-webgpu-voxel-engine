@@ -2,7 +2,7 @@
 // made for the escape pods and dropped things on the way, and that others stayed on in a few rooms and counted the days. It is part of the plan, so
 // a note that names a place is always right, and it leads there. It gives:
 //   P.traces   things lost on the way: { d, i, j, x, z, yaw, what }, what is one of THINGS (things.js) or 'case', an object
-//   r.names    the family name and first names of whoever had a cabin        r.camp   its number, for a room people stayed on in
+//   r.names    the family name and first names of whoever had a cabin        r.camp   its number, for a room people stayed on in; r.vigil: the last of them
 //   labels     for signs.js: name plates, paper notes and what was painted on the walls
 import { NEXT } from './crawl.js';
 import { DOOR } from './ship.js';
@@ -21,6 +21,7 @@ export function traces(P, rnd) {
 
   // Those who stayed: a few rooms with beds on the floor, and on the wall the day they had counted to.
   const camps = []; for (const t of CAMPS) { const r = rooms.find(r => r.type === t && doors.has(r.id) && r.state !== 'flooded' && r.state !== 'burnt'); if (!r || camps.length > 3) continue; r.camp = camps.push(r); }
+  if (camps.length) camps.at(-1).vigil = true;   // there a lantern still burns
   const SAID = [['STILL NO SIGNAL'], ['WE HEAR THEM IN THE DUCTS'], ['THE LIGHTS ANSWER US'], ['TOMORROW WE TRY THE BRIDGE']]; let day = 20;
   for (const r of camps) { day += 9 + Math.floor(rnd() * 40); r.days = day; let done = false; for (let x = r.x; x < r.x + r.w && !done; x++) for (let z = r.z; z < r.z + r.h && !done; z++) for (let k = 0; k < 4 && !done; k++) { const [u, v] = NEXT[k], o = own(x + u, z + v, r.d); if (o < 0 || o === r.id || P.doors.some(q => q.d === r.d && q.ax === k >> 1 && q.x === x - (k === 0) && q.z === z - (k === 2))) continue; done = true; label('scrawl', x, z, r.d, k, 2.35, 3, [{ t: `DAY ${day}`, s: 1.6 }, ...SAID[r.camp - 1].map(t => ({ t }))], 'On the wall: ', { big: .13, room3: 3 }); } }
 

@@ -1,9 +1,10 @@
 // Speed as the player gets it: the page's own loop, in real time. For real devices (tools/device.mjs); a software GPU says nothing.
 import { E, st, cam, keys, S, visit, pause, label } from './kit.js';
 import { tram, go } from '../../js/tram.js';
-// By the screen's clock, the time a frame is given. When the callback happens to run says how busy the page was, not what was seen.
-async function frames(ms) { const a = [], s = []; let run = true, l = 0; requestAnimationFrame(function f(n) { if (l) a.push(n - l); s.push(st.scale); l = n; if (run) requestAnimationFrame(f); }); await pause(ms); run = false; const mean = a.reduce((x, y) => x + y, 0) / a.length, o = [...a].sort((x, y) => x - y), gpu = Object.values(E.info.gpu).reduce((x, y) => x + y, 0);
-  return { ok: a.length > 10, fps: +(1000 / mean).toFixed(1), 'at 60': Math.round(100 * a.filter(x => x < 20).length / a.length) + '%', 'slowest 1%': Math.round(o[Math.floor(o.length * .99)]) + ' ms', resolution: +(s.reduce((x, y) => x + y, 0) / s.length).toFixed(2), 'gpu ms': +gpu.toFixed(1) }; }
+// Only pictures that were really drawn count: with the GPU behind, the screen still asks for one on time, but the page lets it pass (loop()).
+// Times are the screen's, not when the page got round to it.
+async function frames(ms) { const a = [], s = []; let run = true, l = 0, drawn = st.frame, t0 = 0, asked = 0; requestAnimationFrame(function f(n) { t0 ||= n; asked++; if (st.frame !== drawn) { drawn = st.frame; if (l) a.push(n - l); l = n; s.push(st.scale); } if (run) requestAnimationFrame(f); }); await pause(ms); run = false; const mean = a.reduce((x, y) => x + y, 0) / a.length, o = [...a].sort((x, y) => x - y), gpu = Object.values(E.info.gpu).reduce((x, y) => x + y, 0);
+  return { ok: a.length > 10, fps: +(1000 / mean).toFixed(1), 'at 60': Math.round(100 * a.filter(x => x < 20).length / a.length) + '%', 'slowest 1%': Math.round(o[Math.floor(o.length * .99)]) + ' ms', resolution: +(s.reduce((x, y) => x + y, 0) / s.length).toFixed(2), 'gpu ms': +gpu.toFixed(1), asked: +(asked / (l - t0) * 1000).toFixed(1) }; }
 export const live = true;   // needs the page's own loop
 export const checks = {
   async tour() { st.tour = true; await pause(2000); return frames(25000); },
@@ -25,7 +26,7 @@ export const checks = {
   // The same walk at fixed resolutions, to see where frames really start to come late. Compare with what the game picks for itself.
   async steps() {
     const { G } = E, out = {}; let want = 1; const { tourStart } = await import('../../js/game.js'), low = G.Qs.minScale, hold = setInterval(() => { st.scale = want; }, 4); G.Qs.minScale = .2; st.tour = true;
-    try { for (want of [1, .9, .8, .7, .6, .5]) { tourStart(7); await pause(2500); const r = await frames(7000); out[want] = [r['at 60'], r['slowest 1%'], r['gpu ms']]; } } finally { clearInterval(hold); G.Qs.minScale = low; } return { ok: true, 'by resolution, on time, slowest 1%, gpu ms': out };
+    try { for (want of [1, .9, .8, .7, .6, .5]) { tourStart(7); await pause(2500); const r = await frames(7000); out[want] = [r.fps, r['at 60'], r['slowest 1%'], r['gpu ms']]; } } finally { clearInterval(hold); G.Qs.minScale = low; } return { ok: true, 'by resolution, fps drawn, on time, slowest 1%, gpu ms': out };
   },
   async decks() { st.tour = false; const o = { ok: true }; for (const type of ['garden', 'cryo', 'bridge']) { const c = S().rooms.find(r => r.type === type); if (!c) continue; const t = performance.now(); await visit(c.d, c.x, c.z); o[type] = Math.round(performance.now() - t) + ' ms'; await pause(800); } return o; },
 };

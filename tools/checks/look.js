@@ -26,7 +26,11 @@ const tops = q => { const out = []; for (let x = .8; x < 5.4; x += .5) for (let 
 // A rack, found as a block of its height, from in front; and a table or counter from close by.
 const racks = q => live.filter(o => o.k === 'block' && Math.abs(o.h - 1.85) < .02 && Math.abs(o.x - q.x - 3) < 3 && Math.abs(o.z - q.z - 3) < 3).flatMap(o => { const wide = o.hx > o.hz, s = wide ? Math.sign(q.z + 3 - o.z) : Math.sign(q.x + 3 - o.x); return [[1, [o.x, 1.25, o.z], o.x + (wide ? 0 : s * 1.35), o.z + (wide ? s * 1.35 : 0)]]; });
 const close = q => tops(q).map(([v, p, x, z]) => [v, p, p[0] + (x - p[0]) * .75, p[2] + (z - p[2]) * .75]);
+// The nth piece with a fixed place of one kind, seen from its front, or up close; what: only those that sell this.
+async function piece(name, n = 0, far = 3.4, side = 1.1) { calm(); st.flash = false; document.head.append(hide); const all = E.deck.S.fittings.items.filter(f => f.piece === name && f.live !== false), f = all[n % all.length]; if (!f) return { ok: false, why: 'none' };
+  await visit(f.d, f.i, f.j); const [u, v] = [[0, 1], [1, 0], [0, -1], [-1, 0]][f.q], p = [f.x + u * .7, 1.35, f.z + v * .7]; aim(p, f.x + u * far + v * side, f.z + v * far - u * side); return done({ sells: f.sells, at: [f.i, f.j, f.d].join() }); }
 export const checks = {
+  kiosk: () => piece('kiosk'), kiosk2: () => piece('kiosk', 1), kiosk3: () => piece('kiosk', 4, 2.2, .5), vending: () => piece('vending', 0, 2.2, .7), shop: () => best('shop', 1, racks), shop2: () => best('shop', 3, close),
   ...Object.fromEntries(['engineering', 'cargo', 'living', 'medical', 'life', 'command'].map(k => ['way' + k, () => hall(k)])), side: () => hall('living', true), sidework: () => hall('engineering', true),
   // Small things on shelves and tables (js/things.js), by room.
   kitchen: () => best('kitchen', 1, close), lab: () => best('lab', 1, close), workshop: () => best('workshop', 1, close), office: () => best('officer', 1, close), pharmacy: () => best('pharmacy', 1, racks), store: () => best('storage', 3, racks), parts: () => best('parts', 1, racks),

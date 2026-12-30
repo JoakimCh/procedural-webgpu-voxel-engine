@@ -157,8 +157,8 @@ export function genRoom(i, j) {
   const pick = a => a[Math.floor(rnd() * a.length)], paintC = () => pick([[.6, .2, .08], [.16, .3, .42], [.62, .5, .12], [.34, .42, .36], [.5, .48, .44]]);
   const lid = (p, w, c) => { const q = []; for (let k = 0; k < 7; k++) q.push([p[0] + Math.cos(k / 7 * 6.2832) * w, p[1], p[2] + S(k / 7 * 6.2832) * w]); poly(q, [0, 1, 0], MAT.paint, c); };
   const bottle = (F, x, y, z) => { const h = .12 + .12 * rnd(), c = paintC(), w = .03 + .02 * rnd(); F.tube([[x, y, z], [x, y + h, z]], w, 7, MAT.paint, c); lid(F.m([x, y + h, z]), w, c.map(v => v * .8)); F.tube([[x, y + h, z], [x, y + h + .05, z]], w * .4, 6, MAT.paint, c); lid(F.m([x, y + h + .05, z]), w * .4, [.12, .12, .12]); };
-  const left = SETS[q0.type] || SETS[q0.section], near = { used: 0, size, fine: f => into(3, f), as, SURF, leaves: (p, s) => fern(p, s), lit: q0.live && q0.lamps !== 'off' };
-  const clutter = (F, x0, x1, y, z0, z1, room) => leave(F, { x0, x1, y, z0, z1, room }, left, rnd, near);   // things left on a surface
+  const left = SETS[q0.kind] || SETS[q0.type] || SETS[q0.section], near = { used: 0, size, fine: f => into(3, f), as, SURF, leaves: (p, s) => fern(p, s), lit: q0.live && q0.lamps !== 'off' };
+  const clutter = (F, x0, x1, y, z0, z1, room, what = left) => leave(F, { x0, x1, y, z0, z1, room }, what, rnd, near);   // things left on a surface
   const metal = T.trim.map(x => x * .45 + .2), darkM = [.13, .13, .13];
   const lineSet = linesAt(i, j), has2 = ['water', 'coolant'].filter(s => lineSet?.[s]);   // pipes down a wall only where there is one to come from
   const pieces = makePieces({ poly: (...a) => into(3, () => poly(...a)), cell: [i, j], flow: has2.map(s => COLOURS[s]), T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt: fern, dead: shaftAt(i, j)?.stuck || !q0.live || !!look.must && q0.lamps === 'off' });
@@ -178,7 +178,7 @@ export function genRoom(i, j) {
   for (let n = 0; n < 4 && !hall?.down; n++) {   // nothing stands on a walkway
     const cx = n & 1, cz = n >> 1, freeX = noWall[cx], freeZ = noWall[2 + cz], X = freeX ? (cx ? 5.4 : .6) : cx ? nx1 - .12 : nx0 + .12, Z = freeZ ? (cz ? 5.4 : .6) : cz ? nz1 - .12 : nz0 + .12, sx = cx ? -1 : 1, sz = cz ? -1 : 1;
     if (narrow && (!deep[cx] && !deep[2 + cz] || mouths[cx] || mouths[2 + cz])) continue;            // the corner of a crossing is solid, and nothing stands where a crawlway comes out
-    if (fitsAt(i, j).some(f => f.piece === 'mains' ? freeX || freeZ : narrow && f.x - i * RS > 3 === !!cx && f.z - j * RS > 3 === !!cz)) continue;   // nothing in front of what hangs on this end of the wall
+    if (fitsAt(i, j).some(f => f.piece === 'mains' ? freeX || freeZ : (narrow || f.piece === 'kiosk' || f.piece === 'vending') && f.x - i * RS > 3 === !!cx && f.z - j * RS > 3 === !!cz)) continue;   // nothing in front of what hangs on this end of the wall
     const roomOn = (t, tall, less = 0) => (t === ARCH ? .62 : t === DOOR ? 1.68 : t === WIN ? (tall ? .5 : 1.9) : 2.2) - less, lessX = narrow ? (cx ? 6 - X : X) - .37 : 0, lessZ = narrow ? (cz ? 6 - Z : Z) - .37 : 0; // free wall before the opening begins
     const settle = (w, d, h) => { const lx = roomOn(cz ? types.z1 : types.z0, h > .8, lessX), lz = roomOn(cx ? types.x1 : types.x0, h > .8, lessZ), a = !freeZ && (!narrow || deep[2 + cz]) && w <= lx && (d <= lz || narrow && !deep[cx]), b = !freeX && (!narrow || deep[cx]) && w <= lz && (d <= lx || narrow && !deep[2 + cz]);
       if (freeX && freeZ) { if (w > 2.2 || d > 2.2) return null; const q = look.isle ? H(q0.id, 40) < .5 ? 0 : 2 : 0; return { x: cx ? 4.55 : 1.55, z: (cz ? 4.5 : 1.5) + (q ? d : -d) / 2, q }; }   // no wall near: it stands free, in rows with its like

@@ -84,3 +84,20 @@ Switched off one at a time, rotten mess hall: rot 57.7 to 58.4 fps on the phone 
 **Tried and taken out:** reading one stored size of a picture instead of blending two. `headroom` shows such reads 5 to 7 times cheaper by themselves, but in the game GPU times stayed the same on all three devices.
 
 Memory: the tablet has 4 GB, shared with the GPU, with about 1.6 GB available while the game runs. 768 MB of extra textures fitted on every device, which is where the test stops.
+
+## Build 39, against Build 38
+
+From here on versions are compared with `tools/duel.mjs`: runs in the order A B B A, and the chance that the difference is luck. Milliseconds a picture at a fixed resolution, 4 runs each.
+
+| | Build 38 | Build 39 | |
+|---|---|---|---|
+| Galaxy A26, medium | 12.4 | 15.2 | a real difference; lamp shadows are about 2.2 of the 2.9 ms |
+| Lenovo TB310FU, low | 22.9 | 22.6 | could be luck; lamp shadows are off on low |
+
+Walks: A26 on low 59.9 (tour) and 60 fps (great hall), on medium 56.0 and 54.8 at resolution .92 and .84. TB310FU on low 41.6 and 36.2 at .52 and .50. Intel gen 9 on high 60 and 59.8. One run each, before kiosks were added.
+
+Lamp shadows on low on the tablet would cost about 2 ms with one read, 4 to 5 with four (single runs).
+
+**Tried and taken out:**
+- Looking up a lamp's shadow per corner instead of per pixel: slower on the phone (18.6 against 13.9 ms, a real difference). Eight more numbers handed from corners to pixels cost 3 to 5 ms there.
+- Uploading in the way of Lost in Deep Space: no gain.

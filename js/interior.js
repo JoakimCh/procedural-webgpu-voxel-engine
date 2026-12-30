@@ -20,6 +20,14 @@ export const THEMES = [
   { wall: MAT.paint, wc: [.68, .62, .52], floor: MAT.wood, fc: [.46, .37, .29], trim: [.36, .28, .2], lamp: [1, .78, .54] },      // home: painted plates, but a wooden floor
   { wall: MAT.wood, wc: [.46, .3, .2], floor: MAT.wood, fc: [.32, .21, .14], trim: [.5, .38, .16], lamp: [1, .7, .42] },          // senior: dark panels and brass
   { wall: MAT.tile, wc: [.62, .6, .54], floor: MAT.tile, fc: [.2, .22, .24], trim: [.5, .38, .16], lamp: [1, .82, .6] },         // private bathroom: cream tiles over dark ones
+  // Corridors, by the part of the ship they run through. Their doors are those of theme 0, so they have to come last. dim: how bright the lamps are
+  { door: 0, wall: MAT.paint, wc: [.44, .41, .38], floor: MAT.tread, fc: [.38, .37, .36], trim: [.55, .2, .08], lamp: [1, .92, .76], dim: 1.15 },    // engineering: dark, bare and harsh
+  { door: 0, wall: MAT.conc, wc: [.6, .57, .52], floor: MAT.conc, fc: [.44, .43, .4], trim: [.75, .56, .1], lamp: [1, .84, .6] },                    // cargo: concrete
+  { door: 0, wall: MAT.paint, wc: [.7, .63, .52], floor: MAT.wood, fc: [.46, .36, .28], trim: [.36, .28, .2], lamp: [1, .74, .46], dim: .9 },        // living: cream and boards, soft light
+  { door: 0, wall: MAT.tile, wc: [.74, .79, .77], floor: MAT.conc, fc: [.5, .55, .54], trim: [.2, .36, .36], lamp: [.84, .96, 1], dim: 1.1 },       // medical: white tiles, cold light
+  { door: 0, wall: MAT.paint, wc: [.56, .65, .52], floor: MAT.conc, fc: [.4, .41, .36], trim: [.28, .46, .24], lamp: [.95, 1, .82] },                // life: green
+  { door: 0, wall: MAT.paint, wc: [.34, .47, .5], floor: MAT.tread, fc: [.44, .45, .46], trim: [.65, .62, .55], lamp: [1, .8, .58], dim: .9 },       // command: dark blue-green
+  { door: 0, wall: MAT.wood, wc: [.58, .46, .36], floor: MAT.cloth, fc: [.36, .13, .1], trim: [.36, .28, .2], lamp: [1, .68, .38], dim: .6 },        // a side corridor between homes: wood, carpet and little light
 ];
 const WAYS = 0, CLEAN = 1, LIVING = 2, CARGO = 3, COMMAND = 4, ENGINE = 5, GROW = 6, COLD = 7, CREW = 8, HOME = 9, SENIOR = 10, BATH = 11;
 
@@ -46,7 +54,13 @@ export const LOOKS = {
   engines: { t: ENGINE, corner: ['machine', 'switch'], wall: ['pipes', 'pipes', 'switch'], isle: ['engine'], full: 1 }, reactor: { t: ENGINE, corner: ['switch', 'machine'], wall: ['pipes', 'switch'], isle: ['engine', 'vat'], full: 1 }, control: { t: COMMAND, corner: ['console', 'switch', 'locker'], wall: ['console', 'switch'], isle: ['console'], full: 1 }, switchgear: { t: ENGINE, corner: ['switch'], wall: ['switch'], isle: ['switch'], full: 1 }, workshop: { t: ENGINE, corner: ['table', 'rack', 'machine', 'drawers'], wall: ['rack', 'table'], isle: ['table', 'machine'], full: 1 }, janitor: { t: ENGINE, corner: ['sink', 'rack', 'drums', 'cabinet'], wall: ['rack'], full: 1 }, heating: { t: ENGINE, corner: ['vat', 'machine'], wall: ['pipes'], full: 1 }, vent: { t: ENGINE, corner: ['machine', 'switch'], wall: ['pipes'], full: 1 }, tools: { t: ENGINE, corner: ['rack', 'drawers', 'cabinet'], wall: ['rack'], full: 1 }, parts: { t: ENGINE, corner: ['rack', 'crates'], wall: ['rack'], full: 1 },
   cryo: { t: COLD, corner: ['pod', 'pod', 'switch'], wall: ['pod'], isle: ['pod'], full: 1 }, revival: { t: CLEAN, corner: ['medbed', 'cabinet', 'locker'], wall: ['medbed'], full: 1 }, cryocontrol: { t: COLD, corner: ['console', 'servers'], wall: ['console'], full: 1 }, shelter: { t: CARGO, corner: ['bunkbed', 'crates', 'sink', 'drums'], wall: ['bunkbed', 'rack'], isle: ['bunkbed', 'bench'], full: 1 }, cold: { t: COLD, corner: ['crates', 'rack'], wall: ['rack'], isle: ['stack'], full: 1 }, lockers: { t: CARGO, corner: ['locker', 'locker', 'bench'], wall: ['locker', 'bench'], full: 1 }, hangar: { t: CARGO, corner: ['crates', 'drums'], wall: ['pipes', 'rack'], isle: ['stack', 'drums'], full: .3 },
 };
-export const lookOf = r => LOOKS[r.type] || LOOKS[r.zone];
+// Corridors take after the part of the ship they run through; a side corridor is a smaller, dimmer, emptier version of it.
+const way = (t, corner, wall, more) => ({ t, corner, wall, full: .3, ...more }), W0 = 12, HALLS = {
+  engineering: way(W0, ['drums', 'locker', 'rack', 'crates'], ['pipes', 'pipes', 'pipes', 'rack']), cargo: way(W0 + 1, ['crates', 'drums', 'crates', 'rack'], ['pipes', 'rack', 'crates'], { full: .36 }),
+  living: way(W0 + 2, ['planter', 'bench', 'cabinet', 'books', 'planter'], ['painting', 'bench', 'painting', 'mirror']), medical: way(W0 + 3, ['bench', 'cabinet', 'medbed', 'locker'], ['bench', 'rack', 'mirror']),
+  life: way(W0 + 4, ['planter', 'planter', 'drums', 'bench'], ['pipes', 'bench', 'rack']), command: way(W0 + 5, ['locker', 'planter', 'bench', 'cabinet'], ['pipes', 'bench', 'painting']) }, SIDES = Object.fromEntries(Object.entries(HALLS).map(([k, L]) => [k, { ...L, full: .2, dim: .7 }]));
+SIDES.living = way(W0 + 6, ['planter', 'cabinet', 'drawers'], ['painting', 'mirror'], { full: .35 });
+export const lookOf = r => r.type === 'corridor' ? (r.lane ? SIDES : HALLS)[r.section] || LOOKS.corridor : LOOKS[r.type] || LOOKS[r.zone];
 
 // The pieces themselves: width along the wall, depth, height, and how to build one. F: the piece's own frame, x along the wall, z out into the room.
 export const makePieces = ({ poly, cell, flow, T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt, dead }) => { const S = Math.sin, P = MAT.paint, soft = c => c.map(x => x * (.75 + .3 * rnd())), cloth = () => soft(pick([[.45, .16, .1], [.16, .28, .36], [.4, .38, .3], [.3, .34, .2], [.5, .42, .28]])), white = [.68, .7, .68]; return {

@@ -211,6 +211,8 @@ The large ducts are real spaces: `world.js` cuts them out of the voxels like the
 ### Colours and floor strips
 `ZONE_COLOURS` in `js/ship.js` is the ship's only colour code. Every room has a `section`; corridors and halls take that of the district they run through. Wall bands wear the colour of where you are, a door frame that of what lies behind it (the far view too), and the maps use the same table.
 
+Corridors take after the part of the ship they run through (`HALLS` in `js/interior.js`): dark bare plates and hard light near engineering, concrete by the holds, cream walls and floorboards among the homes, white tiles by the wards. Side corridors (`SIDES`) are dimmer, and between homes they have wood and carpet. `lookOf()` is the only place that decides, so walls, floors, lamps, furniture, small things and the far view all follow. Doors keep the look of theme 0.
+
 `js/trails.js` plans the painted strips: from every lift and stairway within 18 cells of a surgery, sickbay, lab or morgue, along `routes()`, the same ways the signs point. Each has its own lane, so strips lie side by side and stay in place from cell to cell. `tools/built.mjs` follows every piece; `tools/checks/trails.js` walks them.
 
 ### Comfort by rank

@@ -23,9 +23,9 @@ export const THEMES = [
   // Corridors, by the part of the ship they run through. Their doors are those of theme 0, so they have to come last. dim: how bright the lamps are
   { door: 0, wall: MAT.paint, wc: [.44, .41, .38], floor: MAT.tread, fc: [.38, .37, .36], trim: [.55, .2, .08], lamp: [1, .92, .76], dim: 1.15 },    // engineering: dark, bare and harsh
   { door: 0, wall: MAT.conc, wc: [.6, .57, .52], floor: MAT.conc, fc: [.44, .43, .4], trim: [.75, .56, .1], lamp: [1, .84, .6] },                    // cargo: concrete
-  { door: 0, wall: MAT.paint, wc: [.7, .63, .52], floor: MAT.wood, fc: [.46, .36, .28], trim: [.36, .28, .2], lamp: [1, .74, .46], dim: .9 },        // living: cream and boards, soft light
+  { door: 0, wall: MAT.paint, wc: [.7, .63, .52], floor: MAT.wood, fc: [.46, .36, .28], trim: [.36, .28, .2], lamp: [1, .82, .6] },                 // living: cream and boards, soft light
   { door: 0, wall: MAT.tile, wc: [.74, .79, .77], floor: MAT.conc, fc: [.5, .55, .54], trim: [.2, .36, .36], lamp: [.84, .96, 1], dim: 1.1 },       // medical: white tiles, cold light
-  { door: 0, wall: MAT.paint, wc: [.56, .65, .52], floor: MAT.conc, fc: [.4, .41, .36], trim: [.28, .46, .24], lamp: [.95, 1, .82] },                // life: green
+  { door: 0, wall: MAT.paint, wc: [.62, .65, .57], floor: MAT.conc, fc: [.41, .41, .37], trim: [.28, .46, .24], lamp: [1, .97, .84] },              // life: green
   { door: 0, wall: MAT.paint, wc: [.34, .47, .5], floor: MAT.tread, fc: [.44, .45, .46], trim: [.65, .62, .55], lamp: [1, .8, .58], dim: .9 },       // command: dark blue-green
   { door: 0, wall: MAT.wood, wc: [.58, .46, .36], floor: MAT.cloth, fc: [.36, .13, .1], trim: [.36, .28, .2], lamp: [1, .68, .38], dim: .6 },        // a side corridor between homes: wood, carpet and little light
 ];

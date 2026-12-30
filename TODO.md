@@ -40,7 +40,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] What that costs, measured again with drawn frames: about one frame per second or less
 - [x] Close-up detail on low too, if the tablet can afford it
 - [x] Finer detail up close, with the new materials: scratches, brushed metal, wood grain, threads in cloth; fading in near you so that distance costs nothing
-- [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
+- [x] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
 - [x] Toilets and showers: stalls and shower cabins to walk into, urinals, toilets in every part of the ship, a private one for senior officers
 - [x] Rotten wood that splits and crumbles, furniture wood without floorboard joints, porcelain without tile joints
 - [x] Small things by the kind of room, on shelves, tables and counters

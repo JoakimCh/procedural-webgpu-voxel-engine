@@ -63,7 +63,7 @@ export function crawl(P, rnd) {
 // AIR DUCTS you can get into. A duct is as large as the number of rooms it serves asks for: from CRAWL rooms on it is a box under the
 // ceiling with room for a person lying down. It leaves the air plant through the fan in its wall, has
 // grilles to drop out of, and fire dampers where a bulkhead can cut it off. Smaller ones, and those with no way in, are drawn flat by lines.js.
-export const CRAWL = 14, DUCT = [3.5, 4.25], DUCT_FLOOR = 3.25, DUCT_ROOF = 3.75, MOUTH = 4, GRILLE = 8;   // bits of a cell: 0..3 it goes on to that side, MOUTH + k: it opens into this room through that wall, GRILLE: in its floor
+export const CRAWL = 8, DUCT = [3.5, 4.25], DUCT_FLOOR = 3.25, DUCT_ROOF = 3.75, MOUTH = 4, GRILLE = 8;   // bits of a cell: 0..3 it goes on to that side, MOUTH + k: it opens into this room through that wall, GRILLE: in its floor
 export function ductBoxes(bits) { // the space inside, like crawlBoxes()
   const out = [], [p, q] = DUCT, put = (x0, x1, z0, z1) => out.push([[x0, DUCT_FLOOR, z0], [x1, DUCT_ROOF, z1]]);
   if (bits & 3) put(bits & 1 ? 0 : p, bits & 2 ? 6 : q, p, q); if (bits & 12) put(p, q, bits & 4 ? 0 : p, bits & 8 ? 6 : q);

@@ -440,6 +440,10 @@ export function genRoom(i, j) {
   // ---- pack
   const field = new Uint8Array(FR * FR * 4);
   for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) decay(i * RS + (x + .5) * RS / FR, j * RS + (z + .5) * RS / FR).forEach((v, e) => field[(x + z * FR) * 4 + e] = v * 255);
+  // Dirt gathers where nobody walks: along walls and around whatever stands on the floor, as the blocks of the light say, thinning out over half a metre.
+  const stands = (a, b) => a < 0 || b < 0 || a >= VR || b >= VR ? 0 : vox[(a + VR * (1 + VY * b)) * 4 + 3];
+  for (let z = 0; z < FR; z++) for (let x = 0; x < FR; x++) { const u = (x + .5) * VR / FR, v = (z + .5) * VR / FR, a0 = Math.floor(u), b0 = Math.floor(v); let near = 4; if (!stands(a0, b0)) for (let b = b0 - 2; b <= b0 + 2; b++) for (let a = a0 - 2; a <= a0 + 2; a++) if (stands(a, b)) near = Math.min(near, Math.max(a - u, u - a - 1, 0) ** 2 + Math.max(b - v, v - b - 1, 0) ** 2);
+    const o = (x + z * FR) * 4 + 3; field[o] = Math.min(255, field[o] * .72 + 150 * Math.max(0, 1 - Math.sqrt(near) / 2) ** 1.6); }
   let wet = 0; for (let k = 0; k < field.length; k += 4) wet = Math.max(wet, field[k] / 255);
   return { i, j, d: D0, high, wet: wet > .27, gloss: T.floor === MAT.tile, ...pack(`room ${i},${j}`), vox: vox.buffer, base: base.buffer, objs, spots, flats, fungi, field: field.buffer, lamp: L, behind, drawn, lacks: must, ...words };
 }

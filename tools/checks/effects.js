@@ -16,5 +16,6 @@ export const checks = {
     const q = E.G.qn, e = EFFECTS.find(e => e.key === 'res'), o = (e.at[['low', 'medium', 'high'].indexOf(q)] + 1) % 3, a = await apply(() => { pick('fine', 0); pick('fine', 1); pick('res', o); }), now = describe(), px = E.G.Qs.pixels;
     const b = await apply(() => { pick('res', (o + 1) % 3); pick('res', o); }), c = await reset(); return { ok: a.told && a.again && a.frames > 5 && px === e.levels[o][1].pixels && !b.again && c.again && describe() === q && !a.err && !c.err, a, now, b, c };
   },
+  async shown() { openMenu('settings'); pick('shine', 0); $('fx').scrollIntoView(); await pause(300); const over = [...document.querySelectorAll('#fx label')].filter(l => l.scrollWidth > l.clientWidth).length; return { ok: !over, over }; },   // for its picture
   async all() { const bad = [], n = Math.max(...EFFECTS.map(e => e.levels.length)); for (let v = 0; v < n; v++) { const r = await apply(() => { for (const e of EFFECTS) pick(e.key, Math.min(v, e.levels.length - 1)); }); if (r.err || r.frames < 5) bad.push([v, r]); } await reset(); return { ok: !bad.length, bad, sets: n }; },
 };

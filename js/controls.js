@@ -1,6 +1,6 @@
 // Touch, mouse, keyboard and buttons.
 import { showEffects } from './effects.js';
-import { tab, closeMenu } from './menu.js';
+import { tab } from './menu.js';
 import { showMini } from './minimap.js';
 import { clamp } from './maths.js';
 import { VIEWS } from './config.js';

@@ -226,6 +226,14 @@ They run at floor level inside the thick corridor walls, 1 m wide and 1 m high, 
 
 A hatch is an ordinary object that opens: it slides up inside the wall (`rise` in `KINDS`), so nothing swings into the corridor. Jammed ones need the crowbar, or a push from inside. Room culling goes on through crawlways only while you are in one, and through a hatch only while it stands open.
 
+### Materials
+Nothing is downloaded: `MATERIALS` in `js/shaders.js` paints every picture once at the start. A surface is put together from three sizes, so that no picture has to do everything:
+- **The material** (`height()`), 2 m wide, repeats. It holds what is regular anyway: seams, rivets, tread, planks, grain. Never put a patch or stain in it, because the eye finds it again on every panel.
+- **Wear**, from the whole ship. The spare channels of the paint picture hold slow noise that `fs()` reads tilted and stretched over 5 m. With the maps of rust, moss and damp it decides where paint flakes off, steel is walked bright and concrete is stained, and the height of the material shapes the edges.
+- **Close up** (`close()`), 38 cm wide, one picture per material: scratches, brush strokes, fibres, threads, grains. It fades in within about 5 m, on medium and high.
+
+`node tools/device.mjs pc look high --pictures` shows them all, close and from afar.
+
 ### Rot
 Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.
 

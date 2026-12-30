@@ -33,6 +33,8 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Rats, cats, roaches and robots go over fallen wall panels, not through them
 - [ ] Graphics settings: each effect its own switch (corner shadows, painted shadows, close-up detail, rays, fog, mirrors, resolution); low, medium and high are presets
 - [x] Sharper close up: a picture of 38 cm per material with scratches, brush strokes, wood fibres, threads and grains, on medium and high
+- [x] No pattern that repeats from afar: flaking paint, stains and worn steel come from slow noise laid across the ship
+- [ ] Win back what that costs the phone (resolution .91 to .84 on high)
 - [ ] Close-up detail on low too, if the tablet can afford it
 - [x] Finer detail up close, with the new materials: scratches, brushed metal, wood grain, threads in cloth; fading in near you so that distance costs nothing
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same

@@ -207,7 +207,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
     let hl = max(lod, log2(length(vt) * f32(textureDimensions(tMN).x) + 1.) + .5);
     for (var k = 0; k < 1 + Q; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, hl).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
   }
-  var ma = H4(textureSample(tMA, sMat, uv, layer)); let mn = H4(textureSample(tMN, sLinW, uv, layer)); let top = H(N0.y); let h = mn.b;
+  let maF = textureSample(tMA, sMat, uv, layer); var ma = H4(maF); let mn = H4(textureSample(tMN, sLinW, uv, layer)); let top = H(N0.y); let h = mn.b;
   // Rust and moss share one packed layer: colour ramp, normal, height. Skip it where decay and height rule both out.
   let wy = up(i.w.y); let edge = H(max(0., .25 - abs(wy - .5) * .2)); let low = select(H(smoothstep(1.7, .2, wy) * .8), 1., top > .6);
   let rs = F.b * 1.05 - .42 - h * .5 + edge; let ms = F.g * low * 1.25 - .32 - h * .42; var rn = H4(.5); var mo = H4(.5);
@@ -218,19 +218,20 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
 
   // Where things are worn. The pictures repeat every 2 m, so what catches the eye is not in them: it comes from slow noise laid across the ship at
   // an angle, over 5 m, and shares its edges with the height of the surface. One read for all materials.
-  let at = i.w + vec3f(i.home.x, 0., i.home.y); let pw = vec2f(dot(at, vec3f(T)), dot(at, vec3f(B))) * .5; let slow = H2(textureSampleLevel(tMA, sLinW, vec2f(pw.x * .31 + pw.y * .2, pw.y * .31 - pw.x * .2) + f32(layer) * .37, 0, max(span - 1.44 + f32(textureNumLevels(tMA) - 1u), 0.)).gb) * .5 - .25;
+  let at = i.w + vec3f(i.home.x, 0., i.home.y); let pw = vec2f(dot(at, vec3f(T)), dot(at, vec3f(B))) * .5; let slowF = textureSampleLevel(tMA, sLinW, vec2f(pw.x * .31 + pw.y * .2, pw.y * .31 - pw.x * .2) + f32(layer) * .37, 0, max(span - 1.44 + f32(textureNumLevels(tMA) - 1u), 0.)).gb * .5 - .25; let slow = H2(slowF);
   let worn2 = smoothstep(-.02, .14, slow.y + (h - .55) * .22 + F.a * .08 - .02); var chip = H(0.); var lift = H2(0.);
-  let v = ma.g * .5 - .25 + slow.x * 1.1 + F.a * .12 + F.r * .05 - .225 + (h - .62) * .05; let dx = dpdx(v); let dy = dpdy(v);
+  // In 32 bits: with 16 the steps between neighbouring pixels are too coarse, and the edges turn to fur.
+  let v = maF.g * .5 - .25 + slowF.x * 1.1 + f32(F.a * .12 + F.r * .05) - .225; let dx = dpdx(v); let dy = dpdy(v);
   if (i.m == 0u) { // paint comes off in flakes: a patch belongs to this panel, but how large it is, and if there is one, to the place
-    let w = max(abs(dx) + abs(dy), H(.012)); chip = smoothstep(-w, w, v); let rim = 4. * chip * (1. - chip) * clamp(.04 / w, 0., 1.);
-    let g = vec2f(f32(dx) * gy.y - f32(dy) * gx.y, f32(dy) * gx.x - f32(dx) * gy.x) * sign(gx.x * gy.y - gx.y * gy.x); lift = H2(g / max(length(g), 1e-9)) * rim * .5; ma = H4(ma.rrr, ma.a);
+    let w = max(abs(dx) + abs(dy), .012); chip = H(smoothstep(-w, w, v)); let rim = 4. * chip * (1. - chip) * H(clamp(.04 / w, 0., 1.));
+    let det = gx.x * gy.y - gx.y * gy.x; let g = vec2f(dx * gy.y - dy * gx.y, dy * gx.x - dx * gy.x) * sign(det); lift = H2(g / (length(g) + abs(det) * .8 + 1e-12)) * rim * .5; ma = H4(ma.rrr, ma.a);
   }
   // Decay, blended along the height map so it settles into gaps and creeps over edges.
   var alb = ma.rgb * ma.rgb * vc.rgb * vc.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1. + lift; var cav = mn.a;
   if (!leaf && !glow) { // paint fades and chalks, steel is walked bright, tiles and concrete get grimy, wood loses its varnish
     let c = array<vec4f, 8>(vec4f(1.16, 1.15, 1.12, .14), vec4f(1.), vec4f(1.3, 1.28, 1.24, -.12), vec4f(.74, .68, .54, .3), vec4f(1.22, 1.24, 1.26, .22), vec4f(.72, .7, .66, -.12), vec4f(1.), vec4f(.8, .76, .7, 0.))[layer];
     alb *= mix(H3(1.), H3(c.rgb), worn2) * (1. + .5 * slow.x); rough = clamp(rough + H(c.a) * worn2, .08, 1.);
-    if (i.m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), clamp(v * 13., 0., 1.)); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); } }   // rusty where the paint ends, primer and dull steel further in
+    if (i.m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), H(clamp(v * 13., 0., 1.))); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); } }   // rusty where the paint ends, primer and dull steel further in
   let stain = F.a * .925; alb *= 1. - .45 * stain * (1. - .5 * h);
   let metal = i.m < 3u;
   let rk = select(0., smoothstep(.0, .1, rs + (rn.a - .5) * .55), metal);

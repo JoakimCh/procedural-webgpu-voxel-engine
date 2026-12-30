@@ -248,7 +248,7 @@ Nothing is downloaded: `MATERIALS` in `js/shaders.js` paints every picture once 
 - **One read, many looks.** A vertex carries a material number, and `matLayer()` turns it into a layer of the pictures. Furniture wood (`MAT.board`) is a layer of its own, porcelain (`MAT.china`) is the middle of a tile. A new look that is a new layer costs memory, not time.
 
 ### Rot
-Rot has a picture of its own: split along the grain, crumbling, grey where it dried. It is layer 9 of the first material texture, packed like rust, and `fs()` reads it in the step where metal reads rust, so dry wood pays nothing. The wear map holds one number for both: rust in most rooms, rot in rooms with wooden walls, and none there when the room is dry. In a rotten mess hall it costs 0.2 ms on the phone and 0.4 ms on the tablet.
+Rot has a picture of its own: split along the grain, crumbling, grey where it dried. It is layer 9 of the first material texture, packed like rust, and `fs()` reads it in the step where metal reads rust, so dry wood pays nothing. The wear map holds one number for both: rust in most rooms, rot in rooms with wooden walls, and none there when the room is dry. In a rotten mess hall it costs the phone and the tablet less than one frame per second.
 
 Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.
 

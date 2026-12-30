@@ -62,3 +62,25 @@ Lenovo TB310FU, Mali-G52 MC2 (Bifrost, much slower than the phone), low, 736x102
 
 Helper functions cost nothing: the compiler already pastes them in, so one source serves both precisions. The pictures differ by 45 to 58 dB PSNR from 32 bit. If a 16-bit shader fails to start, the engine starts again in 32 bit and remembers it. 
 On high the tablet goes from 46.1 to 43.3 ms and 22.8 to 24.3 fps. The Galaxy A26 (Mali, Valhall) at high, 960x1736: rooms 7.07 ms in 32 bit, 6.30 with colours in 16 bit, 6.38 with everything. It holds its 60 fps screen limit either way.
+
+## Build 38, counting frames that were drawn
+
+Until Build 38 `tools/device.mjs bench` counted how often the screen asked for a frame. With the GPU behind, the page lets such a request pass without drawing, so the tool reported 55 to 60 fps for a tablet that drew 20 to 40. Its fps from before are worthless where the GPU was behind; resolution and GPU times were right, and so were the game's own counter and the benchmark in the menu. It now counts drawn frames.
+
+| | tour, fps | great hall, fps | resolution |
+|---|---|---|---|
+| PC (Intel gen 9), high | 60 | 60 | 1 |
+| Galaxy A26, low | 60 | 60 | 1 |
+| Galaxy A26, medium | 57.5 | 54.3 | 1 |
+| Galaxy A26, high | 55.4 | 53.5 | .89, .76 |
+| Lenovo TB310FU, low | 42.2 | 36.8 | .52, .50 |
+| Lenovo TB310FU, medium | 33.2 | 28.7 | .57, .55 |
+| Lenovo TB310FU, high | 24.7 | 19.2 | .62, .60 |
+
+The tablet on low at fixed resolutions: 24.5 fps at 1, 28.5 at .8, 36.2 at .6, 44.1 at .5.
+
+Switched off one at a time, rotten mess hall: rot 57.7 to 58.4 fps on the phone (high), 21.8 to 22.3 on the tablet (high), 39.1 to 39.7 (low). Ship-wide wear 57.7 to 58.9, 21.8 to 22.5, 39.1 to 39.8. Single runs of 10 s, so differences this small are close to noise.
+
+**Tried and taken out:** reading one stored size of a picture instead of blending two. `headroom` shows such reads 5 to 7 times cheaper by themselves, but in the game GPU times stayed the same on all three devices.
+
+Memory: the tablet has 4 GB, shared with the GPU, with about 1.6 GB available while the game runs. 768 MB of extra textures fitted on every device, which is where the test stops.

@@ -4,7 +4,7 @@ An abandoned spaceship you can walk through in the browser, drawn with raw WebGP
 
 ![A corridor in the ship](docs/corridor.jpg)
 
-It runs on phones and tablets as well as on a PC. A Galaxy A26 at high quality holds close to 60 frames per second. So does an older Lenovo tablet at low quality, by halving its resolution.
+It runs on phones and tablets as well as on a PC. A Galaxy A26 holds 60 frames per second at low quality and about 55 at high. An older Lenovo tablet is slower: about 40 at low quality and half resolution.
 
 ## What is in it
 

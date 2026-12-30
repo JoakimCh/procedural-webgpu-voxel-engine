@@ -35,7 +35,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] Corner shadows as a choice of their own
 - [x] Sharper close up: a picture of 38 cm per material with scratches, brush strokes, wood fibres, threads and grains, on medium and high
 - [x] No pattern that repeats from afar: flaking paint, stains and worn steel come from slow noise laid across the ship
-- [ ] Win back what that costs the phone (resolution .91 to .84 on high)
+- [x] What that costs, measured again with drawn frames: about one frame per second or less
 - [x] Close-up detail on low too, if the tablet can afford it
 - [x] Finer detail up close, with the new materials: scratches, brushed metal, wood grain, threads in cloth; fading in near you so that distance costs nothing
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
@@ -44,7 +44,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] Kiosks and shops in the great halls
 - [ ] Traces of the people who lived here
 - [ ] Sounds of the ship: air, hum, dripping
-- [ ] Cheaper lighting on the tablet
+- [ ] A faster tablet: about 40 fps on low at half resolution. Rooms, the final picture and the light probes are its three largest parts
 - [ ] Locks on doors (`plan.lock` is there, nothing sets it)
 
 ## Not now

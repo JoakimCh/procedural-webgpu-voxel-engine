@@ -219,6 +219,8 @@ Kiosks are planned with what they sell: stands in the great halls with their bac
 
 Dirt is the fourth number of the decay map. The worker adds to it wherever a solid block stands within a metre, so it gathers along walls and around furniture, and the floor shader turns it into dust that fills the gaps first. It needs no texture read of its own.
 
+`js/litter.js` lays things on the floor and `js/wallthings.js` hangs them on walls, both by the kind of room and only where nothing planned is in the way. They have dice of their own, so adding a thing changes nothing else in the ship, and rooms that are already full get none. They are part of the room's mesh: no draw calls of their own, and left out from afar.
+
 `js/trails.js` plans the painted strips: from every lift and stairway within 18 cells of a surgery, sickbay, lab or morgue, along `routes()`, the same ways the signs point. Each has its own lane, so strips lie side by side and stay in place from cell to cell. `tools/built.mjs` follows every piece; `tools/checks/trails.js` walks them.
 
 ### Comfort by rank

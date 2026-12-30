@@ -230,7 +230,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   if (!leaf && !glow) { // paint fades and chalks, steel is walked bright, tiles and concrete get grimy, wood loses its varnish
     let c = array<vec4f, 8>(vec4f(1.16, 1.15, 1.12, .14), vec4f(1.), vec4f(1.3, 1.28, 1.24, -.12), vec4f(.74, .68, .54, .3), vec4f(1.22, 1.24, 1.26, .22), vec4f(.72, .7, .66, -.12), vec4f(1.), vec4f(.8, .76, .7, 0.))[layer];
     alb *= mix(H3(1.), H3(c.rgb), worn2) * (1. + .5 * slow.x); rough = clamp(rough + H(c.a) * worn2, .08, 1.);
-    if (i.m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), clamp(v * 13., 0., 1.)); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); }   // rusty where the paint ends, primer and dull steel further in }
+    if (i.m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), clamp(v * 13., 0., 1.)); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); } }   // rusty where the paint ends, primer and dull steel further in
   let stain = F.a * .925; alb *= 1. - .45 * stain * (1. - .5 * h);
   let metal = i.m < 3u;
   let rk = select(0., smoothstep(.0, .1, rs + (rn.a - .5) * .55), metal);

@@ -27,9 +27,10 @@ Notes for whoever changes the engine or builds a game on it. Numbers and their h
 | Files | Job |
 |---|---|
 | `js/main.js`, `js/config.js`, `js/state.js`, `js/maths.js` | start-up, quality levels and tuning, shared state, helpers |
-| `js/world.js`, `js/mesh.js`, `js/interior.js` | the room generator: mesh, voxels, decay map, lamp. Pure maths, runs in a worker |
+| `js/world.js`, `js/mesh.js` | the room generator: mesh, voxels, decay map, lamp. Pure maths, runs in a worker |
 | `js/rooms.js`, `js/doors.js` | streaming and portal culling, sliding doors |
 | `js/frame.js`, `js/gpu.js`, `js/light.js`, `js/lampshade.js`, `js/shaders.js` | the GPU passes of one frame, the kept lamp shadows, textures and pipelines, which light to refresh, all WGSL |
+| `js/interior.js`, `js/things.js` | furniture and what each kind of room gets, small things on shelves and tables |
 | `js/props.js`, `js/objects.js` | things that can be pushed or opened: the catalogue and the behaviour |
 | `js/game.js`, `js/body.js`, `js/climb.js`, `js/crawlway.js` | the player and the tour, the body on foot, ladders and stairs, behind the walls |
 | `js/travel.js`, `js/tram.js`, `js/lift.js` | the place label and its buttons, the tram that drives, the lifts |
@@ -68,7 +69,8 @@ Nothing is counted twice, and there is no second light lookup. A probe had one n
 
 - Lamps of other cells keep their soft shadows. Towards an open side the sharp shadows fade out, so no line shows where one cell's lamp hands over to the next.
 - Where light skims along a wall, one pixel of the picture covers a long streak, so the probes keep the say there. Shadows thinner than such a pixel are left out: they would show as teeth.
-- Setting: *Lamp shadows*. Off on low, one read on medium, four on high.
+- Setting: *Lamp shadows*. Off on low, a picture of 512 pixels on medium, 1024 on high. Four soft reads per pixel: with one, thin posts threw toothed shadows.
+- The lamp is looked up per pixel. Handing it over from the corners of each triangle was tried and is slower (see measurements).
 
 The idea of keeping each lamp's shadow comes from Lost in Deep Space, which keeps them in small 3D boxes worked out from its voxels.
 
@@ -286,6 +288,12 @@ Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in cluste
 - Air ducts (`P.ducts`): a duct that serves `CRAWL` rooms or more is a box under the ceiling with room for a person lying down (`ductBoxes()`). See [Air ducts](#air-ducts).
 - `room.lamps` is `on`, `emergency` (dim red, from the district's battery: ways out and large rooms) or `off`.
 - Checked on 200 ships of nine sizes: every room can be reached, one bridge and one reactor each. On samples of five sizes: every part of the power chain, every direction sign's route and distance, pod seats for everyone.
+
+## Small things
+
+`js/things.js` holds what people left behind: mugs, plates, pots, books, radios, toolboxes, spanners, pill bottles, test tubes, seedlings. A thing is its size and a short drawing. `SETS` says which things belong to which type of room, else to which part of the ship, so a pharmacy gets pills and folders and a workshop gets tape and helmets. To add one, draw it in `THINGS` and name it in its sets.
+
+Whatever has a surface calls `clutter()` in `js/world.js`, which fills it with what fits in width, depth and height. The things are part of the room's own mesh: no extra draw calls, and their finest parts are dropped with distance like other fine detail. A cell may spend 9000 corners on them. From half of that on shelves get emptier, so a room full of racks does not leave the last one bare.
 
 ## Moving objects
 

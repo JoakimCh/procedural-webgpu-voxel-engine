@@ -43,7 +43,9 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
 - [x] Toilets and showers: stalls and shower cabins to walk into, urinals, toilets in every part of the ship, a private one for senior officers
 - [x] Rotten wood that splits and crumbles, furniture wood without floorboard joints, porcelain without tile joints
-- [ ] More modelled things in the rooms: phone and PC have speed to spare
+- [x] Small things by the kind of room, on shelves, tables and counters
+- [ ] More modelled things on floors and walls, denser dirt and a darker mood, as in Lost in Deep Space
+- [ ] Pass fewer values from corners to pixels: they are dear on the phone, so packing them should make rooms faster
 - [ ] Kiosks and shops in the great halls
 - [ ] Traces of the people who lived here
 - [ ] Sounds of the ship: air, hum, dripping

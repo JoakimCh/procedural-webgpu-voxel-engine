@@ -560,7 +560,7 @@ struct OO { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) c
 
 // ---------------------------------------------------------------- light: path-traced probes, a few blocks per frame
 export const PROBES = COMMON + /* wgsl */`
-override RAYS: i32 = 4;
+override RAYS: i32 = 4; override CORNER: f32 = 1.;
 override BOTS: i32 = 0;                                 // 1: also a robot's headlamp. A variant of its own, so views without one pay nothing
 @group(1) @binding(0) var oA: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(1) var oB: texture_storage_3d<rgba16float, write>;
@@ -580,7 +580,7 @@ fn pick(salt: u32) -> vec3f { return fract(hash3(s0 + salt) + turn * vec3f(.8191
 // The light is stored that much weaker, so corners, gaps and what stands against a wall get soft shadows, and no pixel pays for it.
 fn open(c: vec3i) -> f32 {
   var n = 0.; for (var k = 0; k < 27; k++) { if (k != 13) { n += step(.1, vox(c + vec3i(k % 3, (k / 3) % 3, k / 9) - 1).a); } }
-  return max(1. - max(n - 9., 0.) * .095, .15);
+  return max(1. - max(n - 9., 0.) * .095 * CORNER, .12);
 }
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
   let un = units[id.y / 4u]; turn = floor(un.w); let blend = select(fract(un.w), 1., fract(un.w) > .998); let c = vec3i(un.xyz) + vec3i(id * vec3u(1u, 0u, 1u)) + vec3i(0, i32(id.y % 4u), 0);

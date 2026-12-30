@@ -34,7 +34,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Robots that meet in a doorway: one backs off
 - [x] Rats, cats, roaches and robots go over fallen wall panels, not through them
 - [x] Graphics settings: each effect its own choice (`EFFECTS` in `js/config.js`); low, medium and high are presets
-- [ ] Corner shadows as a choice of their own
+- [x] Corner shadows as a choice of their own
 - [x] Sharper close up: a picture of 38 cm per material with scratches, brush strokes, wood fibres, threads and grains, on medium and high
 - [x] No pattern that repeats from afar: flaking paint, stains and worn steel come from slow noise laid across the ship
 - [x] What that costs, measured again with drawn frames: about one frame per second or less
@@ -44,7 +44,8 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Toilets and showers: stalls and shower cabins to walk into, urinals, toilets in every part of the ship, a private one for senior officers
 - [x] Rotten wood that splits and crumbles, furniture wood without floorboard joints, porcelain without tile joints
 - [x] Small things by the kind of room, on shelves, tables and counters
-- [ ] More modelled things on floors and walls, denser dirt and a darker mood, as in Lost in Deep Space
+- [x] Denser dirt: along walls, around furniture and in patches
+- [ ] More modelled things on floors and walls
 - [x] Pass fewer values from corners to pixels: they are dear on the phone, so packing them should make rooms faster
 - [x] Kiosks in the great halls, machines at tram stops, shops with their own goods
 - [x] Traces of the people who lived here: names, notes, lost luggage, camps

@@ -68,12 +68,12 @@ export async function setup(progress) {
   const probeL = st3(2, [{ binding: 2, visibility: C, buffer: {} }]), fogL = st3(1, [], 'rgba8unorm'), one = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
   let pHigh, pClose; [G.full, G.pMirror, G.pFlash, G.pSun, G.pProbe, G.pFog, G.pPano, pHigh, G.pMat, G.pMip, G.pFirst, G.pDown, G.pUp, G.pFinal] = await Promise.all([
     step(G.build(4, 0)), step(G.build(1, 0, 'mirror')),
-    shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: G.Qs.rays }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat, 'auto', {}, 'heights'), comp(mMat), comp(mMip),
+    shadow('vsFlash', 'none', 2), shadow('vsSun', 'none', 2), comp(mProbe, pl(sceneL, probeL), { RAYS: G.Qs.rays, CORNER: G.Qs.corner }), comp(mFog, pl(sceneL, fogL)), comp(mPano), comp(mMat, 'auto', {}, 'heights'), comp(mMat), comp(mMip),
     post('first', 'rgba16float'), post('down', 'rgba16float'), post('upp', 'rgba16float', { color: one, alpha: one }), post('outp', G.fmt)]); G.P = G.full; G.debug = null; G.pProbeBot = null;
   if (G.Qs.fine) pClose = await Promise.all(['closeHeights', 'closeUp'].map(e => G.dev.createComputePipelineAsync({ layout: 'auto', compute: { module: mMat, entryPoint: e } })));
   G.pText = null; { const d = G.dev; makeLetters(sceneL, mScene).then(p => { if (d === G.dev) G.pText = p; }, e => console.error(e.message)); }
   G.pMark = G.pBits = G.pHeld = G.pPane = G.pTank = G.pBody = G.pShade = null; hits(mScene, vtx, sl, sceneL).catch(e => console.error(e.message));
-  { const dev = G.dev; dev.createComputePipelineAsync({ layout: pl(sceneL, probeL), compute: { module: mProbe, entryPoint: 'main', constants: { RAYS: G.Qs.rays, BOTS: 1 } } }).then(p => { if (G.dev === dev) G.pProbeBot = p; }).catch(e => console.error(e.message)); } // start-up does not wait for it
+  { const dev = G.dev; dev.createComputePipelineAsync({ layout: pl(sceneL, probeL), compute: { module: mProbe, entryPoint: 'main', constants: { RAYS: G.Qs.rays, CORNER: G.Qs.corner, BOTS: 1 } } }).then(p => { if (G.dev === dev) G.pProbeBot = p; }).catch(e => console.error(e.message)); } // start-up does not wait for it
   const bg = (p, i, ...r) => G.dev.createBindGroup({ layout: p.getBindGroupLayout ? p.getBindGroupLayout(i) : p, entries: r.map((resource, binding) => ({ binding, resource })) }); G.bg = bg;
   G.bgProbe = bg(probeL, 0, G.sA.createView(), G.sB.createView(), { buffer: G.units }); G.bgFog = bg(fogL, 0, G.fog.createView()); G.bgPano = bg(G.pPano, 0, { buffer: G.panoU }, G.pano.createView());
 

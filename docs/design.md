@@ -217,6 +217,8 @@ Kiosks are planned with what they sell: stands in the great halls with their bac
 
 `js/traces.js` plans what the people left: names beside the cabins, notes, luggage dropped on the way to the escape pods, warnings at dead lifts and blocked stairs with the nearest ladder, and up to four rooms where some stayed on and counted the days. Notes only name places that exist, and those camps are where the notes say. Writing goes through the same signs as everything else, so maps show it and `tools/built.mjs` finds it. It has its own seed, so the rest of the plan does not change with it.
 
+Dirt is the fourth number of the decay map. The worker adds to it wherever a solid block stands within a metre, so it gathers along walls and around furniture, and the floor shader turns it into dust that fills the gaps first. It needs no texture read of its own.
+
 `js/trails.js` plans the painted strips: from every lift and stairway within 18 cells of a surgery, sickbay, lab or morgue, along `routes()`, the same ways the signs point. Each has its own lane, so strips lie side by side and stay in place from cell to cell. `tools/built.mjs` follows every piece; `tools/checks/trails.js` walks them.
 
 ### Comfort by rank

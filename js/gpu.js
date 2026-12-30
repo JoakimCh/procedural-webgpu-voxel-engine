@@ -8,7 +8,8 @@ import { MAXPARTS } from './objects.js';
 import { makeBodies, LAYOUT as BODY } from './bodies.js';
 import { MARKS } from './surfaces.js';
 import { FX } from './config.js';
-const shaderSettings = () => ({ RELIEF: G.Qs.relief, FINE: +(G.Qs.fine > 0), SHINE: G.Qs.shine, SOFT: G.Qs.soft });   // compiled in, so what is off costs nothing
+import { makeLampShades } from './lampshade.js';
+const shaderSettings = () => ({ RELIEF: G.Qs.relief, FINE: +(G.Qs.fine > 0), SHINE: G.Qs.shine, SOFT: G.Qs.soft, SHADE: G.Qs.shade && G.Qs.shadeTaps });   // compiled in, so what is off costs nothing
 
 const { VR, VY, NX, NZ, FR } = W;
 
@@ -32,22 +33,24 @@ export async function setup(progress) {
   const mips = Math.log2(G.Qs.mat) + 1; G.mA = tex([G.Qs.mat, G.Qs.mat, 10], 'rgba8unorm', TB | SB, { mipLevelCount: mips }); G.mN = tex([G.Qs.mat, G.Qs.mat, 9], 'rgba8unorm', TB | SB, { mipLevelCount: mips });
   const FN = G.Qs.fine || 1, fMips = Math.log2(FN) + 1; G.mF = tex([FN, FN, G.Qs.fine ? 8 : 1], 'rgba8unorm', TB | SB, { mipLevelCount: fMips });
 
+  const vtx = [{ arrayStride: W.STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'snorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x4' }, { shaderLocation: 2, offset: 12, format: 'unorm8x4' }, { shaderLocation: 3, offset: 16, format: 'snorm16x2' }] }, { arrayStride: W.INST * 4, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x4' }, { shaderLocation: 5, offset: 16, format: 'float32x4' }, { shaderLocation: 6, offset: 32, format: 'unorm8x4' }] }];
+  makeLampShades(vtx);
+
   // One bind group with everything a scene shader can read.
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, fc = F | C;
   const t = (viewDimension = '2d', sampleType = 'float') => ({ texture: { viewDimension, sampleType } }), smp = type => ({ sampler: { type } });
-  const defs = [{ buffer: {} }, smp('filtering'), smp('filtering'), smp('filtering'), smp('comparison'), t('3d'), t('3d'), t('3d'), t('2d-array'), t('2d-array'), t('2d-array'), t('2d', 'depth'), t('2d', 'depth'), t('3d'), t(), t(), t(), smp('filtering'), t('2d-array')];
+  const defs = [{ buffer: {} }, smp('filtering'), smp('filtering'), smp('filtering'), smp('comparison'), t('3d'), t('3d'), t('3d'), t('2d-array'), t('2d-array'), t('2d-array'), t('2d', 'depth'), t('2d', 'depth'), t('3d'), t(), t(), t(), smp('filtering'), t('2d-array'), t('2d-array', 'depth')];
   // Vertex shaders may read the uniforms only. With textures here too, all geometry waits for the light update: +0.7 ms on a Mali-G52, even unused.
   const sceneL = G.dev.createBindGroupLayout({ entries: defs.map((d, binding) => ({ binding, visibility: binding ? fc : V | fc, ...d })) });
   const depthL = G.dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: V, buffer: {} }] });
   const L = 'linear';
   const matS = maxAnisotropy => G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), sMat = matS(G.Qs.aniso), sMat1 = matS(1), sGrid = G.dev.createSampler({ magFilter: L, minFilter: L, addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
   G.sLin = G.dev.createSampler({ magFilter: L, minFilter: L }); const sLinW = G.dev.createSampler({ magFilter: L, minFilter: L, mipmapFilter: L, addressModeU: 'repeat', addressModeV: 'repeat' }); const sCmp = G.dev.createSampler({ magFilter: L, minFilter: L, compare: 'less-equal' });
-  const scene = (fog, ub = G.ub, mirror = G.mir0.createView(), mat = sMat) => G.dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, mat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView({ dimension: '2d-array' }), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano.createView(), mirror, G.far.createView(), sLinW, G.mF.createView({ dimension: '2d-array' })].map((resource, binding) => ({ binding, resource })) });
+  const scene = (fog, ub = G.ub, mirror = G.mir0.createView(), mat = sMat) => G.dev.createBindGroup({ layout: sceneL, entries: [{ buffer: ub }, mat, sGrid, G.sLin, sCmp, G.vox.createView(), G.pA.createView(), G.pB.createView(), G.mA.createView(), G.mN.createView(), G.field.createView({ dimension: '2d-array' }), G.sun.createView(), G.flash.createView(), fog.createView(), G.pano.createView(), mirror, G.far.createView(), sLinW, G.mF.createView({ dimension: '2d-array' }), G.lampS.createView({ dimension: '2d-array' })].map((resource, binding) => ({ binding, resource })) });
   G.makeScene = (v, plain) => scene(G.fog, G.ub, v, plain ? sMat1 : sMat); G.bgMirror = scene(G.fog0, G.ubM); G.makeRefl = ub => scene(G.fog0, ub); G.bgCompute = scene(G.fog0); G.bgDepth = G.dev.createBindGroup({ layout: depthL, entries: [{ binding: 0, resource: { buffer: G.ub } }] });
 
   const [mScene, mDepth, mProbe, mFog, mPano, mMat, mMip, mPost] = await Promise.all([['scene', S.half(G.half) + S.SCENE], ['depth', S.DEPTH], ['probes', S.PROBES], ['fog', S.FOG], ['pano', S.PANO], ['materials', S.MATERIALS], ['mips', S.MIPS], ['post', S.half(G.half ? 1 : 0) + S.POST]].map(a => shader(...a)));
   progress(.15); let done = 0; const step = p => p.then(x => (progress(.15 + .45 * ++done / 13), x));
-  const vtx = [{ arrayStride: W.STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'snorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x4' }, { shaderLocation: 2, offset: 12, format: 'unorm8x4' }, { shaderLocation: 3, offset: 16, format: 'snorm16x2' }] }, { arrayStride: W.INST * 4, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x4' }, { shaderLocation: 5, offset: 16, format: 'float32x4' }, { shaderLocation: 6, offset: 32, format: 'unorm8x4' }] }];
   const pl = (...bindGroupLayouts) => G.dev.createPipelineLayout({ bindGroupLayouts }), HDR = 'rgb10a2unorm', sl = pl(sceneL), dl = pl(depthL);
   const draw = (vs, fs, buffers, depthWriteEnabled, depthCompare, cullMode, count, OFF = 0) => G.dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: vs, buffers }, fragment: { module: mScene, entryPoint: fs, targets: [{ format: HDR }], constants: fs === 'fs' ? { ...shaderSettings(), OFF } : fs === 'fsSky' ? { OFF } : {} }, primitive: { topology: fs === 'fsOrb' ? 'triangle-strip' : 'triangle-list', cullMode }, depthStencil: { format: 'depth24plus', depthWriteEnabled, depthCompare }, multisample: { count } });
   // One room shader per need: index 1 = no flashlight, 2 = no sun, 3 = neither. Identical variants are shared.

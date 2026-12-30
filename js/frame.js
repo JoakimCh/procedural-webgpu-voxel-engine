@@ -13,6 +13,7 @@ import { SUN, panoStep, stir, probeUnits } from './light.js';
 import { doors, doorsSeen, placeDoors, drawDoor } from './doors.js';
 import { live, objects, sunny, objectsSeen, placeObjects, drawObject, rebuildRooms } from './objects.js';
 import { headlamp } from './bots.js';
+import { drawLampShades, shadeOf } from './lampshade.js';
 import { runImpacts } from './impact.js';
 import { drawLetters } from './letters.js';
 import { moveMarks, drawMarks } from './marks.js';
@@ -34,7 +35,7 @@ export function frame(dt, boot = false) {
   U.set(vp, 0); U.set(fvp, 16); U.set([...e, st.t % 1e4, ...B.r, tx, ...B.u, ty, ...B.f, grid.low - deck.d, ...fp, st.flash ? 1 : 0, ...FB.f, 0, ...bp, 0, ...bc, 0, ...SUN, 0, 3.6, 3.05, 2.4, mod(deck.d, 3)], 32);
   U.set([grid.i0 * RS, grid.j0 * RS, st.frame % 65536, st.view, ...deck.hull, Math.floor(grid.i0 / NX) * NX * VR, Math.floor(grid.j0 / NZ) * NZ * VR, G.w, G.h, G.Qs.refl, st.lamps], 72);
   orbs.forEach((o, k) => { U.set([...o.p, o.on], 84 + k * 4); U.set([...o.c, 0], 100 + k * 4); });
-  for (let n = 0; n < 3; n++) { const up = n + grid.low - deck.d; listOf(up).forEach((s, k) => { const o = 116 + (k + n * RING) * 12; if (!s || !s.lamp || !s.ready) { U.fill(0, o, o + 12); return; } const l = s.lamp, f = l.flicker ? (Math.sin(st.t * 9 + k) + Math.sin(st.t * 23.7) > .9 ? .35 : 1) : 1; U.set([l.x, l.y + up * 4, l.z, 1, l.r * f, l.g * f, l.b * f, 0, l.hx, l.hz, s.holes?.some(h => h.up) ? 1 : 0, s.holes?.some(h => !h.up) ? 1 : 0], o); rooms.set([s.i * RS, up * 4, s.j * RS, f, 1, 0, 0, 0], s.id * W.INST); }); }
+  for (let n = 0; n < 3; n++) { const up = n + grid.low - deck.d; listOf(up).forEach((s, k) => { const o = 116 + (k + n * RING) * 12; if (!s || !s.lamp || !s.ready) { U.fill(0, o, o + 12); return; } const l = s.lamp, f = l.flicker ? (Math.sin(st.t * 9 + k) + Math.sin(st.t * 23.7) > .9 ? .35 : 1) : 1; U.set([l.x, l.y + up * 4, l.z, 1, l.r * f, l.g * f, l.b * f, up ? 0 : shadeOf(s, k), l.hx, l.hz, s.holes?.some(h => h.up) ? 1 : 0, s.holes?.some(h => !h.up) ? 1 : 0], o); rooms.set([s.i * RS, up * 4, s.j * RS, f, 1, 0, 0, 0], s.id * W.INST); }); }
   const bot = headlamp(U, BOT), q = G.dev.queue; q.writeBuffer(G.ub, 0, U);
   st.bot = false; if (bot) { const a = bot.yaw + bot.head; for (const up of bot.up || HERE) for (const r of [0, 3, 6]) { const s = slotOf(Math.floor((bot.x + Math.sin(a) * r) / RS), Math.floor((bot.z + Math.cos(a) * r) / RS), up); if (s) s.bot = st.frame + 120; } }
   for (const v of vis) if (v.s.bot > st.frame) st.bot = true;   // see probeUnits
@@ -66,6 +67,7 @@ export function frame(dt, boot = false) {
   }
   if (st.flash) { const k = fvp.join() + vis.map(v => v.id + ':' + v.s.i) + near.map(d => d.k + ':' + d.s) + things.map(o => [o.id, o.x.toFixed(3), o.y.toFixed(3), o.z.toFixed(3), o.t, (o.head || 0).toFixed(2)]) + bodiesNear(fp, FB.f); if (k !== G.lastFlash) { G.lastFlash = k; depthPass(G.flash, G.pFlash, vis, near, things, tw(0, 'Flashlight shadow'), 'clear', drawBodiesFlat); } }
 
+  drawLampShades(enc);
   if (orbs.some(o => o.on && Math.hypot(...o.v) > .15)) stir(3); // moving light: keep history short
   // Background work shares one budget: it eases off when a frame ran late.
   const pace = boot || st.cost ? 1 : G.pace;

@@ -7,6 +7,8 @@ import { RING } from './state.js';
 import { COLS, CW, CH, PX } from './font.js';
 
 // The world's layout, written into the shaders from world.js so it is defined once.
+// What a ceiling lamp's shadow picture shows: WIDE metres to the side per metre down, from LNEAR's inverse (.2 m) to 4.4 m below it.
+export const LAMPVIEW = `const WIDE = 2.4; const LNEAR = 5.; const LDEEP = ${1 / (5 - 1 / 4.4)};\n`;
 const f = x => x.toFixed(4), shape = t => `vec4f(${OPEN[t].map(f).join(', ')})`;
 const LAYOUT = `
 const RS = ${f(RS)}; const WALK = ${f(WALK)}; const INSET = ${f(INSET)}; const NX = ${NX}; const NZ = ${NZ};    // room size (m), loaded rooms
@@ -23,8 +25,8 @@ const SUNR = ${f(2 * RS)};                                  // how far in the su
 export const half = mode => (mode ? 'enable f16;\n' : '') + `const LEAN = ${mode === 2};\n` + [['H', mode > 0], ['L', mode === 2]].map(([a, on]) => ['', '2', '3', '4'].map(n => `alias ${a}${n} = ${n ? `vec${n}<${on ? 'f16' : 'f32'}>` : on ? 'f16' : 'f32'};\n`).join('')).join('');
 
 // ---------------------------------------------------------------- shared by every scene pass
-export const COMMON = LAYOUT + /* wgsl */`
-struct Lamp { p: vec4f, c: vec4f, h: vec4f };          // p.xyz centre, p.w = 1 once its cell is built, c.rgb power, h.xy half size, h.zw = 1 where the ceiling / floor is open
+export const COMMON = LAYOUT + LAMPVIEW + /* wgsl */`
+struct Lamp { p: vec4f, c: vec4f, h: vec4f };          // p.xyz centre, p.w = 1 once its cell is built, c.rgb power, c.w = 0 without a shadow picture, see lampshade.js, h.xy half size, h.zw = 1 where the ceiling / floor is open
 struct U {
   vp: mat4x4f, flashVP: mat4x4f,
   cam: vec4f,        // xyz, time
@@ -46,7 +48,7 @@ struct U {
 @group(0) @binding(4) var sCmp: sampler_comparison;
 @group(0) @binding(5) var tVox: texture_3d<f32>;
 @group(0) @binding(6) var tPA: texture_3d<f32>;         // probe: mean radiance * valid, valid
-@group(0) @binding(7) var tPB: texture_3d<f32>;         // probe: dominant light direction * strength
+@group(0) @binding(7) var tPB: texture_3d<f32>;         // probe: dominant light direction * strength, how much of its own cell's lamp it sees
 @group(0) @binding(8) var tMA: texture_2d_array<f32>;   // sqrt(albedo), roughness
 @group(0) @binding(9) var tMN: texture_2d_array<f32>;   // normal.xy, height, cavity
 @group(0) @binding(10) var tField: texture_2d_array<f32>; // decay: water, moss, rust, dirt. One layer per deck
@@ -55,6 +57,7 @@ struct U {
 @group(0) @binding(13) var tFog: texture_3d<f32>;
 @group(0) @binding(14) var tPano: texture_2d<f32>;      // space, all round
 @group(0) @binding(17) var sLinW: sampler;              // trilinear, wraps
+@group(0) @binding(19) var tLampS: texture_depth_2d_array;   // what each cell's lamp sees
 @group(0) @binding(18) var tMF: texture_2d_array<f32>;   // close up: normal.xy, how light, roughness, all .5 where nothing changes
 @group(0) @binding(15) var tMirror: texture_2d<f32>;    // the rooms, mirrored in the floor plane
 @group(0) @binding(16) var tRooms: texture_2d<f32>;     // far corridor table of the whole deck, 5 texels per cell
@@ -149,7 +152,7 @@ struct BP { @location(0) p: vec3f, @location(2) a: vec4f, @location(3) q: vec4f,
 
 export const SCENE = COMMON + VERTEX + /* wgsl */`
 override Q: i32 = 0;                                    // 0 low, 1 medium, 2 high
-override RELIEF: i32 = 0; override FINE: i32 = 0; override SHINE: i32 = 0; override SOFT: i32 = 0;   // the graphics settings, see EFFECTS in config.js
+override RELIEF: i32 = 0; override FINE: i32 = 0; override SHINE: i32 = 0; override SOFT: i32 = 0; override SHADE: i32 = 0;   // the graphics settings, see EFFECTS in config.js
 override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 flashlight, 32 fog, 64 all shading, 128 window view, 256 sun, 512 debug views.
 // Rooms are drawn with the variant that lacks what they cannot need: unused code still costs registers on a phone GPU.
 fn on(b: i32) -> bool { return (OFF & b) == 0; }
@@ -163,14 +166,25 @@ fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: f32) -> f32 {
   let k = nh * nh * (a * a - 1.) + 1.; return a * a / (4. * k * k * max(lh * lh, .1) * (rough + .5)) * (f0 + (1. - f0) * p5(1. - lh));
 }
 // The same helpers as above, in half precision, for the shaders that run per pixel.
-struct Ph { c: H3, d: L3, v: H };
+struct Ph { c: H3, d: L3, v: H, s: H };
 fn probeH(p: vec3f) -> Ph {
   let q = wrapY(p); let a = H4(textureSampleLevel(tPA, sGrid, q, 0.)); let b = textureSampleLevel(tPB, sGrid, q, 0.);
-  let k = 1. / max(a.a, .02); return Ph(a.rgb * k, L3(b.xyz) * L(k), a.a);
+  let k = 1. / max(a.a, .02); return Ph(a.rgb * k, L3(b.xyz) * L(k), a.a, H(b.w) * k);
 }
 fn irrH(s: Ph, n: H3) -> H3 {
   let d = H3(s.d); let l = length(d); let r = clamp(l, 0., .95); let q = max(.5 + .5 * dot(n, d) / max(l, .01), 0.);
   let a = (1. - r) / (1. + r); return s.c * (a + (1. - a) * (2. + 2. * r) * pow(q, 1. + 2. * r));
+}
+// Light the lamp of this cell adds or takes away here: what its picture says, less the share of it the probes already gave (seen).
+fn lampLight(w: vec3f, n0: vec3f, n: L3, seen: H) -> H3 {
+  let q = w + n0 * .045; let slot = slotOf(vec2i(floor(q.xz / RS))); let k = slot - i32(u.fwd.w) * NX * NZ; let c = u.lamps[k].c; let e = u.lamps[k].p.xyz - q;
+  if (c.w < .5 || q.y < 0. || e.y < .3) { return H3(0.); }
+  let s = vec2f(-e.x, e.z) / (e.y * WIDE); let side = vec4u(u32(c.w) - 1u) >> vec4u(0u, 1u, 2u, 3u) & vec4u(1u); let m = q.xz - floor(q.xz / RS) * RS;
+  let far = max(vec4f(m.x, RS - m.x, m.y, RS - m.y), vec4f(1u - side) * 9.); let fade = smoothstep(1., .85, max(abs(s.x), abs(s.y))) * smoothstep(.05, .7, min(min(far.x, far.y), min(far.z, far.w)));
+  let uv = vec2f(s.x, -s.y) * .5 + .5; let z = (LNEAR - 1. / e.y) * LDEEP - .0005; let r2 = dot(e, e); let l = e / sqrt(r2); var v = 0.;
+  if (SHADE > 1) { let r = 1.1 / f32(textureDimensions(tLampS).x); for (var j = 0; j < 4; j++) { v += .25 * textureSampleCompareLevel(tLampS, sCmp, uv + (vec2f(f32(j & 1), f32(j >> 1)) * 2. - 1.) * r, slot, z); } }
+  else { v = textureSampleCompareLevel(tLampS, sCmp, uv, slot, z); }
+  return H3(c.rgb * u.res.w * (l.y * max(dot(vec3f(n), l), 0.) / (PI * (r2 + .15)) * fade * (v - f32(seen))));
 }
 fn decodeH(c: H3) -> H3 { let q = c * c; return q / max(1. - max(q.r, max(q.g, q.b)), .004); }
 fn encodeH(c: H3) -> H3 { return sqrt(c / (1. + max(c.r, max(c.g, c.b)))); }
@@ -257,7 +271,7 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
   let N = normalize(T * L(nt.x) + B * L(nt.y) + N0 * L(sqrt(max(1. - dot(nt, nt), .08)))); let Nh = H3(N); let ao = vc.a * mix(.45, 1., cav);
 
   // Indirect + lamps + orbs: one probe lookup.
-  var P = Ph(H3(.4), N0 * .3, 1.); let n0 = vec3f(N0); if (on(8)) { P = probeH(i.w + n0 * select(.135, .03, leaf));
+  var P = Ph(H3(.4), N0 * .3, 1., 0.); let n0 = vec3f(N0); if (on(8)) { P = probeH(i.w + n0 * select(.135, .03, leaf));
     // In gaps narrower than a voxel every probe nearby is inside something solid, and the surface would turn black.
     // Towards the eye there is always open space, so borrow the light from there, dimmed as a gap would be.
     // Colour only, no direction: a second full probe lookup would cost every pixel registers.
@@ -265,7 +279,8 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
   let nv = H(max(dot(N, V), 0.)); let R = H3(reflect(-V, N)); let f0 = mix(.05, H(select(.05, .3, i.m == 2u)) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5H(1. - nv) * (1. - rough * .75);
   // In 16 bits the squares of anything below .008 are zero, so a faint direction has no length. Dividing by less than that made it 70 long, and the highlight not a number: white dots in gaps.
   let dl = length(P.d); let Ld = P.d / max(dl, .01);
-  var dif = E * ao; var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) * H(max(dot(N, Ld), 0.));
+  var lit = H(1.); if (SHADE > 0 && on(8) && !leaf && !glow) { let was = E; E = max(E + lampLight(i.w, n0, N, P.s), E * .22); lit = min(E.g / max(was.g, .0001), 1.); }
+  var dif = E * ao; var spec = lit * P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) * H(max(dot(N, Ld), 0.));
   // Every floor is the same plane, so one small mirrored picture serves every puddle and glossy tile.
   let rl = H(select(.33, .5, SHINE > 1)); let shine = select(0., smoothstep(rl, rl * .6, rough), SHINE > 0);
   if (top > .9 && wy < .27) {
@@ -546,9 +561,9 @@ override BOTS: i32 = 0;                                 // 1: also a robot's hea
 @group(1) @binding(2) var<uniform> units: array<vec4f, 64>;   // voxel origin of each 24x4x24 block, its turn + blend weight
 var<private> c0: vec3f; var<private> d1: vec3f;
 fn add(e: vec3f, l: vec3f) { c0 += e; d1 += l * lum(e); }
-fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) {
+fn light(p: vec3f, q: vec3f, col: vec3f, face: f32, near: f32) -> bool {
   let v = q - p; let r2 = dot(v, v); let l = v / sqrt(r2); let e = col * mix(1., max(l.y, 0.), face) / (12.566 * (r2 + near));                                     // face 1: a flat lamp, which shines down only
-  if (max(e.r, max(e.g, e.b)) < .0008) { return; } if (!blocked(p, q)) { add(e, l); }
+  if (max(e.r, max(e.g, e.b)) < .0008 || blocked(p, q)) { return false; } add(e, l); return true;
 }
 // Random numbers in turn: every place has its own start, and each update takes the next step of a sequence that fills the range evenly.
 // Pure chance would leave lumps that the average over the last updates cannot remove: light would drift over still walls.
@@ -567,12 +582,13 @@ fn open(c: vec3i) -> f32 {
   s0 = vec3u(c + vec3i(100000));
   let p = (vec3f(c) + .5 + (pick(0u) - .5) * .8) * .25; let room = vec2i(floor(p.xz / RS)); let deck = (i32(floor(p.y * .25)) - i32(u.fwd.w)) * NX * NZ;
 
+  var seen = 0.;                                        // of this cell's own lamp, for lampLight()
   // Lamps in this room and through the doors: one shadow ray each to a random point on the lamp.
   for (var k = 0; k < 7; k++) {                         // 5, 6: the same cell on the deck above and below, where there is a hole
     var o = deck; if (k > 4) { let own = u.lamps[deck + slotOf(room)].h; if (select(own.w, own.z, k == 5) == 0.) { continue; } o += select(-1, 1, k == 5) * NX * NZ; if (o < 0 || o > 2 * NX * NZ) { continue; } }
     let r = room + vec2i(select(0, 3 - 2 * k, k == 1 || k == 2), select(0, 7 - 2 * k, k == 3 || k == 4)); if (any(r < vec2i(round(u.grid.xy / RS))) || any(r >= vec2i(round(u.grid.xy / RS)) + vec2i(NX, NZ))) { continue; }
     let L = u.lamps[o + slotOf(r)]; let j = pick(u32(k + 1) * 7919u) * 2. - 1.;
-    light(p, L.p.xyz + vec3f(j.x * L.h.x, -.02, j.y * L.h.y), L.c.rgb * u.res.w, 1., .15);
+    if (light(p, L.p.xyz + vec3f(j.x * L.h.x, -.02, j.y * L.h.y), L.c.rgb * u.res.w, 1., .15) && k == 0) { seen = 1.; }
   }
   // Orbs, then a robot's headlamp. They share a loop because every call to light() is another copy of the ray march, and a phone GPU's instruction cache is small.
   for (var k = 0; k < 4 + BOTS; k++) {
@@ -580,7 +596,7 @@ fn open(c: vec3i) -> f32 {
     if (BOTS > 0 && k == 4) { // no ray unless the headlamp points this way, or is close enough for its glow to show
       let e = p - q.xyz; let l2 = dot(e, e); let c = smoothstep(.55, .95, dot(e, u.botD.xyz) / sqrt(l2)) + select(0., .03, l2 < 5.); if (c <= 0. || l2 > 100.) { continue; } col *= c;
     }
-    light(p, q.xyz + (pick(u32(k + 20) * 7919u) * 2. - 1.) * .07, col, 0., .06);
+    _ = light(p, q.xyz + (pick(u32(k + 20) * 7919u) * 2. - 1.) * .07, col, 0., .06);
   }
 
   // Bounce: rays that read the grid's own light where they land. That feeds back, giving endless bounces.
@@ -593,9 +609,10 @@ fn open(c: vec3i) -> f32 {
     else if (h.z != 0.) { add(min(sky(d), vec3f(3.)) * w, d); }
   }
   let m = ring(c); var na = c0 * open(c); var nb = d1 / max(lum(c0), 1e-5);
-  let oa = textureLoad(tPA, m, 0); let ob = textureLoad(tPB, m, 0).xyz;
+  let oa = textureLoad(tPA, m, 0); let old = textureLoad(tPB, m, 0); let ob = old.xyz;
   if (blend < 1. && oa.a > .5) { let mx = max(lum(oa.rgb), .02) * 6.; na *= min(1., mx / max(lum(na), 1e-5)); let ol = lum(oa.rgb); let nl = lum(na); na = mix(oa.rgb, na, blend); nb = mix(ob * ol, nb * nl, blend) / max(mix(ol, nl, blend), 1e-5); }
-  textureStore(oA, id, vec4f(na, 1.)); textureStore(oB, id, vec4f(nb, 0.));
+  if (blend < 1. && oa.a > .5) { seen = mix(old.w, seen, blend); }
+  textureStore(oA, id, vec4f(na, 1.)); textureStore(oB, id, vec4f(nb, seen));
 }`;
 
 // ---------------------------------------------------------------- light: fog volume, one march per screen column

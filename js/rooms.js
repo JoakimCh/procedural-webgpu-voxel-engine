@@ -86,7 +86,7 @@ export function stream(max) {
     q.writeTexture({ texture: G.vox, origin: spot(r.i, r.j, r.d) }, r.vox, { bytesPerRow: VR * 4, rowsPerImage: VY }, [VR, VY, VR]);
     q.writeTexture({ texture: G.field, origin: [mod(r.i, NX) * FR, mod(r.j, NZ) * FR, layer(r.d)] }, r.field, { bytesPerRow: FR * 4 }, [FR, FR]);
     s.glyphs = Math.min(r.glyphs, MAXG); s.text = r.text; sendLetters(s, up);
-    s.ready = true; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.high = r.high; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.flats = r.flats; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; s.list = r.objs; if (touched?.(r.i, r.j, r.d, r.e ?? edition)) { s.again = true; request(s); }   // built before the last repair
+    s.ready = true; s.built = (s.built || 0) + 1; s.ni = r.ni; s.nFar = r.nFar; s.wet = r.wet; s.gloss = r.gloss; s.high = r.high; s.shape = shapeOf(r); s.field = new Uint8Array(r.field); wetRoom(s); s.vox = new Uint8Array(r.vox); s.base = new Uint8Array(r.base); s.lamp = r.lamp; s.spots = r.spots; s.flats = r.flats; s.fungi = r.fungi; s.age = [0, 0, 0, 0]; s.list = r.objs; if (touched?.(r.i, r.j, r.d, r.e ?? edition)) { s.again = true; request(s); }   // built before the last repair
     if (again) { markDirty(s); continue; } s.holes = onDeck(r.d, () => holesAt(r.i, r.j)); resetDoors(s); if (up) showRoom(s); else { if (loadRoom(s, r.objs)) markDirty(s); if (inSun(r.j)) grid.sunRooms = true; }
   }
 }

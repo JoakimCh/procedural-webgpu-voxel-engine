@@ -5,6 +5,7 @@
 import { MAT, STRIDE, MAXV, MAXI, mesher } from './mesh.js';
 import { SURF } from './surfaces.js';
 import { SETS, leave } from './things.js';
+import { litter } from './litter.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 import { CUBICLE } from './plumbing.js';
 const ROWS = { stalls: ['stall', 2], showers: ['shower', 2], privy: ['stall', 1] };   // cubicles side by side: which, and how many at most
@@ -382,9 +383,10 @@ export function genRoom(i, j) {
   const lines = lineSet, drawn = lines ? drawLines(lines, narrow ? [X0, X1, Z0, Z1] : [types.x0 === GAP ? 0 : .25, types.x1 === GAP ? 6 : xEnd, types.z0 === GAP ? 0 : .25, types.z1 === GAP ? 6 : zEnd], { box, tube, into, rnd, shaft: !!shaftAt(i, j), open: !!hall?.up, leak: lines.leak, duct: air }) : [];
   if (!hall?.up && !(air & 15) && !railsAt(i, j).length) for (let k = 0; k < 2; k++) { const rx = () => narrow ? INSET + .3 + rnd() * (5.4 - 2 * INSET) : .6 + rnd() * 4.8, a = [rx(), 3.6, nz0 + .05 + rnd() * .3], b = [rx(), 3.6, nz1 - .4], q = [], sag = .25 + .5 * rnd(); for (let t = 0; t <= 10; t++) q.push([a[0] + (b[0] - a[0]) * t / 10, 3.6 - sag * 4 * (t / 10) * (1 - t / 10), a[2] + (b[2] - a[2]) * t / 10]); into(3, () => as(SURF.plastic, () => tube(q, .014, 5, MAT.paint, [.07, .07, .07], .35))); }
 
+  const fallen = [];   // where a ceiling tile is missing
   { // tiles between the ribs
     const low = across ? X0 : Z0, side = across ? nz0 : nx0, end = across ? X1 : Z1, wide = across ? nz1 : nx1, bays = [low, 1.08, 2.43, 3.93, 5.28, end].map(v => Math.min(end, Math.max(low, v))), span = wide;
-    into(3, () => { for (let b = 0; b < 5; b++) if (bays[b + 1] - bays[b] > .2) for (let k = 0; k < 4; k++) { const l = (span - side) / 4, p0 = bays[b] + (b ? .1 : .02), p1 = bays[b + 1] - .02, q0 = side + k * l + .02, q1 = q0 + l - .04, y = 3.72 - .012 * rnd(); if (rnd() < .12 || gaps.some(h => { const [a, b, c, d] = across ? [h.x0, h.x1, h.z0, h.z1] : [h.z0, h.z1, h.x0, h.x1]; return h.up && a < p1 + .07 && b > p0 - .07 && c < q1 + .07 && d > q0 - .07; })) continue; const c = ceil.map(x => x * (.85 + .25 * rnd())); box(across ? [p0, y, q0] : [q0, y, p0], across ? [p1, 3.75, q1] : [q1, 3.75, p1], MAT.conc, c, 0, { skip: 'y+' }); } });
+    into(3, () => { for (let b = 0; b < 5; b++) if (bays[b + 1] - bays[b] > .2) for (let k = 0; k < 4; k++) { const l = (span - side) / 4, p0 = bays[b] + (b ? .1 : .02), p1 = bays[b + 1] - .02, q0 = side + k * l + .02, q1 = q0 + l - .04, y = 3.72 - .012 * rnd(); const gone = rnd() < .12; if (gone) fallen.push(across ? [(p0 + p1) / 2, (q0 + q1) / 2] : [(q0 + q1) / 2, (p0 + p1) / 2]); if (gone || gaps.some(h => { const [a, b, c, d] = across ? [h.x0, h.x1, h.z0, h.z1] : [h.z0, h.z1, h.x0, h.x1]; return h.up && a < p1 + .07 && b > p0 - .07 && c < q1 + .07 && d > q0 - .07; })) continue; const c = ceil.map(x => x * (.85 + .25 * rnd())); box(across ? [p0, y, q0] : [q0, y, p0], across ? [p1, 3.75, q1] : [q1, 3.75, p1], MAT.conc, c, 0, { skip: 'y+' }); } });
   }
   const strips = trailsAt(i, j); if (strips) TRAILS.forEach(({ paint }, k) => { // painted lines to follow
     const s = sidesOf(strips, k), c = laneAt(k), h = LANE_W / 2, y = .2535 + k * .0006, quad = (a, b, p, q) => poly([[a, y, p], [b, y, p], [b, y, q], [a, y, q]], [0, 1, 0], MAT.paint, paint), end = e => thick(i, j, e) ? .13 : 0;
@@ -398,6 +400,9 @@ export function genRoom(i, j) {
       const c = kind < .5 ? T.wc.map(v => v * (.5 + .4 * rnd())) : kind < .75 ? [.62, .6, .52] : [.35, .2, .12], u = [Math.cos(a) * s, 0, S(a) * s], v = [-S(a) * s * .7, 0, Math.cos(a) * s * .7], y = .254 + .004 * rnd();
       poly([[x - u[0] - v[0], y, z - u[2] - v[2]], [x + u[0] - v[0], y + .006, z + u[2] - v[2]], [x + u[0] + v[0], y + .012, z + u[2] + v[2]], [x - u[0] + v[0], y, z - u[2] + v[2]]], [0, 1, 0], kind < .5 ? T.wall : MAT.paint, c); }
   });
+
+  if (size() < 19000 && q0.type !== 'tram' && !hall?.down) into(3, () => { let n = 0; litter(q0, { poly, tube, as, SURF, fallen, wood: rot, r: () => H(i + D0 * 131, j, 23, n++), dirt: (x, z) => decay(i * RS + x, j * RS + z)[3],   // dice of its own, so the rest of the room stays as it was
+    free: (x, z, w) => { for (const [a, b] of [[0, 0], [w, 0], [-w, 0], [0, w], [0, -w]]) { const u = x + a, v = z + b; if (u < nx0 + .03 || v < nz0 + .03 || u > nx1 - .03 || v > nz1 - .03 || inWall(u, v) || vox[(Math.floor(u * 4) + VR * (1 + VY * Math.floor(v * 4))) * 4 + 3] || busy.some(([p, q]) => q[1] > .3 && p[1] < .5 && u > p[0] && u < q[0] && v > p[2] && v < q[2])) return false; } return !objs.some(o => o.y < .6 && Math.hypot(o.x - i * RS - x, o.z - j * RS - z) < w + Math.max(o.hx ?? KINDS[o.k].hx ?? .3, o.hz ?? KINDS[o.k].hz ?? .3)); } }); });
 
   // ---- signs: door plates, directions, wall markings
   use(0); const words = hang(boards, i, j, { box: (...a) => as(SURF.metal, () => box(...a)), rod: (a, b) => into(3, () => tube([a, [b[0], underAir(b[0], b[2]) ? DUCT_FLOOR - .05 : b[1], b[2]]], .008, 5, MAT.paint, [.1, .1, .1])) });

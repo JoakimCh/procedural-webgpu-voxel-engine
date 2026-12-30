@@ -185,6 +185,7 @@ export function planShip(options = {}) {
   for (const r of rooms) if (ROOMS[r.type].kinds) r.kind = pick(ROOMS[r.type].kinds);
   // Kiosks: stands in the open, in the atrium, at tram stops, or at crossings where there is neither
   const kiosks = [], spots = (rooms.some(r => r.type === 'atrium') ? rooms.filter(r => r.type === 'atrium' || r.type === 'station') : rooms.filter(r => r.type === 'corridor' && cross.includes(r.x))).flatMap(r => Array.from({ length: r.w * r.h }, (_, k) => ({ x: r.x + k % r.w, z: r.z + Math.floor(k / r.w), d: r.d, room: r.id }))); for (let k = off.has('shops') ? 0 : Math.max(2, Math.round(people / 110)); k > 0 && spots.length; k--) { const s = spots.splice(Math.floor(rnd() * spots.length), 1)[0]; if (kiosks.some(q => q.d === s.d && Math.hypot(q.x - s.x, q.z - s.z) < 2)) { k++; continue; } kiosks.push({ ...s, sells: pick(['coffee', 'noodles', 'snacks', 'drinks', 'flowers', 'small repairs', 'magazines', 'fruit']) }); }
+  if (!off.has('shops')) for (const r of rooms) if (r.type === 'station' && !kiosks.some(k => k.room === r.id)) kiosks.push({ x: r.x, z: r.z, d: r.d, room: r.id, sells: ['drinks', 'snacks', 'coffee'][r.x % 3] });   // a machine at every tram stop
 
   // ---- lines: from their source to every room that needs them, along corridors, up and down only at shafts.
   // Every stretch therefore belongs to a way from a source to a user: nothing stops in the middle of nowhere.

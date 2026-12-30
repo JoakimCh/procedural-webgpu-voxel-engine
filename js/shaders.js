@@ -181,8 +181,9 @@ fn lampLight(w: vec3f, n0: vec3f, n: L3, seen: H) -> H3 {
   if (c.w < .5 || q.y < 0. || e.y < .3) { return H3(0.); }
   let s = vec2f(-e.x, e.z) / (e.y * WIDE); let side = (vec4u(u32(c.w) - 1u) >> vec4u(0u, 1u, 2u, 3u)) & vec4u(1u); let m = q.xz - floor(q.xz / RS) * RS;
   let far = max(vec4f(m.x, RS - m.x, m.y, RS - m.y), vec4f(1u - side) * 9.); let fade = smoothstep(1., .85, max(abs(s.x), abs(s.y))) * smoothstep(.05, .7, min(min(far.x, far.y), min(far.z, far.w)));
-  let uv = vec2f(s.x, -s.y) * .5 + .5; let z = (LNEAR - 1. / e.y) * LDEEP - .0005; let r2 = dot(e, e); let l = e / sqrt(r2); var v = 0.;
-  let skim = smoothstep(.12, .4, dot(n0, l));              // along a wall one pixel of the picture is stretched over many here: leave it to the probes
+  let uv = vec2f(s.x, -s.y) * .5 + .5; let r2 = dot(e, e); let l = e / sqrt(r2); let lean = dot(n0, l); var v = 0.;
+  let z = (LNEAR - 1. / (e.y - .025 - .014 * e.y / max(lean, .2))) * LDEEP;      // a shadow thinner than a pixel of the picture would show as teeth: leave it out
+  let skim = smoothstep(.12, .4, lean);              // along a wall one pixel of the picture is stretched over many here: leave it to the probes
   if (SHADE > 1) { let r = 1.4 / f32(textureDimensions(tLampS).x); for (var j = 0; j < 4; j++) { v += .25 * textureSampleCompareLevel(tLampS, sCmp, uv + (vec2f(f32(j & 1), f32(j >> 1)) * 2. - 1.) * r, slot, z); } }
   else { v = textureSampleCompareLevel(tLampS, sCmp, uv, slot, z); }
   return H3(c.rgb * u.res.w * (l.y * max(dot(vec3f(n), l), 0.) / (PI * (r2 + .15)) * fade * skim * (v - f32(seen))));

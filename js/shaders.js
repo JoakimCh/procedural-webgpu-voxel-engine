@@ -156,9 +156,11 @@ override RELIEF: i32 = 0; override FINE: i32 = 0; override SHINE: i32 = 0; overr
 override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 flashlight, 32 fog, 64 all shading, 128 window view, 256 sun, 512 debug views.
 // Rooms are drawn with the variant that lacks what they cannot need: unused code still costs registers on a phone GPU.
 fn on(b: i32) -> bool { return (OFF & b) == 0; }
-struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) m: u32, @location(5) @interpolate(flat, either) glow: f32, @location(6) @interpolate(flat, either) home: vec2f };   // home: moved objects keep the rust they started with
+struct VO { @builtin(position) @invariant pos: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) n: H3, @location(2) c: H4, @location(3) uv: vec2f, @location(4) @interpolate(flat, either) mg: u32, @location(5) @interpolate(flat, either) home: vec2f };   // what goes from corners to pixels is dear on phones, so it is packed. mg: material, and how strongly it glows as a half in the upper bits
+fn mg(m: f32, glow: f32) -> u32 { return u32(round(m * 127.)) | (pack2x16float(vec2f(glow, 0.)) << 16u); }
+fn glowOf(k: u32) -> f32 { return unpack2x16float(k >> 16u).x; }   // home: moved objects keep the rust they started with
 @vertex fn vs(v: VI) -> VO {
-  let w = place(v); return VO(u.vp * vec4f(w, 1.), w, spin(v.n.xyz, v.turn), vec4f(v.c.rgb * v.tint.rgb * 2.008, v.c.a), v.uv * 8., u32(round(v.n.w * 127.)), v.room.w, v.turn.zw);
+  let w = place(v); return VO(u.vp * vec4f(w, 1.), w, H3(spin(v.n.xyz, v.turn)), H4(vec4f(v.c.rgb * v.tint.rgb * 2.008, v.c.a)), v.uv * 8., mg(v.n.w, v.room.w), v.turn.zw);
 }
 fn p5(x: f32) -> f32 { let y = x * x; return y * y * x; }
 fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: f32) -> f32 {
@@ -209,12 +211,12 @@ fn fog(c: vec3f, w: vec3f, px: vec2f) -> vec3f {
 fn matUv(m: u32, uv: vec2f) -> vec2f { return select(uv, vec2f(.0625), m == 8u); }   // china is the glaze from the middle of one tile, without a joint
 fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8, 5, 5, 5, 5, 5, 5)[m & 15u]; }   // layer 6 is the packed rust and moss, leaves and lights have none
 @fragment fn fs(i: VO) -> @location(0) vec4f {
-  if (!on(64)) { return vec4f(i.c.rgb * abs(i.n.y * .5 + .5), 1.); }
+  let m = i.mg & 0xffffu; if (!on(64)) { return vec4f(vec3f(i.c.rgb) * abs(f32(i.n.y) * .5 + .5), 1.); }
   let ray = i.w - u.cam.xyz; let dist = length(ray); let V = L3(-ray / dist); let N0 = L3(normalize(i.n)); let px = i.pos.xy;
   let dith = fract(52.9829189 * fract(dot(px, vec2f(.06711056, .00583715)))) - .5;
-  let leaf = i.m == 6u; let glow = i.m == 15u; let layer = matLayer(i.m);
+  let leaf = m == 6u; let glow = m == 15u; let layer = matLayer(m);
   let T = select(normalize(cross(L3(0., 1., 0.), N0) + L3(1e-5, 0., 0.)), L3(1., 0., 0.), abs(N0.y) > .9); let B = cross(N0, T);
-  let uv0 = matUv(i.m, i.uv); var uv = uv0; let near = clamp(1.6 - dist * .3, 0., 1.);
+  let uv0 = matUv(m, i.uv); var uv = uv0; let near = clamp(1.6 - dist * .3, 0., 1.);
 
   let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = H4(textureSample(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y))); let vc = H4(i.c);
   let span = .5 * log2(max(dot(gx, gx), dot(gy, gy))); let lod = max(span + f32(textureNumLevels(tMA) - 1u), 0.);
@@ -235,23 +237,23 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
   let worn2 = smoothstep(-.02, .14, slow.y + (h - .55) * .22 + F.a * .08 - .02); var chip = H(0.); var lift = H2(0.);
   // In 32 bits: with 16 the steps between neighbouring pixels are too coarse, and the edges turn to fur.
   let v = maF.g * .5 - .25 + slowF.x * 1.1 + f32(F.a * .12 + F.r * .05) - .225; let dx = dpdx(v); let dy = dpdy(v);
-  if (i.m == 0u) { // paint comes off in flakes: a patch belongs to this panel, but how large it is, and if there is one, to the place
+  if (m == 0u) { // paint comes off in flakes: a patch belongs to this panel, but how large it is, and if there is one, to the place
     let w = max(abs(dx) + abs(dy), .012); chip = H(smoothstep(-w, w, v)); let rim = 4. * chip * (1. - chip) * H(clamp(.04 / w, 0., 1.));
     let det = gx.x * gy.y - gx.y * gy.x; let g = vec2f(dx * gy.y - dy * gx.y, dy * gx.x - dx * gy.x) * sign(det); lift = H2(g / (length(g) + abs(det) * .8 + 1e-12)) * rim * .5; ma = H4(ma.rrr, ma.a);
   }
   // Each has a second, finer look at the same picture that fades in where you stand close.
   let worn = on(1) && !leaf && !glow; let fine = near > 0. && on(2); let cl = max(lod - .45, 0.); let ruv = uv * .73 + .31;
-  let wood = i.m == 4u || i.m == 9u; let bad = select(6u, 9u, wood);   // what the map calls rust is rot in wood
-  if (worn && rs > -.36 && (i.m < 3u || wood)) { rn = H4(textureSampleLevel(tMA, sLinW, ruv, bad, cl)); if (fine) { rn += (H4(textureSampleLevel(tMA, sLinW, ruv * 3.7, bad, cl + 1.9)) - .5) * H4(.8, .8, .4, .7) * H(near); } }
+  let wood = m == 4u || m == 9u; let bad = select(6u, 9u, wood);   // what the map calls rust is rot in wood
+  if (worn && rs > -.36 && (m < 3u || wood)) { rn = H4(textureSampleLevel(tMA, sLinW, ruv, bad, cl)); if (fine) { rn += (H4(textureSampleLevel(tMA, sLinW, ruv * 3.7, bad, cl + 1.9)) - .5) * H4(.8, .8, .4, .7) * H(near); } }
   if (worn && ms > -.45) { mo = H4(textureSampleLevel(tMN, sLinW, ruv, 6, cl)); if (fine) { mo += (H4(textureSampleLevel(tMN, sLinW, ruv * 3.1, 6, cl + 1.6)) - .5) * H4(.8, .8, .4, .2) * H(near); } }
   // Decay, blended along the height map so it settles into gaps and creeps over edges.
   var alb = ma.rgb * ma.rgb * vc.rgb * vc.rgb * 1.7; var rough = ma.a; var nt = mn.xy * 2. - 1. + lift; var cav = mn.a;
   if (!leaf && !glow) { // paint fades and chalks, steel is walked bright, tiles and concrete get grimy, wood loses its varnish
     let c = array<vec4f, 9>(vec4f(1.16, 1.15, 1.12, .14), vec4f(1.), vec4f(1.3, 1.28, 1.24, -.12), vec4f(.74, .68, .54, .3), vec4f(1.22, 1.24, 1.26, .22), vec4f(.72, .7, .66, -.12), vec4f(1.), vec4f(.8, .76, .7, 0.), vec4f(1.16, 1.18, 1.2, .2))[layer];
     alb *= mix(H3(1.), H3(c.rgb), worn2) * (1. + .5 * slow.x); rough = clamp(rough + H(c.a) * worn2, .08, 1.);
-    if (i.m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), H(clamp(v * 13., 0., 1.))); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); } }   // rusty where the paint ends, primer and dull steel further in
+    if (m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), H(clamp(v * 13., 0., 1.))); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); } }   // rusty where the paint ends, primer and dull steel further in
   let stain = F.a * .925; alb *= 1. - .45 * stain * (1. - .5 * h);
-  let metal = i.m < 3u;
+  let metal = m < 3u;
   let rk = select(0., smoothstep(.0, .1, rs + (rn.a - .5) * .55), metal);
   // Rust: near black where it is deep, brown, then orange and pale dust. Its rim is where paint lifts: darker, with an edge.
   let rc = mix(mix(H3(.03, .018, .013), H3(.17, .062, .026), smoothstep(.1, .5, rn.a)), H3(.36, .17, .07), smoothstep(.5, .95, rn.a)) * (.55 + .8 * clamp(rn.b, 0., 1.));
@@ -278,7 +280,7 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
     // Towards the eye there is always open space, so borrow the light from there, dimmed as a gap would be.
     // Colour only, no direction: a second full probe lookup would cost every pixel registers.
     if (P.v < .2) { let g = H4(textureSampleLevel(tPA, sGrid, wrapY(i.w + n0 * .1 + vec3f(V) * .4), 0.)); let k = smoothstep(.02, .2, P.v); P.c = mix(g.rgb * (.5 / max(g.a, .1)), P.c, k); P.d *= L(k); } } var E = irrH(P, Nh); if (leaf) { E = max(E, irrH(P, -Nh) * .7); }
-  let nv = H(max(dot(N, V), 0.)); let R = H3(reflect(-V, N)); let f0 = mix(.05, H(select(.05, .3, i.m == 2u)) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5H(1. - nv) * (1. - rough * .75);
+  let nv = H(max(dot(N, V), 0.)); let R = H3(reflect(-V, N)); let f0 = mix(.05, H(select(.05, .3, m == 2u)) * (1. - rk), step(wet, .2)); let fr = f0 + (1. - f0) * p5H(1. - nv) * (1. - rough * .75);
   // In 16 bits the squares of anything below .008 are zero, so a faint direction has no length. Dividing by less than that made it 70 long, and the highlight not a number: white dots in gaps.
   let dl = length(P.d); let Ld = P.d / max(dl, .01);
   var lit = H(1.); if (SHADE > 0 && on(8) && !leaf && !glow) { let was = E; E = max(E + lampLight(i.w, n0, N, P.s), E * .22); lit = min(E.g / max(was.g, .0001), 1.); }
@@ -298,7 +300,7 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
     let fl = flash(i.w + n0 * .012, SOFT > 0); let D = L3(normalize(u.flashP.xyz - i.w)); let nl = select(max(dot(N, D), 0.), abs(dot(N, D)), leaf); let fc = H3(fl.rgb) * H(nl); dif += fc; spec += fc * ggxH(N, V, D, max(rough, .08), f0);
     let b = u.bounceP.xyz - i.w; let r2 = dot(b, b); dif += H3(u.bounceC.rgb * max(dot(vec3f(N), b) / sqrt(r2) * .8 + .2, 0.) / (r2 + 1.)); }
 
-  spec = min(spec, H3(5.)); var c = alb * dif + spec; if (glow) { c = vc.rgb * H(select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }
+  spec = min(spec, H3(5.)); var c = alb * dif + spec; if (glow) { c = vc.rgb * H(select(5. * u.res.w * glowOf(i.mg), 1.6, up(i.w.y) < 3.)); }
   if (on(512)) {
   let mode = i32(u.grid.w);
   if (mode == 1) { c = dif * .5 + spec; } else if (mode == 2) { let q = vec3f(N) * .5 + .5; return vec4f(q * .9, 1.); } else if (mode == 3) { return vec4f(vec3f(encodeH(alb * 1.5)), 1.); }
@@ -314,7 +316,7 @@ fn matLayer(m: u32) -> u32 { return array<u32, 16>(0, 1, 2, 3, 4, 5, 5, 7, 3, 8,
   let t = v.turn.xy; let y = vec4f(cos(v.room.w), sin(v.room.w), 0., 0.); var p = v.p.xyz * 8.; var n = v.n.xyz;
   p = vec3f(p.x, t.x * p.y - t.y * p.z, t.y * p.y + t.x * p.z); n = vec3f(n.x, t.x * n.y - t.y * n.z, t.y * n.y + t.x * n.z); p = spin(p, y) + v.room.xyz; n = spin(n, y);
   let w = u.cam.xyz + u.right.xyz * p.x + u.up.xyz * p.y - u.fwd.xyz * p.z; let wn = u.right.xyz * n.x + u.up.xyz * n.y - u.fwd.xyz * n.z;
-  var q = u.vp * vec4f(w, 1.); q.z *= .1; return VO(q, w, wn, v.c, v.uv * 8., u32(round(v.n.w * 127.)), 1., v.turn.zw - w.xz);
+  var q = u.vp * vec4f(w, 1.); q.z *= .1; return VO(q, w, H3(wn), H4(v.c), v.uv * 8., mg(v.n.w, 1.), v.turn.zw - w.xz);
 }
 
 // Marks: thin patches with their own colour.
@@ -469,9 +471,10 @@ fn tankOut(c: vec3f, i: TO) -> vec4f { return vec4f(encode(fog(c * 1.25 + flash(
 
 // The same rooms for the floor mirror: one texture read, plain light. Drawn small.
 @fragment fn fsMirror(i: VO) -> @location(0) vec4f {
-  var m = H3(textureSample(tMA, sLinW, matUv(i.m, i.uv), matLayer(i.m)).rgb); if (i.m == 0u) { m = m.rrr; } let vc = H4(i.c); let N = normalize(i.n); if (i.m == 15u) { return encode(i.c.rgb * select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }
-  var alb = vc.rgb * vc.rgb * 1.6; if (i.m != 6u) { alb *= m * m; }
-  let F = textureSampleLevel(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y), 0.); if (i.m < 3u) { alb = mix(alb, H3(.13, .07, .04), H(smoothstep(.25, .75, F.b))); } if (i.m == 4u || i.m == 9u) { alb = mix(alb, H3(.075, .045, .028), H(smoothstep(.35, .75, F.b))); }
+  let mat = i.mg & 0xffffu;
+  var m = H3(textureSample(tMA, sLinW, matUv(mat, i.uv), matLayer(mat)).rgb); if (mat == 0u) { m = m.rrr; } let vc = H4(i.c); let N = normalize(vec3f(i.n)); if (mat == 15u) { return encode(vec3f(i.c.rgb) * select(5. * u.res.w * glowOf(i.mg), 1.6, up(i.w.y) < 3.)); }
+  var alb = vc.rgb * vc.rgb * 1.6; if (mat != 6u) { alb *= m * m; }
+  let F = textureSampleLevel(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y), 0.); if (mat < 3u) { alb = mix(alb, H3(.13, .07, .04), H(smoothstep(.25, .75, F.b))); } if (mat == 4u || mat == 9u) { alb = mix(alb, H3(.075, .045, .028), H(smoothstep(.35, .75, F.b))); }
   var E = irrH(probeH(i.w + N * .135), H3(N)) * vc.a; let ns = dot(N, u.sunD.xyz); if (i.w.z > u.hull.y - SUNR && ns > 0.) { E += H3(u.sunC.rgb * sunVis(i.w + N * .02) * ns); }
   let l = u.flashP.xyz - i.w; E += H3(flash(i.w + N * .02, false).rgb * max(dot(N, normalize(l)), 0.)); return vec4f(vec3f(encodeH(alb * E)), 1.);
 }

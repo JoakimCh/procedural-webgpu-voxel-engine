@@ -36,5 +36,14 @@ export const checks = {
     try { for (const [t, n] of [['corridor', 3], ['mess', 0], ['cabin', 2], ['garden', 0]]) { const r = S().rooms.filter(r => r.type === t && r.lamps === 'on')[n]; if (!r) continue; await visit(r.d, r.x, r.z, Math.PI * .75); for (let k = 0; k < 120; k++) { frame(); if (k & 1) await E.G.qd(); } const a = []; for (let k = 0; k < 7; k++) { await E.G.qd(); const s = performance.now(); for (let q = 0; q < 12; q++) { frame(); if (q % 3 === 2) await pause(0); } await E.G.qd(); a.push((performance.now() - s) / 12); } out[t] = +a.sort((x, y) => x - y)[3].toFixed(2); } }
     finally { window.requestAnimationFrame = raf; if (later) raf.call(window, later); } return out;
   },
+  // Which part of each pass follows the pixels, and which does not: the same four places at two resolutions. ms = fixed + perPixel * pixels.
+  async parts() {
+    const out = { ok: true, tris: 0, draws: 0 }, sum = {}, frame = k => { E.simulate(1 / 60); st.scale = k; E.frame(1 / 60); }, raf = window.requestAnimationFrame; st.tour = st.robots = st.animals = false;
+    window.requestAnimationFrame = f => raf.call(window, t => { if (f.name !== 'loop') f(t); else later = f; }); let later = null, places = 0; await pause(200);
+    try { for (const [t, n] of [['corridor', 3], ['mess', 0], ['cabin', 2], ['garden', 0]]) { const r = S().rooms.filter(r => r.type === t && r.lamps === 'on')[n]; if (!r) continue; places++; await visit(r.d, r.x, r.z, Math.PI * .75); for (let k = 0; k < 90; k++) { frame(.5); if (k & 1) await E.G.qd(); }
+      for (const k of [.5, .8]) { const got = {}; for (let q = 0; q < 45; q++) { frame(k); await E.G.qd(); await pause(0); } for (const [name, v] of Object.entries(E.info.gpu)) got[name] = v; for (const name in got) ((sum[name] ??= {})[k] ??= []).push(got[name]); } out.tris += E.info.tris; out.draws += E.info.draws; } }
+    finally { window.requestAnimationFrame = raf; if (later) raf.call(window, later); }
+    const mean = a => a ? a.reduce((x, y) => x + y, 0) / places : 0; for (const name in sum) { const a = mean(sum[name][.5]), b = mean(sum[name][.8]), px = (b - a) / (.64 - .25); if (b > .15) out[name] = { fixed: +(a - px * .25).toFixed(1), full: +px.toFixed(1) }; } out.tris = Math.round(out.tris / places); out.draws = Math.round(out.draws / places); return out;
+  },
   async decks() { st.tour = false; const o = { ok: true }; for (const type of ['garden', 'cryo', 'bridge']) { const c = S().rooms.find(r => r.type === type); if (!c) continue; const t = performance.now(); await visit(c.d, c.x, c.z); o[type] = Math.round(performance.now() - t) + ' ms'; await pause(800); } return o; },
 };

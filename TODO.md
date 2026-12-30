@@ -30,7 +30,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Benches, tables, racks and sinks are in the light grid, so it is darker under them
 - [x] Real shadows from the ceiling lamps, drawn once per lamp and kept, as a graphics setting
 - [x] Speed comparisons that tell a real difference from luck
-- [ ] A painted soft shadow under furniture that still seems to float (`shade` in `KINDS`, the stool has one; look for others)
+- [x] No furniture without a shadow: the light grid knows all of it now, toilets were the last
 - [x] Robots that meet in a doorway: one backs off
 - [x] Rats, cats, roaches and robots go over fallen wall panels, not through them
 - [x] Graphics settings: each effect its own choice (`EFFECTS` in `js/config.js`); low, medium and high are presets

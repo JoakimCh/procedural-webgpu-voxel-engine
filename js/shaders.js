@@ -218,9 +218,9 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
 
   // Where things are worn. The pictures repeat every 2 m, so what catches the eye is not in them: it comes from slow noise laid across the ship at
   // an angle, over 5 m, and shares its edges with the height of the surface. One read for all materials.
-  let at = i.w + vec3f(i.home.x, 0., i.home.y); let pw = vec2f(dot(at, vec3f(T)), dot(at, vec3f(B))) * .5; let slow = H2(textureSampleLevel(tMA, sLinW, vec2f(pw.x * .31 + pw.y * .2, pw.y * .31 - pw.x * .2) + f32(layer) * .37, 0, max(span - 1.44 + f32(textureNumLevels(tMA) - 1u), 0.)).gb) - .5;
+  let at = i.w + vec3f(i.home.x, 0., i.home.y); let pw = vec2f(dot(at, vec3f(T)), dot(at, vec3f(B))) * .5; let slow = H2(textureSampleLevel(tMA, sLinW, vec2f(pw.x * .31 + pw.y * .2, pw.y * .31 - pw.x * .2) + f32(layer) * .37, 0, max(span - 1.44 + f32(textureNumLevels(tMA) - 1u), 0.)).gb) * .5 - .25;
   let worn2 = smoothstep(-.02, .14, slow.y + (h - .55) * .22 + F.a * .08 - .02); var chip = H(0.); var lift = H2(0.);
-  let v = ma.g - .5 + slow.x * 1.1 + F.a * .12 + F.r * .05 - .2; let dx = dpdx(v); let dy = dpdy(v);
+  let v = ma.g * .5 - .25 + slow.x * 1.1 + F.a * .12 + F.r * .05 - .225 + (h - .62) * .05; let dx = dpdx(v); let dy = dpdy(v);
   if (i.m == 0u) { // paint comes off in flakes: a patch belongs to this panel, but how large it is, and if there is one, to the place
     let w = max(abs(dx) + abs(dy), H(.012)); chip = smoothstep(-w, w, v); let rim = 4. * chip * (1. - chip) * clamp(.04 / w, 0., 1.);
     let g = vec2f(f32(dx) * gy.y - f32(dy) * gx.y, f32(dy) * gx.x - f32(dx) * gy.x) * sign(gx.x * gy.y - gx.y * gy.x); lift = H2(g / max(length(g), 1e-9)) * rim * .5; ma = H4(ma.rrr, ma.a);
@@ -230,7 +230,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   if (!leaf && !glow) { // paint fades and chalks, steel is walked bright, tiles and concrete get grimy, wood loses its varnish
     let c = array<vec4f, 8>(vec4f(1.16, 1.15, 1.12, .14), vec4f(1.), vec4f(1.3, 1.28, 1.24, -.12), vec4f(.74, .68, .54, .3), vec4f(1.22, 1.24, 1.26, .22), vec4f(.72, .7, .66, -.12), vec4f(1.), vec4f(.8, .76, .7, 0.))[layer];
     alb *= mix(H3(1.), H3(c.rgb), worn2) * (1. + .5 * slow.x); rough = clamp(rough + H(c.a) * worn2, .08, 1.);
-    if (i.m == 0u) { alb = mix(alb, mix(H3(.05, .028, .016), H3(.11, .1, .09), smoothstep(-.12, .12, slow.y + (h - .6) * .5)) * (.5 + .5 * vc.rgb), chip); rough = mix(rough, .75, chip); } }
+    if (i.m == 0u) { let bare = mix(H3(.1, .042, .018), mix(H3(.075, .062, .052), H3(.17, .165, .155), smoothstep(-.1, .12, slow.y)), clamp(v * 13., 0., 1.)); alb = mix(alb, bare * (.45 + .9 * ma.r), chip); rough = mix(rough, .62, chip); }   // rusty where the paint ends, primer and dull steel further in }
   let stain = F.a * .925; alb *= 1. - .45 * stain * (1. - .5 * h);
   let metal = i.m < 3u;
   let rk = select(0., smoothstep(.0, .1, rs + (rn.a - .5) * .55), metal);
@@ -714,7 +714,8 @@ fn near(id: vec3u, x: i32, y: i32) -> f32 { let n = i32(textureDimensions(tH).x)
   var c = vec3f(.7); var r = .6; let f1 = fb(p, 8, 31u); let f2 = fb(p, 40, 33u);
   switch m {
     // Paint is grey, which leaves two channels: how ready it is to come off here, and where things are worn. fs() reads both a second time, slowly, for the whole ship.
-    case 0u: { let k = fb(p, 6, 3u) + .12 * (fb(p, 24, 9u) - .5); let w = fb(p, 5, 70u); c = vec3f(.72 * (.85 + .25 * f1), k * k, w * w); r = .42 + .2 * f1; }
+    case 0u: { let k = fb(p, 6, 3u) + .12 * (fb(p, 24, 9u) - .5); let w = fb(p, 5, 70u); let g = clamp(vec2f(k, w) * 2. - .5, vec2f(0.), vec2f(1.)); c = vec3f(.72 * (.85 + .25 * f1), g * g);   // stretched, so that 8 bits are fine enough for a smooth edge
+       r = .42 + .2 * f1; }
     case 1u: { c = mix(vec3f(.055, .032, .022), vec3f(.27, .125, .06), smoothstep(.3, .75, f2)); c = mix(c, vec3f(.13, .1, .085), smoothstep(.42, .62, f1)); r = .85; }
     case 2u: { let w = smoothstep(.45, .7, h); c = mix(vec3f(.3) * (.7 + .6 * f1), vec3f(.72), w); r = mix(.62, .33, w); }
     case 3u: { let w = smoothstep(.2, .6, h); let k = h2(vec2i(floor(p * 8.)), 7u); c = mix(vec3f(.16, .15, .13), vec3f(.78) * (.8 + .25 * k), w); r = mix(.9, .22 + .15 * f1, w); }

@@ -4,7 +4,7 @@
 // turned any way round: slab (a board: middle, half sizes, height, tilt), sheet (one flat face), rod and can (standing or lying).
 // To add one: draw it in LYING, then name it in the SETS it belongs to. A name that is there twice turns up twice as often.
 import { MAT } from './mesh.js';
-const P = MAT.paint, steel = [.5, .51, .52], dark = [.09, .09, .1], paper = [.62, .59, .5], COVERS = [[.5, .14, .08], [.14, .28, .42], [.55, .45, .16], [.24, .36, .24], [.45, .43, .4]];
+const P = MAT.paint, C = MAT.cloth, B = MAT.board, steel = [.5, .51, .52], dark = [.09, .09, .1], paper = [.62, .59, .5], COVERS = [[.5, .14, .08], [.14, .28, .42], [.55, .45, .16], [.24, .36, .24], [.45, .43, .4]];
 const of = (r, a) => a[Math.floor(r() * a.length)], shade = (c, k) => c.map(v => v * k);
 
 export const LYING = {
@@ -12,21 +12,21 @@ export const LYING = {
   tin: [.1, (g, r) => { g.can([0, 0], .1, .042, P, of(r, COVERS), dark); if (r() < .5) g.sheet([.09, .004, .02], .04, .038, P, steel); }],
   bottle: [.16, (g, r) => { const c = of(r, [[.1, .2, .1], [.22, .1, .04], [.3, .36, .36]]); g.glass(() => { g.rod([[-.1, .034, 0], [.05, .034, 0]], .033, 7, P, c); g.rod([[.05, .034, 0], [.09, .034, 0], [.14, .034, 0]], .013, 6, P, c); g.disc([-.1, .034, 0], .033, -1, P, shade(c, .7)); }); }],
   shards: [.24, (g, r) => g.glass(() => { for (let k = 0; k < 9; k++) g.scrap([(r() - .5) * .4, .004 + .002 * k, (r() - .5) * .4], .015 + .04 * r(), P, [.3, .37, .36], r); })],
-  sheets: [.3, (g, r) => { for (let k = 0; k < 5; k++) g.sheet([(r() - .5) * .4, .003 + k * .0025, (r() - .5) * .4], .105, .074, P, shade(paper, .7 + .35 * r()), r() * 3, .006 * r()); }],
-  crumpled: [.08, (g, r) => g.lump([0, 0], .035 + .02 * r(), P, shade(paper, .8 + .2 * r()), r)],
-  book: [.18, (g, r) => { const c = of(r, COVERS); if (r() < .5) { g.slab([0, 0], [.075, .11], 0, .028, P, c); g.sheet([0, .0285, 0], .05, .07, P, shade(c, 1.4)); } else for (const s of [-1, 1]) { g.slab([s * .078, 0], [.076, .11], 0, .006, P, c); g.slab([s * .074, 0], [.07, .104], .006, .014 + .012 * r(), P, paper); } }],
+  sheets: [.3, (g, r) => g.soft(() => { for (let k = 0; k < 5; k++) g.sheet([(r() - .5) * .4, .003 + k * .0025, (r() - .5) * .4], .105, .074, C, shade(paper, .7 + .35 * r()), r() * 3, .006 * r()); })],
+  crumpled: [.08, (g, r) => g.soft(() => g.lump([0, 0], .035 + .02 * r(), C, shade(paper, .8 + .2 * r()), r))],
+  book: [.18, (g, r) => { const c = of(r, COVERS); if (r() < .5) { g.slab([0, 0], [.075, .11], 0, .028, C, c); g.sheet([0, .0285, 0], .05, .07, C, shade(c, 1.4)); } else for (const s of [-1, 1]) { g.slab([s * .078, 0], [.076, .11], 0, .006, C, c); g.slab([s * .074, 0], [.07, .104], .006, .014 + .012 * r(), C, paper); } }],
   mug: [.08, (g, r) => g.can([0, 0], .095, .036, MAT.china, of(r, [[.7, .71, .68], [.16, .3, .46], [.55, .1, .06]]), dark)],
   shardsOfChina: [.2, (g, r) => { for (let k = 0; k < 7; k++) g.scrap([(r() - .5) * .3, .006 + .003 * k, (r() - .5) * .3], .025 + .035 * r(), MAT.china, [.68, .69, .66], r, .02); }],
   cloth: [.3, (g, r) => { const c = of(r, [[.42, .4, .34], [.2, .26, .32], [.38, .16, .1], [.26, .3, .2]]); g.soft(() => g.fold([0, 0], .24, .18, .045, MAT.cloth, c, r)); }],
   shoe: [.17, (g, r) => { const c = of(r, [dark, [.3, .17, .09], [.16, .2, .28]]); g.soft(() => { g.slab([0, 0], [.13, .045], 0, .025, P, dark); g.slab([-.065, 0], [.06, .04], .025, .07, P, c); g.slab([.06, 0], [.065, .04], .025, .035, P, c); }); }],
-  carton: [.34, (g, r) => { const c = shade([.5, .39, .26], .75 + .3 * r()); g.slab([0, 0], [.22, .15], 0, .012, MAT.board, c); g.flap([.22, .012, 0], .1, .15, .07, MAT.board, shade(c, .9)); g.flap([-.22, .012, 0], -.09, .15, .03, MAT.board, shade(c, .85)); g.sheet([0, .0125, 0], .22, .02, P, [.6, .52, .36]); }],
+  carton: [.34, (g, r) => { const c = shade([.5, .39, .26], .75 + .3 * r()); g.slab([0, 0], [.22, .15], 0, .012, MAT.board, c); g.flap([.22, .012, 0], .1, .15, .07, MAT.board, shade(c, .9)); g.flap([-.22, .012, 0], -.09, .15, .03, MAT.board, shade(c, .85)); g.sheet([0, .0125, 0], .22, .02, C, [.6, .52, .36]); }],
   bolts: [.2, (g, r) => { for (let k = 0; k < 7; k++) { const x = (r() - .5) * .34, z = (r() - .5) * .34; if (k & 1) g.can([x, z], .035, .008, P, steel, steel, 6); else g.slab([x, z], [.013, .013], 0, .01, P, r() < .5 ? [.4, .3, .15] : steel); } }],
   wire: [.34, (g, r) => { const c = of(r, [dark, [.5, .13, .05], [.15, .26, .42], [.55, .42, .08]]), q = []; let a = r() * 6, x = -.24, z = 0; for (let k = 0; k < 9; k++) { q.push([x, .009 + (k % 3 === 1 ? .012 * r() : 0), z]); a += (r() - .5) * 1.7; x += .06; z += .05 * Math.sin(a); } g.plastic(() => g.rod(q, .008, 5, P, c)); g.rod([q[8], [q[8][0] + .025, .009, q[8][2]]], .004, 4, P, [.6, .35, .15]); }],
   pipe: [.4, (g, r) => { const l = .2 + .17 * r(), w = .022 + .014 * r(); g.rod([[-l, w, 0], [l, w, 0]], w, 8, MAT.rust, [.8, .8, .8]); g.disc([-l, w, 0], w * .8, -1, P, dark); g.disc([l, w, 0], w * .8, 1, P, dark); g.rod([[l - .06, w, 0], [l - .02, w, 0]], w * 1.25, 8, MAT.rust, [.65, .65, .65]); }],
   plate: [.34, (g, r) => { g.slab([0, 0], [.2 + .08 * r(), .13 + .06 * r()], 0, .008, MAT.rust, [.75, .75, .75], .035); }],
   tool: [.18, (g, r) => { if (r() < .5) { g.slab([0, 0], [.1, .011], 0, .012, P, steel); for (const s of [-1, 1]) g.slab([s * .11, 0], [.02, .024], 0, .014, P, steel); } else { g.rod([[-.12, .016, 0], [-.02, .016, 0]], .016, 7, P, of(r, [[.55, .1, .05], [.6, .45, .08]])); g.rod([[-.02, .016, 0], [.12, .012, 0]], .005, 5, P, steel); } }],
   planks: [.42, (g, r) => { for (let k = 0; k < 3; k++) { const l = .12 + .22 * r(); g.turn(r() * 1.4 - .7, () => g.slab([(r() - .5) * .16, (k - 1) * .13], [l, .035 + .02 * r()], k * .002, .018, MAT.board, shade([.42, .3, .18], .6 + .5 * r()), k === 1 ? .03 : 0)); } }],
-  leaves: [.32, (g, r) => { for (let k = 0; k < 12; k++) g.scrap([(r() - .5) * .56, .003 + .001 * k, (r() - .5) * .56], .025 + .025 * r(), P, of(r, [[.3, .2, .07], [.24, .24, .08], [.36, .16, .06]]), r, .012); }],
+  leaves: [.32, (g, r) => { for (let k = 0; k < 12; k++) g.scrap([(r() - .5) * .56, .003 + .001 * k, (r() - .5) * .56], .025 + .025 * r(), C, of(r, [[.3, .2, .07], [.24, .24, .08], [.36, .16, .06]]), r, .012); }],
   soil: [.3, (g, r) => { for (let k = 0; k < 6; k++) g.lump([(r() - .5) * .4, (r() - .5) * .4], .018 + .035 * r(), P, [.1, .07, .045], r); }],
   blister: [.13, (g, r) => { for (let k = 0; k < 2; k++) { const x = (k - .5) * .11, z = .05 * r(); g.slab([x, z], [.045, .025], 0, .003, P, steel); for (let n = 0; n < 6; n++) if (r() < .6) g.slab([x - .03 + (n % 3) * .03, z - .011 + (n > 2) * .022], [.007, .007], .003, .004, P, [.7, .7, .66]); } }],
   bandage: [.2, (g, r) => g.soft(() => { g.can([-.1, 0], .06, .026, MAT.cloth, [.66, .64, .58], [.6, .58, .52], 9); g.sheet([.05, .004, .01], .13, .028, MAT.cloth, [.62, .6, .54], .1, .008); })],
@@ -59,6 +59,6 @@ export function litter(q, { poly, tube, as, SURF, free, dirt, r, fallen, wood })
   for (const [x, z] of fallen) if (r() < .5) put('tile', x, z);
   if (wood > .45) for (let k = 0; k < 2; k++) if (r() < wood) put('planks', .8 + 4.4 * r(), .8 + 4.4 * r());
   // More where it is dirty, and that is along walls and around furniture. A handful per cell: this is a place people left, not a dump.
-  const most = q.type === 'corridor' ? 3 : 6; let n = 0; for (let k = 0; k < 26 && n < most; k++) { const x = .45 + 5.1 * r(), z = .45 + 5.1 * r(); if (dirt(x, z) > .2 + .55 * r() && put(r() < .12 ? of(r, ANY) : of(r, set), x, z)) n++; }
+  const most = q.type === 'corridor' ? 4 : 9; let n = 0; for (let k = 0; k < 40 && n < most; k++) { const x = .45 + 5.1 * r(), z = .45 + 5.1 * r(); if (dirt(x, z) > .16 + .5 * r() && put(r() < .12 ? of(r, ANY) : of(r, set), x, z)) n++; }
   return taken.length;
 }

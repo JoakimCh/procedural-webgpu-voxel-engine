@@ -182,9 +182,10 @@ fn lampLight(w: vec3f, n0: vec3f, n: L3, seen: H) -> H3 {
   let s = vec2f(-e.x, e.z) / (e.y * WIDE); let side = (vec4u(u32(c.w) - 1u) >> vec4u(0u, 1u, 2u, 3u)) & vec4u(1u); let m = q.xz - floor(q.xz / RS) * RS;
   let far = max(vec4f(m.x, RS - m.x, m.y, RS - m.y), vec4f(1u - side) * 9.); let fade = smoothstep(1., .85, max(abs(s.x), abs(s.y))) * smoothstep(.05, .7, min(min(far.x, far.y), min(far.z, far.w)));
   let uv = vec2f(s.x, -s.y) * .5 + .5; let z = (LNEAR - 1. / e.y) * LDEEP - .0005; let r2 = dot(e, e); let l = e / sqrt(r2); var v = 0.;
-  if (SHADE > 1) { let r = 1.1 / f32(textureDimensions(tLampS).x); for (var j = 0; j < 4; j++) { v += .25 * textureSampleCompareLevel(tLampS, sCmp, uv + (vec2f(f32(j & 1), f32(j >> 1)) * 2. - 1.) * r, slot, z); } }
+  let skim = smoothstep(.12, .4, dot(n0, l));              // along a wall one pixel of the picture is stretched over many here: leave it to the probes
+  if (SHADE > 1) { let r = 1.4 / f32(textureDimensions(tLampS).x); for (var j = 0; j < 4; j++) { v += .25 * textureSampleCompareLevel(tLampS, sCmp, uv + (vec2f(f32(j & 1), f32(j >> 1)) * 2. - 1.) * r, slot, z); } }
   else { v = textureSampleCompareLevel(tLampS, sCmp, uv, slot, z); }
-  return H3(c.rgb * u.res.w * (l.y * max(dot(vec3f(n), l), 0.) / (PI * (r2 + .15)) * fade * (v - f32(seen))));
+  return H3(c.rgb * u.res.w * (l.y * max(dot(vec3f(n), l), 0.) / (PI * (r2 + .15)) * fade * skim * (v - f32(seen))));
 }
 fn decodeH(c: H3) -> H3 { let q = c * c; return q / max(1. - max(q.r, max(q.g, q.b)), .004); }
 fn encodeH(c: H3) -> H3 { return sqrt(c / (1. + max(c.r, max(c.g, c.b)))); }

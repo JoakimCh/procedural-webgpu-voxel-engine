@@ -28,5 +28,13 @@ export const checks = {
     const { G } = E, out = {}; let want = 1; const { tourStart } = await import('../../js/game.js'), low = G.Qs.minScale, hold = setInterval(() => { st.scale = want; }, 4); G.Qs.minScale = .2; st.tour = true;
     try { for (want of [1, .9, .8, .7, .6, .5]) { tourStart(7); await pause(2500); const r = await frames(7000); out[want] = [r.fps, r['at 60'], r['slowest 1%'], r['gpu ms']]; } } finally { clearInterval(hold); G.Qs.minScale = low; } return { ok: true, 'by resolution, fps drawn, on time, slowest 1%, gpu ms': out };
   },
+  // The cost of one setting without the luck of a walk: the same few places, pictures sent off without waiting, the time until the last is done.
+  // Compare runs with --effects='{"shade":0}' and '{"shade":1}', by turns.
+  async still() {
+    const out = { ok: true }, frame = () => { E.simulate(1 / 60); st.scale = E.G.qn === 'low' ? .5 : .8; E.frame(1 / 60); }, raf = window.requestAnimationFrame; st.tour = st.robots = st.animals = false;
+    window.requestAnimationFrame = f => raf.call(window, t => { if (f.name !== 'loop') f(t); else later = f; }); let later = null; await pause(200);
+    try { for (const [t, n] of [['corridor', 3], ['mess', 0], ['cabin', 2], ['garden', 0]]) { const r = S().rooms.filter(r => r.type === t && r.lamps === 'on')[n]; if (!r) continue; await visit(r.d, r.x, r.z, Math.PI * .75); for (let k = 0; k < 120; k++) { frame(); if (k & 1) await E.G.qd(); } const a = []; for (let k = 0; k < 7; k++) { await E.G.qd(); const s = performance.now(); for (let q = 0; q < 12; q++) { frame(); if (q % 3 === 2) await pause(0); } await E.G.qd(); a.push((performance.now() - s) / 12); } out[t] = +a.sort((x, y) => x - y)[3].toFixed(2); } }
+    finally { window.requestAnimationFrame = raf; if (later) raf.call(window, later); } return out;
+  },
   async decks() { st.tour = false; const o = { ok: true }; for (const type of ['garden', 'cryo', 'bridge']) { const c = S().rooms.find(r => r.type === type); if (!c) continue; const t = performance.now(); await visit(c.d, c.x, c.z); o[type] = Math.round(performance.now() - t) + ' ms'; await pause(800); } return o; },
 };

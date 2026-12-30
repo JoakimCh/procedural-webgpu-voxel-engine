@@ -1,6 +1,6 @@
 // Everything worth tuning is here.
 
-export const BUILD = 35; // raise with every published version, so pasted results say what they measured
+export const BUILD = 36; // raise with every published version, so pasted results say what they measured
 export const QUALITY = {
   //      mat = pixels across 2 m of material; fine = across 38 cm of what you only see close up, 0 = none
   //      pixels = render cap; mirror = floor reflection scale; glass = the same for a mirror on a wall; units = probe blocks/frame (2304 probes each); rays = bounce rays/probe; tiles = tiles of the map of space drawn per frame while loading

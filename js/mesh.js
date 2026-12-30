@@ -7,7 +7,7 @@ export const RUN = 32;                    // triangles per box, see raycast.js
 // materials: texture layers, then special cases
 export const MAT = { paint: 0, rust: 1, tread: 2, tile: 3, wood: 4, conc: 5, leaf: 6, cloth: 7, china: 8, board: 9, glow: 15 };
 // What each texture is made of, unless the mesh says otherwise with as().
-const MADE = { 0: SURF.metal, 1: SURF.metal, 2: SURF.metal, 3: SURF.tile, 4: SURF.wood, 5: SURF.concrete, 6: SURF.plant, 7: SURF.soft, 15: SURF.glass };
+const MADE = { 0: SURF.metal, 1: SURF.metal, 2: SURF.metal, 3: SURF.tile, 4: SURF.wood, 5: SURF.concrete, 6: SURF.plant, 7: SURF.soft, 8: SURF.tile, 9: SURF.wood, 15: SURF.glass };
 
 // One box per RUN triangles, in vertex units: [min xyz, max xyz].
 export function bounds(vb, ib, first, n) {

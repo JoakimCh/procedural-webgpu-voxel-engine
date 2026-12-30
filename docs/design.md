@@ -215,6 +215,8 @@ Corridors take after the part of the ship they run through (`HALLS` in `js/inter
 
 Kiosks are planned with what they sell: stands in the great halls with their back to the middle line (never over a ladder's opening), vending machines at tram stops and corridor crossings. `js/fittings.js` and `js/wallgear.js` place them, `SETS` in `js/things.js` says what lies on them. Shops take their goods from the same table by their kind. A lit stand has a row of glowing voxels under its roof, so the probes light its counter at no extra cost.
 
+`js/traces.js` plans what the people left: names beside the cabins, notes, luggage dropped on the way to the escape pods, warnings at dead lifts and blocked stairs with the nearest ladder, and up to four rooms where some stayed on and counted the days. Notes only name places that exist, and those camps are where the notes say. Writing goes through the same signs as everything else, so maps show it and `tools/built.mjs` finds it. It has its own seed, so the rest of the plan does not change with it.
+
 `js/trails.js` plans the painted strips: from every lift and stairway within 18 cells of a surgery, sickbay, lab or morgue, along `routes()`, the same ways the signs point. Each has its own lane, so strips lie side by side and stay in place from cell to cell. `tools/built.mjs` follows every piece; `tools/checks/trails.js` walks them.
 
 ### Comfort by rank

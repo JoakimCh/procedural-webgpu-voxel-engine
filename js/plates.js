@@ -9,11 +9,11 @@ export const INK = { dark: 0, white: 1, yellow: 2, green: 3, blue: 4, red: 5 };
 const LOOK = { // plate colour, text, and the metres and codes beside it
   danger: [[.78, .58, .04], INK.dark, INK.dark], emergency: [[.03, .3, .13], INK.white, INK.white], tram: [[.05, .09, .09], INK.white, INK.yellow],
   reverse: [[.05, .09, .09], INK.white, INK.yellow], poster: [[.72, .7, .62], INK.dark, INK.dark],
-  name: [[.8, .78, .7], INK.dark, INK.dark], note: [[.95, .92, .8], INK.blue, INK.blue], scrawl: [null, INK.red, INK.red],   // no plate: straight on the wall, by hand
+  name: [[.8, .78, .7], INK.dark, INK.dark], note: [[.95, .92, .8], INK.blue, INK.blue], scrawl: [null, INK.white, INK.white],   // no plate: straight on the wall, by hand
   door: [[.72, .7, .62], INK.dark, INK.dark], bulkhead: [[.75, .32, .08], INK.dark, INK.dark], hatch: [[.75, .56, .08], INK.dark, INK.dark], direction: [[.05, .09, .09], INK.white, INK.yellow], guide: [[.05, .09, .09], INK.white, INK.yellow], directory: [[.05, .09, .09], INK.white, INK.yellow], follow: [[.72, .7, .62], INK.dark, INK.dark], crawl: [[.75, .56, .08], INK.dark, INK.dark],
 };
 export const SECTION = Object.fromEntries(Object.entries(ZONE_COLOURS).map(([k, c]) => [k, [1, 3, 5].map(e => parseInt(c.slice(e, e + 2), 16) / 255 * .88)]));   // as paint
-const cutOf = (s, r) => !r.a && (r.s ?? 1) * (s.big ?? .12) >= .1 ? 1 : 0;      // large text is set in the display cut, see font.js
+const cutOf = (s, r) => s.kind === 'scrawl' || !r.a && (r.s ?? 1) * (s.big ?? .12) >= .1 ? 1 : 0;      // large text is set in the display cut, see font.js
 const N = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 // Where the plates of a cell go and how big they get. plane(k): how far wall k stands into the cell, in metres.
 // a, b: the corners of the plate, so that nothing else is put there. at: the middle of its face, n: the way it faces.

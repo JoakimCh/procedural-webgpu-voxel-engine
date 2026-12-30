@@ -24,7 +24,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Side corridors, so that no family walks through another's cabin
 - [x] Signs on both sides of the boards over crossings, and plans of the deck on the walls
 - [x] Power you can repair in the ship: fuses, junction boxes, switchboards
-- [ ] More materials (first: kiosks, traces of people and the rest build on them)
+- [x] More materials
 - [x] Rust with scales and pits, moss with tufts, both finer up close
 - [x] Ceiling lamps shine down only
 - [x] Benches, tables, racks and sinks are in the light grid, so it is darker under them
@@ -47,7 +47,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] More modelled things on floors and walls, denser dirt and a darker mood, as in Lost in Deep Space
 - [ ] Pass fewer values from corners to pixels: they are dear on the phone, so packing them should make rooms faster
 - [x] Kiosks in the great halls, machines at tram stops, shops with their own goods
-- [ ] Traces of the people who lived here
+- [x] Traces of the people who lived here: names, notes, lost luggage, camps
 - [x] Sounds of the ship: engines, air, hum, dripping, a working hull, footsteps; each can be switched off
 - [ ] A faster tablet: about 40 fps on low at half resolution. Rooms, the final picture and the light probes are its three largest parts
 - [ ] Locks on doors (`plan.lock` is there, nothing sets it)

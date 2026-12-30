@@ -226,6 +226,9 @@ They run at floor level inside the thick corridor walls, 1 m wide and 1 m high, 
 
 A hatch is an ordinary object that opens: it slides up inside the wall (`rise` in `KINDS`), so nothing swings into the corridor. Jammed ones need the crowbar, or a push from inside. Room culling goes on through crawlways only while you are in one, and through a hatch only while it stands open.
 
+### Washrooms
+`js/plumbing.js` draws what they are made of. A stall or shower is an object in `KINDS`, hollow, with a door in its list of `solids`, so it stops you and the light only while it is shut. `enter: true` lets you use the door from inside. `ROWS` in `world.js` sets them side by side along a wall. In the plan `wc` is placed by `every`, with `but` naming the district that has washrooms already.
+
 ### Graphics settings
 `EFFECTS` in `js/config.js` is one table: a row per effect, with its levels and which level each preset picks. `js/effects.js` turns it into the menu, into what is saved and into `G.Qs`, which the engine reads. What a shader needs is compiled in (`shaderSettings()` in `js/gpu.js`), so an effect that is off costs nothing. Changes wait until the menu closes and then share one short reload.
 - To add an effect: one row, and read `G.Qs.name` where it matters.
@@ -242,7 +245,11 @@ Nothing is downloaded: `MATERIALS` in `js/shaders.js` paints every picture once 
 
 `node tools/device.mjs pc look high --pictures` shows them all, close and from afar.
 
+- **One read, many looks.** A vertex carries a material number, and `matLayer()` turns it into a layer of the pictures. Furniture wood (`MAT.board`) is a layer of its own, porcelain (`MAT.china`) is the middle of a tile. A new look that is a new layer costs memory, not time.
+
 ### Rot
+Rot has a picture of its own: split along the grain, crumbling, grey where it dried. It is layer 9 of the first material texture, packed like rust, and `fs()` reads it in the step where metal reads rust, so dry wood pays nothing. The wear map holds one number for both: rust in most rooms, rot in rooms with wooden walls, and none there when the room is dry. In a rotten mess hall it costs 0.2 ms on the phone and 0.4 ms on the tablet.
+
 Wood darkens with `room.rot`, which follows damp. Mushrooms grow on it in clusters (`shroom`): the stem leaves the wood straight out, then bends until the cap looks up. The room lists them as `fungi`, and snails settle there.
 
 ## The ship's plan

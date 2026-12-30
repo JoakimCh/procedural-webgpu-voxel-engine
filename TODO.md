@@ -39,7 +39,8 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Close-up detail on low too, if the tablet can afford it
 - [x] Finer detail up close, with the new materials: scratches, brushed metal, wood grain, threads in cloth; fading in near you so that distance costs nothing
 - [ ] Corridors with a feel of their own, with the new materials: bare metal, open pipes and harsher light near engineering; warmer walls, softer light and wood by the family cabins. Side corridors get a smaller, more private version of the same
-- [ ] Toilets and showers: stalls, urinals and shower cabins in the washrooms (they only have sinks and washing machines), small toilets near work: engineering, medical, offices, the bridge
+- [x] Toilets and showers: stalls and shower cabins to walk into, urinals, toilets in every part of the ship, a private one for senior officers
+- [x] Rotten wood that splits and crumbles, furniture wood without floorboard joints, porcelain without tile joints
 - [ ] Kiosks and shops in the great halls
 - [ ] Traces of the people who lived here
 - [ ] Sounds of the ship: air, hum, dripping

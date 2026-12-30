@@ -10,9 +10,10 @@ import { trails } from './trails.js';
 import { crawl, ducts } from './crawl.js';
 import { fittings } from './fittings.js';
 import { traces } from './traces.js';
+import { locks } from './locks.js';
 import { roomFor, wallgear } from './wallgear.js';
 
-export const DEFAULTS = { seed: 7, length: 66, width: 12, decks: 5, without: [] };
+export const DEFAULTS = { seed: 7, length: 66, width: 12, decks: 5, without: [], extra: [] };
 // Corridors are narrow: their walls stand INSET metres into the 6 m cell, except where the corridor itself goes on. The game builds
 // them and the map draws them from this one rule. next: the type of the room on the other side, joined: there is a way through.
 export const INSET = 1.5, thickSide = (type, next, joined) => type === 'corridor' && !(next === 'corridor' && joined);
@@ -56,6 +57,7 @@ export const FEATURES = {
   cryo: { name: 'Cryo halls', rooms: ['cryo'] }, school: { name: 'School and nursery', rooms: ['school'] }, shops: { name: 'Shops and kiosks', rooms: ['shop'] }, leisure: { name: 'Cinema, gym, library, chapel', rooms: ['cinema', 'gym', 'library', 'chapel', 'observation'] }, hangar: { name: 'Hangar', rooms: ['hangar'] }, tram: { name: 'Tram (ships of 360 m or more)' },
   stairs: { name: 'Stairs (without: ladder wells instead)' }, broken: { name: 'Broken lifts and blocked stairs' },
   leaks: { name: 'Burst water pipes' }, fires: { name: 'Burnt rooms' }, faults: { name: 'Power faults' }, traces: { name: 'Traces of the people' },
+  locks: { name: 'Locked doors and key cards', extra: true },   // extra: only when asked for, in options.extra
 };
 export const SYSTEMS = { air: 'air plant', water: 'water treatment', power: 'reactor', coolant: 'coolant plant' };
 export const deckLetter = (d, decks) => String.fromCharCode(64 + decks - d);   // the decks' names, A at the top: on signs, maps, buttons and in location codes
@@ -67,7 +69,7 @@ const step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); ret
 export function random(seed) { let a = Math.imul(seed | 0, 0x9E3779B1) ^ 0x5bf03635; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 export function planShip(options = {}) {
-  const o = { ...DEFAULTS, ...options }; for (const k in LIMITS) o[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], Math.round(o[k]))); o.width += o.width & 1; o.without = Object.keys(FEATURES).filter(k => o.without?.includes(k)); const off = new Set(o.without), gone = new Set(o.without.flatMap(k => FEATURES[k].rooms || [])), USED = Object.values(ROOMS).filter(t => !gone.has(t.id));
+  const o = { ...DEFAULTS, ...options }; for (const k in LIMITS) o[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], Math.round(o[k]))); o.width += o.width & 1; o.without = Object.keys(FEATURES).filter(k => o.without?.includes(k) && !FEATURES[k].extra); o.extra = Object.keys(FEATURES).filter(k => FEATURES[k].extra && o.extra?.includes(k)); const off = new Set(o.without), gone = new Set(o.without.flatMap(k => FEATURES[k].rooms || [])), USED = Object.values(ROOMS).filter(t => !gone.has(t.id));
   const L = o.length, W = o.width, D = o.decks, N = L * W * D, rnd = random(o.seed), at = (x, z, d) => x + L * (z + W * d), pick = a => a[Math.floor(rnd() * a.length)], dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const cell = new Int16Array(N).fill(OUT), above = new Int16Array(N).fill(-1), rooms = [], doors = [], inside = (x, z, d) => x >= 0 && z >= 0 && d >= 0 && x < L && z < W && d < D, get = (x, z, d) => inside(x, z, d) ? cell[at(x, z, d)] : OUT, FREE = -3;
 
@@ -219,5 +221,5 @@ export function planShip(options = {}) {
   for (const s of shafts) if (s.type === 'lift') s.at = s.stuck ? s.from + Math.floor(luck() * (s.to - s.from)) + .35 + .3 * luck() : s.from + Math.floor(luck() * (s.to - s.from + 1));   // where the car stands, in decks: a stuck one hangs in between
   P.climbable = () => { next.forEach(a => a.length = 0); const both = (a, b) => { next.get(a).push(b); next.get(b).push(a); }; for (const k of linked.keys()) both(Math.floor(k / 32768), k % 32768); for (const s of shafts) for (let d = s.from; d < s.to; d++) if (!s.blocked.includes(d)) both(get(s.x, s.z, d), get(s.x, s.z, d + 1)); for (const l of ladders) if (!l.hall) both(get(l.x, l.z, l.d), get(l.x, l.z, l.d + 1)); const f = rooms.find(r => r.type === 'corridor').id, seen = new Set([f]), Q = [f]; for (const a of Q) for (const b of next.get(a)) if (!seen.has(b)) { seen.add(b); Q.push(b); } return seen.size; };   // rooms a person can get to without any lift running
   for (const s of shafts) if (s.blocked.length && P.climbable() < seen.size) s.blocked = [];
-  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.fittings = fittings(P, random(o.seed + 811)); P.trails = trails(P); P.labels = wallgear(P); P.traces = []; if (!off.has('traces')) traces(P, random(o.seed + 2027)); P.kiosks = P.kiosks.filter(k => k.kind !== 'none'); P.signs = signs(P); return P;
+  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.fittings = fittings(P, random(o.seed + 811)); P.trails = trails(P); P.labels = wallgear(P); P.traces = []; if (!off.has('traces')) traces(P, random(o.seed + 2027)); P.cards = []; if (o.extra.includes('locks')) locks(P, random(o.seed + 5077)); P.kiosks = P.kiosks.filter(k => k.kind !== 'none'); P.signs = signs(P); return P;
 }

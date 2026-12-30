@@ -4,6 +4,7 @@
 import { ZONE_COLOURS, INSET, ARCH, GALLERY, BULKHEAD, HATCH } from './ship.js';
 import { SOLID, DOOR, WIN, GAP } from './deck.js';
 import { SHAFT as WELL, SHAFT_CAR } from './ship.js';
+import { LEVELS } from './locks.js';
 import { TRAILS, sidesOf } from './trails.js';
 import { crawlBoxes, ductBoxes, has, RUN, LANE, DUCT } from './crawl.js';
 
@@ -21,8 +22,8 @@ export function paintDeck(p, D, area, fill = shade) {
     for (let k = 0; k < 4; k++) if (D.thick(i, j, k)) { const t = D.edge(k >> 1, i + (k === 1), j + (k === 3)), hole = t === DOOR ? 1.5 : t === SOLID || t === WIN ? 0 : 3, e = (3 - hole) / 2; for (const a of [I, 6 - I - e]) if (e) k < 2 ? box(X + (k ? 6 - I : 0), Z + a, I, e, W) : box(X + a, Z + (k === 3 ? 6 - I : 0), e, I, W); } });
   each(D, area, (i, j) => { for (let k = 0; k < 4; k++) {
     const t = D.edge(k >> 1, i + (k === 1), j + (k === 3)); if (t === GAP) continue; const X = i * 6 + (k === 1 ? 6 : 0), Z = j * 6 + (k === 3 ? 6 : 0), line = (a, b, w, c) => k < 2 ? box(X - w / 2, Z + a, w, b - a, c) : box(X + a, Z - w / 2, b - a, w, c);
-    line(-.3, 6.3, .6, W); if (t === WIN) line(.4, 5.6, .6, INK.window); if (t === SOLID || t === WIN) continue; const plan = D.planned(k >> 1, i + (k === 1), j + (k === 3))?.t;
-    if (t === DOOR) line(2.25, 3.75, .9, plan === BULKHEAD ? INK.bulkhead : plan === HATCH ? INK.hatch : INK.door); else { const n = [[i, j], [i + N4[k][0], j + N4[k][1]]].some(c => D.roomAt(...c)?.type === 'corridor'); line(n ? 1.5 : 1, n ? 4.5 : 5, .7, plan === GALLERY ? INK.gallery : INK.way); } } });
+    line(-.3, 6.3, .6, W); if (t === WIN) line(.4, 5.6, .6, INK.window); if (t === SOLID || t === WIN) continue; const q = D.planned(k >> 1, i + (k === 1), j + (k === 3)), lock = q?.lock, plan = q?.t;
+    if (t === DOOR) line(2.25, 3.75, .9, lock ? `rgb(${LEVELS[lock].colour.map(v => Math.round(80 + v * 230))})` : plan === BULKHEAD ? INK.bulkhead : plan === HATCH ? INK.hatch : INK.door); else { const n = [[i, j], [i + N4[k][0], j + N4[k][1]]].some(c => D.roomAt(...c)?.type === 'corridor'); line(n ? 1.5 : 1, n ? 4.5 : 5, .7, plan === GALLERY ? INK.gallery : INK.way); } } });
   paintTrails(p, D, area);
 }
 // The strips on the floor, a little wider than they are.

@@ -51,7 +51,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Traces of the people who lived here: names, notes, lost luggage, camps
 - [x] Sounds of the ship: engines, air, hum, dripping, a working hull, footsteps; each can be switched off
 - [ ] A faster tablet: about 40 fps on low at half resolution. Rooms, the final picture and the light probes are its three largest parts
-- [ ] Locks on doors (`plan.lock` is there, nothing sets it)
+- [x] Locks on doors and key cards, as an option of the ship (off by default)
 
 ## Not now
 - Space walks

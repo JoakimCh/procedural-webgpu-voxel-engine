@@ -7,6 +7,8 @@ import { cam, orbs, pages, slotOf, G, grid, SLOTS } from './state.js';
 import { live, markDirty } from './objects.js';
 import { deck, planned, onDeck } from './deck.js';
 import { inSun } from './rooms.js';
+import { locked } from './keys.js';
+import { LEVELS } from './locks.js';
 
 const { RS, VR, VY, NX, NZ } = W, TRAVEL = .72, SPEED = 1.5;
 // Two per room: ax 0 = the wall on its low x side, ax 2 = low z side. s = how far each half has slid, metres.
@@ -27,7 +29,7 @@ export function moveDoors(dt) {
   for (const d of doors) {
     if (!d.has || !pages[d.id].ready || d.d !== deck.d) continue;
     const x = d.i * RS + (d.ax ? 3 : .125), z = d.j * RS + (d.ax ? .125 : 3), near = (p, deep, wide) => Math.abs((d.ax ? p.z : p.x) - (d.ax ? z : x)) < deep && Math.abs((d.ax ? p.x : p.z) - (d.ax ? x : z)) < wide;
-    if (!cam.inside && !cam.tunnel && near(cam, 2, 1.6) || orbs.some(o => o.on && near({ x: o.p[0], z: o.p[2] }, .3, .8)) || beside.some(o => near(o, o.k === 'robot' || o.k === 'gardener' ? 1.25 : .55, 1))) d.hold = d.plan?.lock ? 0 : .8; else d.hold -= dt;   // lock: set in the plan's door, for a game that wants keys
+    if (!cam.inside && !cam.tunnel && near(cam, 2, 1.6) || orbs.some(o => o.on && near({ x: o.p[0], z: o.p[2] }, .3, .8)) || beside.some(o => near(o, o.k === 'robot' || o.k === 'gardener' ? 1.25 : .55, 1))) d.hold = locked(d) && !beside.some(o => (o.k === 'robot' || o.k === 'gardener') && near(o, 1.25, 1)) ? 0 : .8; else d.hold -= dt;
     const t = clamp(d.t + (d.hold > 0 ? dt : -dt) * SPEED, 0, 1); if (t === d.t) continue;
     d.t = t; d.s = TRAVEL * t * t * (3 - 2 * t);
     if (inSun(d.j)) grid.sunDirty = true; // only the window row's doors ever stand in the sun
@@ -40,5 +42,6 @@ export function moveDoors(dt) {
 export function doorsSeen(vis) { const ids = new Set(vis.map(v => v.id)); return doors.filter(d => d.has && pages[d.id].ready && (ids.has(d.id) || (d.ax ? d.j > grid.j0 : d.i > grid.i0) && ids.has(beyond(d)?.id))); }
 
 // One instance per half, after the rooms' instances. The meshes follow the last room in the shared buffers.
-export function placeDoors(out) { for (const d of doors) if (d.has) for (const h of [0, 1]) { const m = (h ? 1 : -1) * d.s, x = d.ax ? m : 0, z = d.ax ? 0 : m; const w = (SLOTS + d.k * 2 + h) * W.INST; out[w] = d.i * RS + x; out[w + 1] = (d.d - deck.d) * 4; out[w + 2] = d.j * RS + z; out[w + 3] = out[w + 4] = 1; out[w + 5] = 0; out[w + 6] = -x; out[w + 7] = -z; } }
+const tone = d => { const c = d.plan?.lock && LEVELS[d.plan.lock].colour; return c ? c.reduce((a, v, e) => a | Math.round(Math.min(255, 60 + v * 260)) << e * 8, 0) : 0x7f7f7f; };   // a door with a lock wears the colour of its card
+export function placeDoors(out, tints) { for (const d of doors) if (d.has) for (const h of [0, 1]) { const m = (h ? 1 : -1) * d.s, x = d.ax ? m : 0, z = d.ax ? 0 : m; const w = (SLOTS + d.k * 2 + h) * W.INST; tints[w + 8] = tone(d); out[w] = d.i * RS + x; out[w + 1] = (d.d - deck.d) * 4; out[w + 2] = d.j * RS + z; out[w + 3] = out[w + 4] = 1; out[w + 5] = 0; out[w + 6] = -x; out[w + 7] = -z; } }
 export function drawDoor(p, d) { let t = 0; for (const h of [0, 1]) { const [first, n] = G.meshes.doors[(d.theme * 2 + d.ax / 2) * 2 + h]; p.drawIndexed(n, 1, SLOTS * W.MAXI + first, SLOTS * W.MAXV, SLOTS + d.k * 2 + h); t += n / 3; } return t; }

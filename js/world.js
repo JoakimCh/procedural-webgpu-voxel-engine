@@ -6,13 +6,14 @@ import { MAT, STRIDE, MAXV, MAXI, mesher } from './mesh.js';
 import { SURF } from './surfaces.js';
 import { SETS, leave } from './things.js';
 import { litter } from './litter.js';
+import { LEVELS } from './locks.js';
 import { hangOn } from './wallthings.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 import { CUBICLE } from './plumbing.js';
 const ROWS = { stalls: ['stall', 2], showers: ['shower', 2], privy: ['stall', 1] };   // cubicles side by side: which, and how many at most
 import { SHAFT as WELL } from './ship.js';
 import { THEMES, lookOf, makePieces } from './interior.js';
-import { deck, hallAt, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, ductAt, airAt, fitsAt, lostAt, railsAt, trailsAt, INSET, useShip, useDeck, plan } from './deck.js';
+import { deck, hallAt, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, ductAt, airAt, fitsAt, lostAt, railsAt, trailsAt, planned, INSET, useShip, useDeck, plan } from './deck.js';
 import { LIMITS } from './ship.js';
 export { STRIDE, MAXV, MAXI };
 export const INST = 9;       // floats per instance: xyz, lamp flicker, cos, sin, decay-map offset xz, tint (rgba8, 127 = 1)
@@ -54,7 +55,7 @@ export function decay(x, z) {
 // Wall on the low side of a cell. Both neighbours ask the same question and get the same answer.
 export const edgeX = (i, j) => edge(0, i, j), edgeZ = (i, j) => edge(1, i, j);
 // Most doorways have a sliding door in them. ax: 0 = wall on the low x side, 2 = low z side.
-export const doorAt = (ax, i, j) => (ax ? edgeZ(i, j) : edgeX(i, j)) === DOOR && H(i, j, 8 + ax, deck.d) < .85;
+export const doorAt = (ax, i, j) => (ax ? edgeZ(i, j) : edgeX(i, j)) === DOOR && (H(i, j, 8 + ax, deck.d) < .85 || !!planned(ax >> 1, i, j)?.lock);
 export const themeOf = (i, j) => { const q = roomAt(i, j); if (!q) return 0; const t = lookOf(q).t; return THEMES[t].door ?? t; };   // which doors go with it
 // A room's own shade of its theme; soot where it burned.
 export function coat(q) { const T = THEMES[lookOf(q).t], k = q.state === 'burnt' ? .3 : .9 + .16 * H(q.id, 3), hue = [0, 1, 2].map(e => 1 + .1 * (H(q.id, 4, e) - .5)), c = (a, m) => a.map((x, e) => Math.min(1, x * m * hue[e])); return { ...T, wc: c(T.wc, k), fc: c(T.fc, q.state === 'burnt' ? .4 : k), trim: c(SECTION[q.section], q.state === 'burnt' ? .5 : 1) }; }
@@ -174,6 +175,7 @@ export function genRoom(i, j) {
     if (f.piece === 'dock' && f.bot) one(f.bot === 'robot' ? 'parkedRobot' : 'parkedGardener', 0, .265, .39, 0, worn); if (f.piece === 'stand') one('openRobot', 0, STAND.top + .01, .33, Math.PI / 2, [.8, .76, .72]);
     if (f.lamp) { const at = (a, y, b) => [a, y, b]; F.tube([at(.1, 3.72, .3), at(.1, 2.75, .3), at(0, 2.6, .35)], .025, 7, MAT.paint, metal); F.tube([at(0, 2.5, .35), at(0, 2.6, .35)], .26, 16, MAT.paint, [.68, .7, .68]); F.box([-.12, 2.49, .23], [.12, 2.502, .47], q0.lamps === 'on' ? MAT.glow : MAT.paint, q0.lamps === 'on' ? [.8, .85, .8] : [.3, .3, .3], 0); }
   }
+  for (const c of deck.S.cards || []) if (c.d === D0 && c.i === i && c.j === j) { obj('card', c.x - i * RS, c.z - j * RS, .25, 1 + c.x, LEVELS[c.level].colour.map(v => v * 2.6)); objs.at(-1).level = c.level; }   // see locks.js
   for (const f of lostAt(i, j)) { // what people dropped, see traces.js
     if (f.what === 'case') { const c = pick([[.42, .2, .12], [.16, .24, .32], [.3, .32, .26], [.46, .38, .24]]); obj('case', f.x - i * RS, f.z - j * RS, .25, f.yaw * Math.PI / 2 + .5 * (rnd() - .5), c.map(v => v * 2.2)); continue; }
     const F = frame(f.x - i * RS, f.z - j * RS, f.yaw, .4, .36, .1); clutter(F, -.24, .28, .252, 0, .4, .9, [f.what]); }

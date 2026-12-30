@@ -49,7 +49,7 @@ export function frame(dt, boot = false) {
     UR.set(U); for (let r = 0; r < 4; r++) { const x = vp[r], z = vp[8 + r], d = 2 * (x * n[0] + z * n[2]); UR[r] = x - d * n[0]; UR[8 + r] = z - d * n[2]; UR[12 + r] = vp[12 + r] + d * k; } const e2 = 2 * (e[0] * n[0] + e[2] * n[2] - k); UR[32] = e[0] - e2 * n[0]; UR[34] = e[2] - e2 * n[2]; for (const o of [36, 40, 44]) flip(UR, o); UR[75] = 5; q.writeBuffer(G.ubR, 0, UR);
     const mi = Math.floor(glass.s.o.x / RS), mj = Math.floor(glass.s.o.z / RS), side = (x, z) => x * n[0] + z * n[2] - k; reflRooms = cull(UR, reflList, [mi, mj], glass.rect).filter(v => side(v.s.i * RS + 3, v.s.j * RS + 3) > 0);
     const seen = reflRooms; reflDoors = doorsSeen(seen).filter(d => side(d.i * RS + (d.ax ? 3 : 0), d.j * RS + (d.ax ? 0 : 3)) > .5); reflThings = objectsSeen(seen).filter(o => o !== glass.s.o); }
-  placeDoors(rooms); q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 ? .7 : G.Qs.sharpen, .3, st.view]));
+  placeDoors(rooms, tints); q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 ? .7 : G.Qs.sharpen, .3, st.view]));
 
   const held = !boot && G.pHeld && TOOLS[hand.tool]; if (held) { heldRow(heldF, 0); q.writeBuffer(G.rooms, HELD * W.INST * 4, heldF); }
 

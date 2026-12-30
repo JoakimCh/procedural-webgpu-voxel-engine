@@ -177,7 +177,7 @@ A planned, abandoned spaceship: 396 m, five decks and 1,869 rooms by default. Th
 - Ladders and stairs are paths the feet follow (`PATHS`), used for both the mesh and the climbing. Walk into one to climb; back turns round; a jump lets go of a ladder.
 - Openings are planned (`holesAt()` in `js/deck.js`) and really cut out of floor and ceiling, voxels and mesh. Both decks ask for the same hole, and `tools/holes.mjs` checks that they line up.
 - Some lifts are stuck and some stairs blocked. The planner takes rubble away again if a room could then not be reached without a lift.
-- `plan.lock` on a door is respected but never set yet.
+- Locked doors are an option of the ship, off by default (`options.extra: ['locks']`). `js/locks.js` plans which doors and where the key cards ended up: never a room with others behind it, never a card behind a lock. `js/keys.js` is the game's side: a card opens a door for good, so do a few blows with the crowbar, and a lock without power holds nothing. A locked door wears the colour of its card, in the game and on every map.
 
 ### What is loaded
 Loading follows need, not distance. `needs()` in `js/rooms.js` counts the shut doors between you and a cell:

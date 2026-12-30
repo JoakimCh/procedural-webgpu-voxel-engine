@@ -20,6 +20,8 @@ const roomI = o => Math.floor(o.x / RS), roomJ = o => Math.floor(o.z / RS);
 // ============================================================ rooms come and go
 export function dropRoom(i, j) { for (let k = live.length; k--;) if (roomI(live[k]) === i && roomJ(live[k]) === j) { live[k].alive = false; live.splice(k, 1); } objects.version++; }
 export function dropAll() { for (const o of live) o.alive = false; live.length = others.length = 0; objects.near = null; objects.version++; }
+// Somebody pocketed it: gone from here for good.
+export function take(o) { o.alive = false; o.d = -1; saved.set(o.id, o); const k = live.indexOf(o); if (k >= 0) live.splice(k, 1); objects.version++; }
 export const forget = () => saved.clear();   // another ship
 // A room on the deck above or below: its things are drawn where they were left, but nothing moves there.
 export function showRoom(s) { const put = o => others.push({ ...o, d: s.d, home: o.home || [o.x, o.z], t: o.open || 0, open: o.open || 0 }); for (const o of s.list) if (!saved.has(o.id)) put(o); for (const o of saved.values()) if (o.d === s.d && roomI(o) === s.i && roomJ(o) === s.j) put(o); if (s.list.some(o => saved.has(o.id))) markDirty(s); objects.version++; }

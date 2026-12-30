@@ -38,12 +38,13 @@ import { climbing } from './climb.js';
 import { lifts, send, inLift, liftTip } from './lift.js';
 import { tram, go as driveTo, tramWays, tramTip, aboard } from './tram.js';
 import { frame } from './frame.js';
+import { forceDoor, dropKeys, keys as cards, locked } from './keys.js';
 import { simulate, throwOrb, tourStart, home, stand } from './game.js';
 import { loop, costTest, resetClock, wake } from './measure.js';
 import { controls, setView, sync } from './controls.js';
 
 // Who answers a hit. A game adds its own listeners the same way.
-onImpact(breakGlass); onImpact(hitWater); onImpact(addMark); onImpact(addDebris); onImpact(playHit); onImpact(freed); onImpact(e => { if (e.at?.o) push(e.at.o, e.d.map(x => x * e.power * 1.1)); });
+onImpact(breakGlass); onImpact(hitWater); onImpact(addMark); onImpact(addDebris); onImpact(playHit); onImpact(freed); onImpact(forceDoor); onImpact(e => { if (e.at?.o) push(e.at.o, e.d.map(x => x * e.power * 1.1)); });
 
 const progress = x => $('bar').style.width = Math.round(x * 100) + '%';
 function fail(title, text) { st.run = false; $('boot').hidden = false; $('boot').classList.add('bad'); $('bootT').textContent = title; $('bootS').textContent = text; }
@@ -64,7 +65,7 @@ travel.cross = up => {
   if (!readyAt(Math.floor(cam.x / 6), Math.floor(cam.z / 6), up)) return false; resetBots(); resetLife(); clearDebris(); clearPanes(); crossDeck(up);
   const y = -up * 4; cam.y += y; for (const o of orbs) o.p[1] += y; shiftMarks(y); carry(y); return true;
 };
-travel.load = async options => { if (travel.busy || !st.run) return; $('fade').className = 'on'; await loadShip(options); forget(); mendAll(); dryAll(); const s = startOf(); await travel.go(s.d, home); };
+travel.load = async options => { if (travel.busy || !st.run) return; $('fade').className = 'on'; await loadShip(options); forget(); dropKeys(); mendAll(); dryAll(); const s = startOf(); await travel.go(s.d, home); };
 async function start(q) {
   G.qn = q; if (!navigator.gpu) return fail('This browser has no WebGPU', 'Try Chrome on Android 12 or later, Safari on iOS or iPadOS 26, or a current desktop Chrome, Edge or Safari.');
   const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!ad) return fail('No GPU adapter available', 'WebGPU exists here, but the browser would not hand out a GPU. It may be blocked for this device.');
@@ -84,4 +85,4 @@ export async function boot(keep = {}) {
   G.canvas = $('view'); startWorker(); await loadShip(keep.ship ?? savedShip()); goDeck(clamp(keep.d ?? startOf().d, 0, deck.S.D - 1)); home(); if (keep.x != null && roomId(Math.floor(keep.x / 6), Math.floor(keep.z / 6)) >= 0) { Object.assign(cam, { x: keep.x, z: keep.z, yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(); startEffects(restart); shipPanel(); startMenu(); st.cap = store.get('deck-cap') !== '0'; st.animals = store.get('deck-animals') !== '0'; startMini(); startMap();
   const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(PRESETS.includes(q) ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
-globalThis.engine = { edgeOpen: (i, j, k) => !thick(i, j, k), solidStill, repair, job, errands, arms, lifts, send, inLift, liftTip, body, jump, crouch, crawling, crawlTo, tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, soundOn, heard, hand, hold, useTool, defineSurface, SURFACES };
+globalThis.engine = { cards, locked, edgeOpen: (i, j, k) => !thick(i, j, k), solidStill, repair, job, errands, arms, lifts, send, inLift, liftTip, body, jump, crouch, crawling, crawlTo, tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, soundOn, heard, hand, hold, useTool, defineSurface, SURFACES };

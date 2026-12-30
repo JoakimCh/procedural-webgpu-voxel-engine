@@ -10,7 +10,7 @@ import { CUBICLE } from './plumbing.js';
 const ROWS = { stalls: ['stall', 2], showers: ['shower', 2], privy: ['stall', 1] };   // cubicles side by side: which, and how many at most
 import { SHAFT as WELL } from './ship.js';
 import { THEMES, lookOf, makePieces } from './interior.js';
-import { deck, hallAt, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, ductAt, airAt, fitsAt, railsAt, trailsAt, INSET, useShip, useDeck, plan } from './deck.js';
+import { deck, hallAt, edge, roomAt, roomId, dampAt, anchor, climbsAt, holesAt, shaftAt, thick, crawlAt, hatchesAt, signsAt, linesAt, ductAt, airAt, fitsAt, lostAt, railsAt, trailsAt, INSET, useShip, useDeck, plan } from './deck.js';
 import { LIMITS } from './ship.js';
 export { STRIDE, MAXV, MAXI };
 export const INST = 9;       // floats per instance: xyz, lamp flicker, cos, sin, decay-map offset xz, tint (rgba8, 127 = 1)
@@ -163,6 +163,7 @@ export function genRoom(i, j) {
   const lineSet = linesAt(i, j), has2 = ['water', 'coolant'].filter(s => lineSet?.[s]);   // pipes down a wall only where there is one to come from
   const pieces = makePieces({ poly: (...a) => into(3, () => poly(...a)), cell: [i, j], flow: has2.map(s => COLOURS[s]), T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt: fern, dead: shaftAt(i, j)?.stuck || !q0.live || !!look.must && q0.lamps === 'off' });
   const must = [...look.must?.[((i - q0.x) + (j - q0.z) * q0.w) % look.must.length] || []];   // still to be placed in this cell
+  if (q0.camp && (i - q0.x) + (j - q0.z) * q0.w < 2) must.push('camp');   // beds on the floor, where people stayed on
   const tints = { locker: T.trim.map(x => x * .7 + .55), cabinet: T.trim.map(x => x * .7 + .6), drawers: T.trim.map(x => x * .6 + .65) }, full = look.full ?? .85, noWall = [types.x0 === GAP, types.x1 === GAP, types.z0 === GAP, types.z1 === GAP];
   const got = k => { const n = must.indexOf(k); if (n >= 0) must.splice(n, 1); };
   const YAW = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
@@ -171,6 +172,9 @@ export function genRoom(i, j) {
     if (f.piece === 'dock' && f.bot) one(f.bot === 'robot' ? 'parkedRobot' : 'parkedGardener', 0, .265, .39, 0, worn); if (f.piece === 'stand') one('openRobot', 0, STAND.top + .01, .33, Math.PI / 2, [.8, .76, .72]);
     if (f.lamp) { const at = (a, y, b) => [a, y, b]; F.tube([at(.1, 3.72, .3), at(.1, 2.75, .3), at(0, 2.6, .35)], .025, 7, MAT.paint, metal); F.tube([at(0, 2.5, .35), at(0, 2.6, .35)], .26, 16, MAT.paint, [.68, .7, .68]); F.box([-.12, 2.49, .23], [.12, 2.502, .47], q0.lamps === 'on' ? MAT.glow : MAT.paint, q0.lamps === 'on' ? [.8, .85, .8] : [.3, .3, .3], 0); }
   }
+  for (const f of lostAt(i, j)) { // what people dropped, see traces.js
+    if (f.what === 'case') { const c = pick([[.42, .2, .12], [.16, .24, .32], [.3, .32, .26], [.46, .38, .24]]); obj('case', f.x - i * RS, f.z - j * RS, .25, f.yaw * Math.PI / 2 + .5 * (rnd() - .5), c.map(v => v * 2.2)); continue; }
+    const F = frame(f.x - i * RS, f.z - j * RS, f.yaw, .4, .36, .1); clutter(F, -.24, .28, .252, 0, .4, .9, [f.what]); }
   for (const r of railsAt(i, j)) { // the rail of an arm (js/railarm.js), hung from the ceiling
     const c0 = (r.ax ? j : i) * RS, a = Math.max(r.a, c0) - c0, b = Math.min(r.b, c0 + RS) - c0, m = r.at - (r.ax ? i : j) * RS; if (b <= a || m < 0 || m > RS) continue; const bar = (u, v, w, y0, y1, c, bev = .006) => box(r.ax ? [m - w, y0, u] : [u, y0, m - w], r.ax ? [m + w, y1, v] : [v, y1, m + w], MAT.paint, c, bev), yellow = [.7, .53, .1];
     bar(a, b, RAIL.wide, RAIL.y0, RAIL.y0 + .025, yellow); bar(a, b, .02, RAIL.y0 + .02, RAIL.y1, yellow.map(v => v * .8), 0); bar(a, b, RAIL.wide, RAIL.y1 - .02, RAIL.y1, yellow); for (let u = a + .3; u < b; u += 1.35) { bar(u - .012, u + .012, .012, RAIL.y1, 3.76, metal, 0); bar(u - .05, u + .05, .09, RAIL.y1, RAIL.y1 + .02, metal, .004); } if (r.a >= c0) bar(a - .03, a + .03, .1, RAIL.y0 - .05, RAIL.y1 + .02, [.6, .14, .07]); if (r.b <= c0 + RS) bar(b - .03, b + .03, .1, RAIL.y0 - .05, RAIL.y1 + .02, [.6, .14, .07]);

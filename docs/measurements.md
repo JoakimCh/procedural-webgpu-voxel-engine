@@ -112,3 +112,7 @@ Handing fewer numbers from corners to pixels (colour, normal and glow in 16 bit,
 | Lenovo TB310FU, low | 22.9 | 22.6 | could be luck |
 
 Walks with kiosks, sounds and traces of people, TB310FU on low: 41.9 (tour) and 36.1 fps (great hall), as in Build 39. The phone could not be reached for its walk.
+
+## Build 41 against Build 40: dirt, litter, things on walls
+
+Tablet, low, 16 bit, still views, four runs of each by turns, ms a picture: corridor 22.9 and 22.8, mess hall 26.5 and 26.0, cabin 15.9 and 16.5, garden 28.8 and 28.9, all 23.5 and 23.5 (97% likely to be luck). So the modelled things cost nothing that can be measured. The phone could not be reached.

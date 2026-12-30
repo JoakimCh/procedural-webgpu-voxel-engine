@@ -8,7 +8,7 @@ module.exports = async (quality, size, ship) => {
   const b = await chromium.launch({ args: ['--enable-unsafe-webgpu'] }), page = await b.newPage({ viewport: { width, height }, ...(width < 600 ? { hasTouch: true, isMobile: true } : {}) })   /* a narrow window is a phone: touch, and its buttons */;
   page.on('console', m => { if (!/favicon|ERR_|404/.test(m.text())) console.log('>', m.text().slice(0, 900)); }); page.on('pageerror', e => { console.log('ERR', e.message); process.exit(1); });
   await page.addInitScript(([q, ship]) => {
-    localStorage.setItem('deck-quality', q); if (ship) localStorage.setItem('deck-ship', ship);
+    localStorage.setItem('deck-quality', q); localStorage.removeItem('deck-effects'); if (ship) localStorage.setItem('deck-ship', ship);
     let tx, dev, cfg; const P = GPUCanvasContext.prototype; P.configure = function (c) { cfg = c; dev = c.device; tx = null; };
     P.getCurrentTexture = function () { const c = this.canvas; if (!tx || tx.width !== c.width || tx.height !== c.height) tx = dev.createTexture({ size: [c.width, c.height], format: cfg.format, usage: 17 }); return tx; };
     window.__read = async () => { const w = tx.width, h = tx.height, B = Math.ceil(w * 4 / 256) * 256, bf = dev.createBuffer({ size: B * h, usage: 9 }), e = dev.createCommandEncoder(); e.copyTextureToBuffer({ texture: tx }, { buffer: bf, bytesPerRow: B }, [w, h]); dev.queue.submit([e.finish()]); await bf.mapAsync(1); const s = new Uint8Array(bf.getMappedRange());

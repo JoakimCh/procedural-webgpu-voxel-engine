@@ -34,7 +34,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:active{tr
 #menu .build{padding:8px 18px max(8px,env(safe-area-inset-bottom));background:#14110e;color:var(--dim);font-size:14px}#menu[data-on=map] .build{display:none}#boot .build{margin:14px 0 0;font-variant-numeric:tabular-nums}
 dl{display:grid;grid-template-columns:7em 1fr;gap:8px 12px;margin:0}dt{font-weight:600}dd{margin:0;color:var(--dim)}
 h2{font:600 27px/1 "Barlow Condensed",sans-serif;margin:0}h3{font-size:16px;margin:18px 0 8px}#menu section button{background:#352c24}#menu .seg button[aria-pressed=true],#mapB button[aria-pressed=true]{background:var(--ink)!important}
-.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 0 auto;padding:0 6px}.rows div{display:grid;grid-template-columns:1fr auto;padding:4px 0}.rows span{color:var(--dim)}.rows b{font-weight:600;font-variant-numeric:tabular-nums}.rows i{grid-column:1/-1;height:4px;background:var(--hot);border-radius:2px;margin-top:3px}
+#fx{margin:10px 0}#fx label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}#fx small{display:block;color:var(--dim);font-size:13px}#fx select{font:inherit;color:var(--ink);background:#352c24;border:0;border-radius:6px;min-height:40px;padding:0 10px;max-width:52%}#fx select.own{box-shadow:inset 3px 0 var(--hot)}.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 0 auto;padding:0 6px}.rows div{display:grid;grid-template-columns:1fr auto;padding:4px 0}.rows span{color:var(--dim)}.rows b{font-weight:600;font-variant-numeric:tabular-nums}.rows i{grid-column:1/-1;height:4px;background:var(--hot);border-radius:2px;margin-top:3px}
 textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(--ink);border:0;border-radius:6px;padding:10px;font:500 16px/1.4 Barlow,sans-serif;resize:vertical}.go{width:100%;margin-top:18px;background:var(--hot)!important;color:#1a0d05}
 .wide{width:100%;margin-top:8px}
 @media(max-width:400px){#acts{gap:6px}#acts button{padding:0 11px}}
@@ -62,6 +62,7 @@ textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(
   <section id="settings" role="tabpanel" aria-label="Settings" hidden>
     <h3>Screen</h3><button id="bFull" class="sw" aria-pressed="true"><span>Fullscreen</span></button><p id="fullNo" class="small" hidden>This browser does not allow fullscreen here.</p><button id="bMini" class="sw" aria-pressed="true"><span>Small map in the corner</span></button>
     <h3>Quality</h3><div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+    <div id="fx"></div><button id="fxBack" class="wide" hidden></button><div id="fxNew" hidden><p class="small">Changes start when the menu closes. That takes a few seconds.</p><button id="fxGo" class="go">Close and use them</button></div>
     <button id="bCap" class="sw" aria-pressed="true"><span>Steady 60 fps, cooler and saves battery</span></button><button id="bHalf" class="sw" aria-pressed="true"><span>16-bit colour maths, faster on most phones</span></button>
     <h3>Life on board</h3><button id="bBots" class="sw" aria-pressed="true"><span>Robots</span></button><button id="bLife" class="sw" aria-pressed="true"><span>Animals</span></button>
   </section>

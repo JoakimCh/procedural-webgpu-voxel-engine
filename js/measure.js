@@ -12,6 +12,7 @@ import { resetBots } from './bots.js';
 import { resetLife } from './life.js';
 import { simulate, tourStart, home, stand } from './game.js';
 import { deck } from './deck.js';
+import { describe } from './effects.js';
 import { showPlace } from './travel.js';
 import { drawMini } from './minimap.js';
 import { sync } from './controls.js';
@@ -57,7 +58,7 @@ export async function costTest(frames = 80) {
       for (let k = 0; k < frames; k++) { if (k === Math.min(12, frames >> 1)) c.rooms.length = 0; simulate(1 / 20); frame(1 / 20); wait.push(d.queue.onSubmittedWorkDone()); if (wait.length > 2) await wait.shift(); await new Promise(r => requestAnimationFrame(r)); if (d !== G.dev) return; }
       await Promise.all(wait); await new Promise(r => setTimeout(r, 60)); const v = med(c.rooms); if (!off && res === 1 && n === 4 && !plain && !pre && !inner) base.push(v); out.push([name, v]);
     }
-    showResult([`Cost test, quality ${G.qn}, ${G.w}x${G.h}, GPU ${gpuName()}, ${G.half ? 16 : 32}-bit`, 'Rooms plus floor mirror, median ms, and change from the average baseline', ...out.map(([a, v]) => { const b = base.reduce((x, y) => x + y, 0) / base.length; return `${a}: ${v.toFixed(2)} (${v < b ? '' : '+'}${(v - b).toFixed(2)})`; })]);
+    showResult([`Cost test, quality ${describe()}, ${G.w}x${G.h}, GPU ${gpuName()}, ${G.half ? 16 : 32}-bit`, 'Rooms plus floor mirror, median ms, and change from the average baseline', ...out.map(([a, v]) => { const b = base.reduce((x, y) => x + y, 0) / base.length; return `${a}: ${v.toFixed(2)} (${v < b ? '' : '+'}${(v - b).toFixed(2)})`; })]);
   } catch (e) { showResult(['Cost test failed', e.message]); }
   st.cost = null; st.bench = null; G.P = G.full; st.scale = keep; st.flash = false; $('note').hidden = true; sync(); G.queued = 0; st.run = true; last = performance.now(); requestAnimationFrame(loop);
 }
@@ -65,6 +66,6 @@ export const gpuName = () => { const a = G.adapter || {}; return [a.vendor, a.ar
 export function showResult(lines) { $('result').value = [`Build ${BUILD}`, ...lines].join('\n'); $('resultBox').hidden = false; openMenu('tests'); $('resultBox').scrollIntoView(); }
 export function benchStep(ms) {
   const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
-  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${G.qn}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped, robots ${st.robots ? 'on' : 'off'}, animals ${st.animals ? 'on' : 'off'}, ${G.half ? 16 : 32}-bit, ship ${deck.S.seed}, ${deck.L}x${deck.W}x${deck.S.D}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
+  ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${describe()}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped, robots ${st.robots ? 'on' : 'off'}, animals ${st.animals ? 'on' : 'off'}, ${G.half ? 16 : 32}-bit, ship ${deck.S.seed}, ${deck.L}x${deck.W}x${deck.S.D}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
 }
 export const resetClock = () => { ema = 16.7; ceilScale = 1; }, wake = () => { last = performance.now(); };

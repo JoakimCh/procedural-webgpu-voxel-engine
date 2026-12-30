@@ -38,7 +38,7 @@ export function frame(dt, boot = false) {
   const bot = headlamp(U, BOT), q = G.dev.queue; q.writeBuffer(G.ub, 0, U);
   st.bot = false; if (bot) { const a = bot.yaw + bot.head; for (const up of bot.up || HERE) for (const r of [0, 3, 6]) { const s = slotOf(Math.floor((bot.x + Math.sin(a) * r) / RS), Math.floor((bot.z + Math.cos(a) * r) / RS), up); if (s) s.bot = st.frame + 120; } }
   for (const v of vis) if (v.s.bot > st.frame) st.bot = true;   // see probeUnits
-  const mirror = !(G.P.off & 4) && vis.some(({ s }) => s.wet || (G.Qs.Q > 0 && s.gloss));
+  const mirror = !(G.P.off & 4) && G.Qs.shine >= 0 && vis.some(({ s }) => s.wet || (G.Qs.shine > 0 && s.gloss));
   // The mirror pass uses the same camera, reflected in the floor plane y = 0.25.
   const level = v => v.s.d === deck.d, flat = mirror ? [vis.filter(level), near.filter(d => d.d === deck.d), things.filter(o => (o.d ?? deck.d) === deck.d)] : null;   // a floor mirrors only its own deck
   if (mirror) { UM.set(U); for (let r = 0; r < 4; r++) { UM[12 + r] = vp[12 + r] + vp[4 + r] * .5; UM[4 + r] = -vp[4 + r]; } UM[33] = .5 - e[1]; for (const k of [37, 41, 45]) UM[k] = -U[k]; UM[75] = 5; q.writeBuffer(G.ubM, 0, UM); }
@@ -48,7 +48,7 @@ export function frame(dt, boot = false) {
     UR.set(U); for (let r = 0; r < 4; r++) { const x = vp[r], z = vp[8 + r], d = 2 * (x * n[0] + z * n[2]); UR[r] = x - d * n[0]; UR[8 + r] = z - d * n[2]; UR[12 + r] = vp[12 + r] + d * k; } const e2 = 2 * (e[0] * n[0] + e[2] * n[2] - k); UR[32] = e[0] - e2 * n[0]; UR[34] = e[2] - e2 * n[2]; for (const o of [36, 40, 44]) flip(UR, o); UR[75] = 5; q.writeBuffer(G.ubR, 0, UR);
     const mi = Math.floor(glass.s.o.x / RS), mj = Math.floor(glass.s.o.z / RS), side = (x, z) => x * n[0] + z * n[2] - k; reflRooms = cull(UR, reflList, [mi, mj], glass.rect).filter(v => side(v.s.i * RS + 3, v.s.j * RS + 3) > 0);
     const seen = reflRooms; reflDoors = doorsSeen(seen).filter(d => side(d.i * RS + (d.ax ? 3 : 0), d.j * RS + (d.ax ? 0 : 3)) > .5); reflThings = objectsSeen(seen).filter(o => o !== glass.s.o); }
-  placeDoors(rooms); q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 || G.Qs.Q === 0 ? .7 : .4, .3, st.view]));
+  placeDoors(rooms); q.writeBuffer(G.rooms, 0, rooms); q.writeBuffer(G.postU, 0, new Float32Array([st.t % 10, st.scale < .95 ? .7 : G.Qs.sharpen, .3, st.view]));
 
   const held = !boot && G.pHeld && TOOLS[hand.tool]; if (held) { heldRow(heldF, 0); q.writeBuffer(G.rooms, HELD * W.INST * 4, heldF); }
 

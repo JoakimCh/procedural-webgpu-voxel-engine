@@ -1,13 +1,22 @@
 // Everything worth tuning is here.
 
-export const BUILD = 36; // raise with every published version, so pasted results say what they measured
-export const QUALITY = {
-  //      mat = pixels across 2 m of material; fine = across 38 cm of what you only see close up, 0 = none
-  //      pixels = render cap; mirror = floor reflection scale; glass = the same for a mirror on a wall; units = probe blocks/frame (2304 probes each); rays = bounce rays/probe; tiles = tiles of the map of space drawn per frame while loading
-  low:    { Q: 0, pixels: .75e6, minScale: .5, mat: 512,  fine: 0,    aniso: 2, units: 6,  rays: 4, fog: [40, 24, 24], refl: 16, mirror: .34, glass: .4, flash: 512,  pano: [2048, 1024], tiles: 18 },
-  medium: { Q: 1, pixels: 1.5e6, minScale: .55, mat: 1024, fine: 512,  aniso: 2, units: 14, rays: 5, fog: [56, 32, 32], refl: 20, mirror: .4, glass: .5,  flash: 1024, pano: [2048, 1024], tiles: 24 },
-  high:   { Q: 2, pixels: 3.2e6, minScale: .6, mat: 1024, fine: 1024, aniso: 4, units: 28, rays: 6, fog: [80, 48, 40], refl: 28, mirror: .5, glass: .6,  flash: 1024, pano: [3072, 1536], tiles: 40 },
-};
+export const BUILD = 37; // raise with every published version, so pasted results say what they measured
+// The graphics settings. Each effect has levels: [name in the menu, what it sets in G.Qs]. at: its level in each preset. A new effect is a new row
+// here: the menu, the presets and what is saved follow. Whatever a row sets can be read as G.Qs.name, or handed to a shader in shaderSettings() (gpu.js).
+export const PRESETS = ['low', 'medium', 'high'];
+export const EFFECTS = [
+  // pixels: render cap, minScale: how far it may drop to stay smooth, sharpen: afterwards
+  { key: 'res', name: 'Resolution', about: 'Costs the most', at: [0, 1, 2], levels: [['Low', { pixels: .75e6, minScale: .5, sharpen: .7 }], ['Medium', { pixels: 1.5e6, minScale: .55, sharpen: .4 }], ['High', { pixels: 3.2e6, minScale: .6, sharpen: .4 }]] },
+  { key: 'mat', name: 'Materials', about: 'How sharp surfaces are', at: [0, 1, 2], levels: [['Low', { mat: 512, aniso: 2 }], ['Medium', { mat: 1024, aniso: 2 }], ['High', { mat: 1024, aniso: 4 }]] },      // mat: pixels across 2 m, aniso: seen at an angle
+  { key: 'fine', name: 'Close-up detail', about: 'Scratches, fibres and grain', at: [0, 1, 2], levels: [['Off', { fine: 0 }], ['On', { fine: 512 }], ['Finer', { fine: 1024 }]] },                          // pixels across 38 cm
+  { key: 'relief', name: 'Relief', about: 'Depth in seams and tread', at: [0, 1, 2], levels: [['Off', { relief: 0 }], ['On', { relief: 2 }], ['Finer', { relief: 3 }]] },                                     // steps into the surface
+  { key: 'shine', name: 'Reflections', about: 'On floors and in mirrors', at: [1, 2, 3], levels: [['Mirrors only', { shine: -1, refl: 12, mirror: .34, glass: .4 }], ['Puddles', { shine: 0, refl: 16, mirror: .34, glass: .4 }], ['Glossy floors', { shine: 1, refl: 20, mirror: .4, glass: .5 }], ['All smooth floors', { shine: 2, refl: 28, mirror: .5, glass: .6 }]] },   // mirror, glass: scale of the reflected picture
+  { key: 'light', name: 'Bounced light', about: 'How fast it follows a change', at: [0, 1, 2], levels: [['Slow', { units: 6, rays: 4 }], ['Medium', { units: 14, rays: 5 }], ['Fast', { units: 28, rays: 6 }]] },   // units: probe blocks per frame (2304 probes each), rays: per probe
+  { key: 'flash', name: 'Flashlight shadows', about: '', at: [0, 1, 2], levels: [['Coarse', { flash: 512, soft: 0 }], ['Sharp', { flash: 1024, soft: 0 }], ['Soft', { flash: 1024, soft: 1 }]] },
+  { key: 'fog', name: 'Light in the air', about: 'Glow around lamps', at: [0, 1, 2], levels: [['Coarse', { fog: [40, 24, 24] }], ['Medium', { fog: [56, 32, 32] }], ['Fine', { fog: [80, 48, 40] }]] },
+  { key: 'extra', name: 'Water and pieces', about: 'Aquariums, sparks, splinters', at: [0, 1, 2], levels: [['Few', { Q: 0 }], ['Medium', { Q: 1 }], ['Many', { Q: 2 }]] },
+  { key: 'space', name: 'View of space', about: '', at: [0, 0, 1], levels: [['Normal', { pano: [2048, 1024], tiles: 20 }], ['Sharp', { pano: [3072, 1536], tiles: 40 }]] },                                    // tiles: drawn per frame while loading
+];
 export const EYE = 1.9, VIEWS = ['Final', 'Light', 'Normals', 'Colour', 'Voxels'];
 export const SUN_DIR = [.42, .4, 1];
 

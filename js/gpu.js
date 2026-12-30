@@ -2,12 +2,13 @@
 import { makeLetters } from './letters.js';
 import * as W from './world.js';
 import * as S from './shaders.js';
-import { QUALITY } from './config.js';
+import { settings } from './effects.js';
 import { G, SLOTS, st } from './state.js';
 import { MAXPARTS } from './objects.js';
 import { makeBodies, LAYOUT as BODY } from './bodies.js';
 import { MARKS } from './surfaces.js';
 import { FX } from './config.js';
+const shaderSettings = () => ({ RELIEF: G.Qs.relief, FINE: +(G.Qs.fine > 0), SHINE: G.Qs.shine, SOFT: G.Qs.soft });   // compiled in, so what is off costs nothing
 
 const { VR, VY, NX, NZ, FR } = W;
 
@@ -18,7 +19,7 @@ const buf = (size, usage) => G.dev.createBuffer({ size, usage });
 const shader = async (label, code) => { const m = G.dev.createShaderModule({ label, code }), i = await m.getCompilationInfo?.(), e = i?.messages.filter(x => x.type === 'error'); if (e?.length) throw Error(`${label}: ${e.map(x => `${x.lineNum}: ${x.message}`).join('; ')}`); return m; };
 
 export async function setup(progress) {
-  G.Qs = QUALITY[G.qn]; const TB = TU.TEXTURE_BINDING, SB = TU.STORAGE_BINDING, CD = TU.COPY_DST, RA = TU.RENDER_ATTACHMENT, D3 = { dimension: '3d' };
+  G.Qs = settings(G.qn); const TB = TU.TEXTURE_BINDING, SB = TU.STORAGE_BINDING, CD = TU.COPY_DST, RA = TU.RENDER_ATTACHMENT, D3 = { dimension: '3d' };
   G.ub = buf(5600, BU.UNIFORM | BU.COPY_DST); G.ubM = buf(5600, BU.UNIFORM | BU.COPY_DST); G.units = buf(1024, BU.UNIFORM | BU.COPY_DST); G.panoU = buf(1056, BU.UNIFORM | BU.COPY_DST); G.postU = buf(16, BU.UNIFORM | BU.COPY_DST);
   G.meshes = W.instancedMeshes(); G.vb = buf(SLOTS * W.MAXV * W.STRIDE + G.meshes.vb.byteLength, BU.VERTEX | BU.COPY_DST); G.ib = buf(SLOTS * W.MAXI * 2 + G.meshes.ib.byteLength, BU.INDEX | BU.COPY_DST); G.rooms = buf((SLOTS * 5 + MAXPARTS + 1) * W.INST * 4, BU.VERTEX | BU.COPY_DST); 
   G.dev.queue.writeBuffer(G.vb, SLOTS * W.MAXV * W.STRIDE, G.meshes.vb); G.dev.queue.writeBuffer(G.ib, SLOTS * W.MAXI * 2, G.meshes.ib);
@@ -48,7 +49,7 @@ export async function setup(progress) {
   progress(.15); let done = 0; const step = p => p.then(x => (progress(.15 + .45 * ++done / 13), x));
   const vtx = [{ arrayStride: W.STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'snorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x4' }, { shaderLocation: 2, offset: 12, format: 'unorm8x4' }, { shaderLocation: 3, offset: 16, format: 'snorm16x2' }] }, { arrayStride: W.INST * 4, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x4' }, { shaderLocation: 5, offset: 16, format: 'float32x4' }, { shaderLocation: 6, offset: 32, format: 'unorm8x4' }] }];
   const pl = (...bindGroupLayouts) => G.dev.createPipelineLayout({ bindGroupLayouts }), HDR = 'rgb10a2unorm', sl = pl(sceneL), dl = pl(depthL);
-  const draw = (vs, fs, buffers, depthWriteEnabled, depthCompare, cullMode, count, OFF = 0) => G.dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: vs, buffers }, fragment: { module: mScene, entryPoint: fs, targets: [{ format: HDR }], constants: fs === 'fs' ? { Q: G.Qs.Q, OFF } : fs === 'fsSky' ? { OFF } : {} }, primitive: { topology: fs === 'fsOrb' ? 'triangle-strip' : 'triangle-list', cullMode }, depthStencil: { format: 'depth24plus', depthWriteEnabled, depthCompare }, multisample: { count } });
+  const draw = (vs, fs, buffers, depthWriteEnabled, depthCompare, cullMode, count, OFF = 0) => G.dev.createRenderPipelineAsync({ layout: sl, vertex: { module: mScene, entryPoint: vs, buffers }, fragment: { module: mScene, entryPoint: fs, targets: [{ format: HDR }], constants: fs === 'fs' ? { ...shaderSettings(), OFF } : fs === 'fsSky' ? { OFF } : {} }, primitive: { topology: fs === 'fsOrb' ? 'triangle-strip' : 'triangle-list', cullMode }, depthStencil: { format: 'depth24plus', depthWriteEnabled, depthCompare }, multisample: { count } });
   // One room shader per need: index 1 = no flashlight, 2 = no sun, 3 = neither. Identical variants are shared.
   const cache = new Map(), once = (k, f) => cache.get(k) ?? cache.set(k, f()).get(k);
   G.build = async (count, off, kind = '') => {
@@ -97,7 +98,7 @@ async function hits(module, vtx, layout, sceneL) {
   const t = tex([N, N, MARKS.length], 'rgba8unorm', TU.TEXTURE_BINDING | TU.STORAGE_BINDING, { mipLevelCount: mips }), view = (l, x = t) => x.createView({ dimension: '2d-array', baseMipLevel: l, mipLevelCount: 1 }), markL = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: F, texture: { viewDimension: '2d-array' } }, { binding: 1, visibility: F, sampler: {} }] });
   G.bgMark = dev.createBindGroup({ layout: markL, entries: [{ binding: 0, resource: t.createView({ dimension: '2d-array' }) }, { binding: 1, resource: G.sLinM = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) }] });
   const f32 = (stepMode, arrayStride, ...a) => { let offset = 0; return [{ arrayStride, stepMode, attributes: a.map((format, shaderLocation) => { const r = { shaderLocation, offset, format }; offset += format === 'unorm8x4' ? 4 : +format.slice(-1) * 4; return r; }) }]; };
-  const pipe = (vs, fs, l, buffers, blend, o = {}) => dev.createRenderPipelineAsync({ layout: l, vertex: { module, entryPoint: vs, buffers }, fragment: { module, entryPoint: fs, targets: [{ format: 'rgb10a2unorm', blend: blend ? { color: { operation: add, ...blend }, alpha: { operation: add, srcFactor: 'zero', dstFactor: 'one' } } : undefined }], constants: fs === 'fs' ? { Q: G.Qs.Q, OFF: 512 } : fs === 'fsTank' ? { Q: G.Qs.Q } : {} }, primitive: { topology: vs === 'vsBit' || vs === 'vsTank' ? 'triangle-strip' : 'triangle-list', cullMode: o.cull || 'none' }, depthStencil: { ...depth, ...o.depth }, multisample });
+  const pipe = (vs, fs, l, buffers, blend, o = {}) => dev.createRenderPipelineAsync({ layout: l, vertex: { module, entryPoint: vs, buffers }, fragment: { module, entryPoint: fs, targets: [{ format: 'rgb10a2unorm', blend: blend ? { color: { operation: add, ...blend }, alpha: { operation: add, srcFactor: 'zero', dstFactor: 'one' } } : undefined }], constants: fs === 'fs' ? { ...shaderSettings(), OFF: 512 } : fs === 'fsTank' ? { Q: G.Qs.Q } : {} }, primitive: { topology: vs === 'vsBit' || vs === 'vsTank' ? 'triangle-strip' : 'triangle-list', cullMode: o.cull || 'none' }, depthStencil: { ...depth, ...o.depth }, multisample });
   const paint = await Promise.all([['marks', S.MARKART, t, N, MARKS.length, mips], ['tanks', S.TANKART, tankT, 256, 4, 7]].map(async ([name, code, ...r]) => [await dev.createComputePipelineAsync({ layout: 'auto', compute: { module: await shader(name, code), entryPoint: 'main' } }), ...r])); if (dev !== G.dev) return;
   const enc = dev.createCommandEncoder(), p = enc.beginComputePass(), group = (q, ...r) => dev.createBindGroup({ layout: q.getBindGroupLayout(0), entries: r.map((resource, binding) => ({ binding, resource })) });
   for (const [pipe, x, size, layers, levels] of paint) { p.setPipeline(pipe); p.setBindGroup(0, group(pipe, view(0, x))); p.dispatchWorkgroups(size / 8, size / 8, layers); p.setPipeline(G.pMip); for (let l = 1; l < levels; l++) { p.setBindGroup(0, group(G.pMip, view(l - 1, x), view(l, x))); const n = Math.ceil((size >> l) / 8); p.dispatchWorkgroups(n, n, layers); } } p.end(); dev.queue.submit([enc.finish()]);

@@ -149,6 +149,7 @@ struct BP { @location(0) p: vec3f, @location(2) a: vec4f, @location(3) q: vec4f,
 
 export const SCENE = COMMON + VERTEX + /* wgsl */`
 override Q: i32 = 0;                                    // 0 low, 1 medium, 2 high
+override RELIEF: i32 = 0; override FINE: i32 = 0; override SHINE: i32 = 0; override SOFT: i32 = 0;   // the graphics settings, see EFFECTS in config.js
 override OFF: i32 = 0;                                  // cost test: 1 rust+moss layer, 2 parallax+micro, 4 mirror, 8 probe light, 16 flashlight, 32 fog, 64 all shading, 128 window view, 256 sun, 512 debug views.
 // Rooms are drawn with the variant that lacks what they cannot need: unused code still costs registers on a phone GPU.
 fn on(b: i32) -> bool { return (OFF & b) == 0; }
@@ -201,11 +202,11 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   let gx = dpdx(i.uv); let gy = dpdy(i.uv); let F = H4(textureSample(tField, sLinW, (i.w.xz + i.home) / GRID.xz, deckLayer(i.w.y))); let vc = H4(i.c);
   let span = .5 * log2(max(dot(gx, gx), dot(gy, gy))); let lod = max(span + f32(textureNumLevels(tMA) - 1u), 0.);
   // Parallax: slide the texture along the view by its own height. Off on low.
-  if (Q > 0 && on(2) && near > 0. && !leaf) {
+  if (RELIEF > 0 && on(2) && near > 0. && !leaf) {
     let vt = vec2f(f32(dot(V, T)), f32(dot(V, B))) / max(f32(dot(V, N0)), .25) * .011 * near;
     // Read the height as blurred as the shift is long. Otherwise neighbouring pixels land in or jump over a groove, which draws dashes.
     let hl = max(lod, log2(length(vt) * f32(textureDimensions(tMN).x) + 1.) + .5);
-    for (var k = 0; k < 1 + Q; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, hl).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
+    for (var k = 0; k < RELIEF; k++) { let h = textureSampleLevel(tMN, sLinW, uv, layer, hl).b; uv = mix(uv, i.uv + vt * (h - 1.), .75); }
   }
   let maF = textureSample(tMA, sMat, uv, layer); var ma = H4(maF); let mn = H4(textureSample(tMN, sLinW, uv, layer)); let top = H(N0.y); let h = mn.b;
   // Rust and moss share one packed layer: colour ramp, normal, height. Skip it where decay and height rule both out.
@@ -242,7 +243,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   let mk = select(smoothstep(.0, .16, ms + (mo.b - .5) * .75), 0., leaf || glow || top < -.5); let tip = clamp(mo.b, 0., 1.);
   let mg = mix(mix(H3(.018, .03, .007), H3(.075, .115, .018), smoothstep(.1, .55, tip)), mix(H3(.12, .17, .025), H3(.2, .2, .05), mo.a), smoothstep(.5, .95, tip)); alb = mix(alb, mg, mk); rough = mix(rough, .95, mk); nt = mix(nt, (mo.xy * 2. - 1.) * 1.25, mk); cav = mix(cav, .3 + .7 * tip, mk);
   // Close up: scratches, brush strokes, fibres, threads, grains. A picture of its own per material, 38 cm wide, that fades in within a few metres.
-  var micro = H2(0.); if (Q > 0 && on(2) && near > 0. && !leaf && !glow) { let l = select(select(layer, 1u, rk > .5), 6u, mk > .5); let k = H(near); let d = H4(textureSampleLevel(tMF, sLinW, uv * 5.3, l, max(span + 1.95 + f32(textureNumLevels(tMF) - 1u), 0.))) - .5;
+  var micro = H2(0.); if (FINE > 0 && on(2) && near > 0. && !leaf && !glow) { let l = select(select(layer, 1u, rk > .5), 6u, mk > .5); let k = H(near); let d = H4(textureSampleLevel(tMF, sLinW, uv * 5.3, l, max(span + 1.95 + f32(textureNumLevels(tMF) - 1u), 0.))) - .5;
     micro = d.xy * 2. * k; alb *= 1. + 1.5 * d.z * k; rough = clamp(rough + d.a * .8 * k, .05, 1.); }
   var wet = H(0.); if (top > .9 && wy < .27) { wet = smoothstep(.0, .2, F.r * 1.25 - .34 - h * .22) * (1. - mk * .7); }
   let damp = clamp(F.r * 1.6, 0., 1.) * H(select(.25, 1., top > .6)); alb *= 1. - .45 * max(damp * .7, wet); rough = mix(rough, rough * .55, damp * (1. - mk));
@@ -262,10 +263,10 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   let dl = length(P.d); let Ld = P.d / max(dl, .01);
   var dif = E * ao; var spec = P.c * H(clamp(dl, 0., 1.) * 4.) * ggxH(N, V, Ld, max(rough, .16), f0) * H(max(dot(N, Ld), 0.));
   // Every floor is the same plane, so one small mirrored picture serves every puddle and glossy tile.
-  let rl = H(select(.33, .5, Q > 1)); let shine = select(0., smoothstep(rl, rl * .6, rough), Q > 0);
+  let rl = H(select(.33, .5, SHINE > 1)); let shine = select(0., smoothstep(rl, rl * .6, rough), SHINE > 0);
   if (top > .9 && wy < .27) {
     let k = max(shine, smoothstep(.25, .75, wet)); var m = irrH(P, R) * ao;
-    if (k > 0. && on(4) && i.w.y > 0. && i.w.y < 4.) { m = mix(m, decodeH(H3(textureSampleLevel(tMirror, sLin, px / u.res.xy + vec2f(nt) * vec2f(1., -1.) * .09 * clamp(4. / dist, .2, 1.), 0.).rgb)), k); }
+    if (k > 0. && SHINE >= 0 && on(4) && i.w.y > 0. && i.w.y < 4.) { m = mix(m, decodeH(H3(textureSampleLevel(tMirror, sLin, px / u.res.xy + vec2f(nt) * vec2f(1., -1.) * .09 * clamp(4. / dist, .2, 1.), 0.).rgb)), k); }
     spec = mix(spec, H3(0.), wet) + m * fr;
   }
   else { spec += irrH(P, R) * fr * ao; }
@@ -273,7 +274,7 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   // Direct lights with their own shadow maps.
   let S = L3(u.sunD.xyz); let nsun = f32(dot(N, S)); if (on(256) && i.w.z > u.hull.y - SUNR && nsun > 0.) { let s = H3(sunVis(i.w + n0 * .02) * nsun * u.sunC.rgb); dif += s; spec += s * ggxH(N, V, S, max(rough, .08), f0); }
   if (on(16) && u.flashP.w > .5) {
-    let fl = flash(i.w + n0 * .012, Q > 1); let D = L3(normalize(u.flashP.xyz - i.w)); let nl = select(max(dot(N, D), 0.), abs(dot(N, D)), leaf); let fc = H3(fl.rgb) * H(nl); dif += fc; spec += fc * ggxH(N, V, D, max(rough, .08), f0);
+    let fl = flash(i.w + n0 * .012, SOFT > 0); let D = L3(normalize(u.flashP.xyz - i.w)); let nl = select(max(dot(N, D), 0.), abs(dot(N, D)), leaf); let fc = H3(fl.rgb) * H(nl); dif += fc; spec += fc * ggxH(N, V, D, max(rough, .08), f0);
     let b = u.bounceP.xyz - i.w; let r2 = dot(b, b); dif += H3(u.bounceC.rgb * max(dot(vec3f(N), b) / sqrt(r2) * .8 + .2, 0.) / (r2 + 1.)); }
 
   spec = min(spec, H3(5.)); var c = alb * dif + spec; if (glow) { c = vc.rgb * H(select(5. * u.res.w * i.glow, 1.6, up(i.w.y) < 3.)); }

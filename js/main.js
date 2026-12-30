@@ -4,7 +4,8 @@
 import { startMenu } from './menu.js';
 import * as W from './world.js';
 import { clamp } from './maths.js';
-import { QUALITY } from './config.js';
+import { PRESETS } from './config.js';
+import { startEffects } from './effects.js';
 import { cam, st, orbs, slots, info, G, grid, keys, solid, $, store } from './state.js';
 import { deck, roomId, thick, start as startOf } from './deck.js';
 import { startMini } from './minimap.js';
@@ -79,7 +80,7 @@ async function begin(q) {
 }
 async function restart(q) { st.run = false; $('boot').hidden = false; progress(0); const d = G.dev; G.dev = null; d.destroy(); startWorker(); try { await begin(q); } catch (e) { fail('The engine could not start', e.message); } }
 export async function boot(keep = {}) {
-  G.canvas = $('view'); startWorker(); await loadShip(keep.ship ?? savedShip()); goDeck(clamp(keep.d ?? startOf().d, 0, deck.S.D - 1)); home(); if (keep.x != null && roomId(Math.floor(keep.x / 6), Math.floor(keep.z / 6)) >= 0) { Object.assign(cam, { x: keep.x, z: keep.z, yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(restart); shipPanel(); startMenu(); st.cap = store.get('deck-cap') !== '0'; st.animals = store.get('deck-animals') !== '0'; startMini(); startMap();
-  const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(QUALITY[q] ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
+  G.canvas = $('view'); startWorker(); await loadShip(keep.ship ?? savedShip()); goDeck(clamp(keep.d ?? startOf().d, 0, deck.S.D - 1)); home(); if (keep.x != null && roomId(Math.floor(keep.x / 6), Math.floor(keep.z / 6)) >= 0) { Object.assign(cam, { x: keep.x, z: keep.z, yaw: keep.yaw, pitch: keep.pitch }); st.tour = !!keep.tour; } tourStart(); controls(); startEffects(restart); shipPanel(); startMenu(); st.cap = store.get('deck-cap') !== '0'; st.animals = store.get('deck-animals') !== '0'; startMini(); startMap();
+  const phone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent), q = store.get('deck-quality'); try { await begin(PRESETS.includes(q) ? q : phone ? 'low' : 'medium'); } catch (e) { console.error(e); fail('The engine could not start', e.message); }
 }
 globalThis.engine = { edgeOpen: (i, j, k) => !thick(i, j, k), solidStill, repair, job, errands, arms, lifts, send, inLift, liftTip, body, jump, crouch, crawling, crawlTo, tram, driveTo, tramWays, tramTip, aboard, life, moveLife, birth, SPECIES, bodiesInfo, deck, travel, keys, climbing, solid, goDeck, home, stand, cam, st, orbs, slots, info, G, grid, pano, setView, frame, costTest, simulate, throwOrb, stir, vis, doors, live, objects, toggle, bots, W, boot, onImpact, impact, impacts, shoot, raycast, marksInfo, debrisInfo, glassInfo, waterInfo, soundInfo, hand, hold, useTool, defineSurface, SURFACES };

@@ -239,9 +239,9 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   // Rust: near black where it is deep, brown, then orange and pale dust. Its rim is where paint lifts: darker, with an edge.
   let rc = mix(mix(H3(.03, .018, .013), H3(.17, .062, .026), smoothstep(.1, .5, rn.a)), H3(.36, .17, .07), smoothstep(.5, .95, rn.a)) * (.55 + .8 * clamp(rn.b, 0., 1.));
   alb = mix(alb, rc, rk); alb *= 1. - 1.2 * rk * (1. - rk); rough = mix(rough, .88, rk); nt = mix(nt, rn.xy * 2. - 1., rk); cav = mix(cav, .45 + .55 * clamp(rn.b, 0., 1.), rk);
-  // Rot: wood shrinks into blocks that crumble. It starts in the cracks, goes dark brown, and grey where it dried.
-  let ok = select(0., smoothstep(.0, .12, rs + (.55 - rn.b) * .5), wood && worn); if (ok > 0.) { let b = clamp(rn.b, 0., 1.); let sick = mix(mix(H3(.008, .005, .003), H3(.06, .03, .016), smoothstep(.1, .45, b)), mix(H3(.1, .055, .03), H3(.19, .16, .125), smoothstep(.35, .75, rn.a)), smoothstep(.45, .9, b));
-    alb = mix(alb * (1. - .45 * ok), sick, ok); rough = mix(rough, .93, ok); nt = mix(nt, rn.xy * 2. - 1., ok); cav = mix(cav, .25 + .75 * smoothstep(.05, .5, b), ok); }
+  // Rot: starts in the seams and splits, then goes soft and dark brown, grey where it dried. The planks still show through.
+  let ok = select(0., smoothstep(.0, .22, rs + (.5 - rn.b) * .45), wood && worn); if (ok > 0.) { let b = clamp(rn.b, 0., 1.); let sick = mix(mix(H3(.012, .008, .005), H3(.07, .037, .02), smoothstep(.08, .4, b)), mix(H3(.12, .068, .038), H3(.2, .165, .125), smoothstep(.3, .8, rn.a)), smoothstep(.35, .8, b)) * (.35 + .65 * smoothstep(.15, .6, h));
+    alb = mix(alb * (1. - .5 * ok), sick, ok * .85); rough = mix(rough, .93, ok); nt = mix(nt, nt * .7 + (rn.xy * 2. - 1.), ok); cav = mix(cav, cav * (.45 + .55 * smoothstep(.05, .45, b)), ok); }
   // Moss: dark between the tufts, light at the tips. Tall tufts reach furthest, so its edge is ragged.
   let mk = select(smoothstep(.0, .16, ms + (mo.b - .5) * .75), 0., leaf || glow || top < -.5); let tip = clamp(mo.b, 0., 1.);
   let mg = mix(mix(H3(.018, .03, .007), H3(.075, .115, .018), smoothstep(.1, .55, tip)), mix(H3(.12, .17, .025), H3(.2, .2, .05), mo.a), smoothstep(.5, .95, tip)); alb = mix(alb, mg, mk); rough = mix(rough, .95, mk); nt = mix(nt, (mo.xy * 2. - 1.) * 1.25, mk); cav = mix(cav, .3 + .7 * tip, mk);
@@ -669,10 +669,10 @@ fn moss(p: vec2f) -> f32 {                              // cushions made of tuft
   let q = p + (vec2f(vn(p * 24., 24, 50u), vn(p * 24., 24, 51u)) - .5) * .03; let a = cell(q, 26, 52u); let b = cell(q, 88, 55u); let big = sqrt(max(1. - a.x * a.x * 1.3, 0.)) * (.55 + .45 * a.y);
   return clamp(.1 + .5 * big + .34 * (1. - b.x) * (.6 + .4 * b.y) + .16 * (vn(p * 256., 256, 58u) - .5), 0., 1.);
 }
-fn rot(p: vec2f) -> f32 {                               // wood that shrank into blocks, longer along the grain (y), with fibres on top and holes where it fell out
-  let w = p + .032 * (vec2f(fb(p, 9, 80u), fb(p, 9, 81u)) - .5); let x = w.x * 52.; let c = (i32(floor(x)) % 52 + 52) % 52; let y = w.y * 22. + h2(vec2i(c, 1), 82u) * 7.; let r = (i32(floor(y)) % 22 + 22) % 22;
-  let e = min((.5 - abs(fract(x) - .5)) / 52., (.5 - abs(fract(y) - .5)) / 22.); let k = h2(vec2i(c, r), 83u); let deep = smoothstep(.0, .0025 + .006 * fb(p, 14, 84u), e); let hole = smoothstep(.56, .68, fb(p, 11, 85u) + .12 * (k - .5));
-  return clamp(deep * (.42 + .38 * k) * (1. - .75 * hole) + .22 * (vn2(vec2f(p.x * 300., p.y * 18.), vec2i(300, 18), 86u) - .4) * deep + .08 * (fb(p, 60, 87u) - .5), 0., 1.);
+fn rot(p: vec2f) -> f32 {                               // soft wood: split along the grain (y) into long splinters, a few cracks across, and hollows where it fell out
+  let w = p + .02 * (vec2f(fb(p, 7, 80u), fb(p, 7, 81u)) - .5); let a = vn2(vec2f(w.x * 44., w.y * 5.), vec2i(44, 5), 82u); let c = vn2(vec2f(w.x * 97., w.y * 9.), vec2i(97, 9), 83u); let b = vn2(vec2f(w.x * 11., w.y * 34.), vec2i(11, 34), 84u);
+  let split = smoothstep(.0, .10, abs(a - .5)) * mix(1., smoothstep(.0, .13, abs(c - .5)), .6); let across = mix(1., smoothstep(.0, .05, abs(b - .5)), .6 * smoothstep(.45, .6, fb(p, 9, 85u))); let fall = smoothstep(.55, .72, fb(p, 9, 86u) + .1 * (a - .5));
+  let strands = vn2(vec2f(p.x * 230., p.y * 9.), vec2i(230, 9), 87u); return clamp((.42 + .34 * fb(p, 12, 88u) + .34 * (strands - .4)) * mix(.3, 1., split) * across * (1. - .55 * fall), 0., 1.);
 }
 fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres, tiles
   switch m {
@@ -719,7 +719,7 @@ fn near(id: vec3u, x: i32, y: i32) -> f32 { let n = i32(textureDimensions(tH).x)
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = f32(textureDimensions(oA).x); let p = (vec2f(id.xy) + .5) / n; let m = id.z; let layer = select(m, 7u, m == 6u); let h = near(id, 0, 0);
   let g = vec2f(near(id, 1, 0) - near(id, -1, 0), near(id, 0, 1) - near(id, 0, -1)) * n * .5;
-  let amp = array<f32, 9>(.012, .010, .013, .008, .008, .010, .005, .014, .007)[m]; let nn = normalize(vec3f(-g * amp, 1.));
+  let amp = array<f32, 9>(.012, .010, .013, .008, .008, .010, .005, .014, .006)[m]; let nn = normalize(vec3f(-g * amp, 1.));
   if (m == 8u) { textureStore(oA, id.xy, 8, vec4f(nn.xy * .5 + .5, h, clamp(1.6 * fb(p, 7, 88u) - .3, 0., 1.))); return; }   // rot, packed like rust: normal, height, how dry
   // Moss is only ever a cover, so it needs no layer with colour: normal, height, and how fresh it is.
   if (m == 7u) { textureStore(oN, id.xy, 6, vec4f(nn.xy * .5 + .5, h, clamp(fb(p, 9, 60u) * 1.5 - .25 + .25 * (cell(p, 88, 55u).y - .5), 0., 1.))); return; }

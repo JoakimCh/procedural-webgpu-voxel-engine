@@ -4,7 +4,7 @@
 // turned any way round: slab (a board: middle, half sizes, height, tilt), sheet (one flat face), rod and can (standing or lying).
 // To add one: draw it in LYING, then name it in the SETS it belongs to. A name that is there twice turns up twice as often.
 import { MAT } from './mesh.js';
-const P = MAT.paint, C = MAT.cloth, B = MAT.board, steel = [.5, .51, .52], dark = [.09, .09, .1], paper = [.62, .59, .5], COVERS = [[.5, .14, .08], [.14, .28, .42], [.55, .45, .16], [.24, .36, .24], [.45, .43, .4]];
+const P = MAT.paint, C = MAT.china, steel = [.5, .51, .52], dark = [.09, .09, .1], paper = [.62, .59, .5], COVERS = [[.5, .14, .08], [.14, .28, .42], [.55, .45, .16], [.24, .36, .24], [.45, .43, .4]];
 const of = (r, a) => a[Math.floor(r() * a.length)], shade = (c, k) => c.map(v => v * k);
 
 export const LYING = {

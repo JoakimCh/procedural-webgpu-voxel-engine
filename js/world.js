@@ -6,6 +6,7 @@ import { MAT, STRIDE, MAXV, MAXI, mesher } from './mesh.js';
 import { SURF } from './surfaces.js';
 import { SETS, leave } from './things.js';
 import { litter } from './litter.js';
+import { hangOn } from './wallthings.js';
 import { KINDS, propMeshes, stampProp } from './props.js';
 import { CUBICLE } from './plumbing.js';
 const ROWS = { stalls: ['stall', 2], showers: ['shower', 2], privy: ['stall', 1] };   // cubicles side by side: which, and how many at most
@@ -282,6 +283,8 @@ export function genRoom(i, j) {
         } else if (f < .88 && has2.length && fits(m - .12, m + .2, .4, 3.7, .2)) { // two pipes with clamps
           for (const [d, r, c] of [[-.05, .035, [.75, .75, .75]], [.09, .05, has2.length ? COLOURS[has2[0]] : grey]]) { wtube([[m + d, .3, .12], [m + d, roof, .12]], r, d < 0 ? MAT.rust : MAT.paint, c); for (const y of [.8, 1.9, 3.1]) wbox(m + d - r - .012, m + d + r + .012, y, y + .04, .12 + r + .012, MAT.paint, black, .005); }
         } else if (fits(m - .2, m + .2, 1.75, 2.1, .15)) { wbox(m - .2, m + .2, 1.8, 2.05, .06, MAT.paint, black, .008); wbox(m - .16, m + .16, 1.9, 1.96, .065, MAT.glow, [.08, .3, .26], 0); } // sign
+        if (size() < 20000) into(3, () => { let e = 0; const key = ax * 2 + (s > 0 ? 1 : 0) + Math.round(a0 * 40) * 4; hangOn(q0, a0, a1, f < .25 || f >= .5 || !narrow ? [[m - W2, m + W2]] : [], { box: (p, q, mt, c, bev) => { const u = map(...p), v = map(...q); box(u.map((x, k) => Math.min(x, v[k])), u.map((x, k) => Math.max(x, v[k])), mt, c, bev, { skip: 'xyz'[ax] + (s > 0 ? '-' : '+') }); },   // what people hung up
+          tube: (ps, w, n, mt, c) => tube(ps.map(p => map(...p)), w, n, mt, c), face: (ps, mt, c) => poly(ps.map(p => map(...p)), n, mt, c), fits: clear, fine: f => f(), soft: f => as(SURF.soft, f), lit: near.lit, r: () => H(i + D0 * 131, j, 31 + key, e++) }); });
         if (T.wall !== MAT.wood && T.wall !== MAT.tile) into(3, () => { for (let k = 0; k < cnt; k++) for (const e of [.09, w - .09]) for (const y of [.52, 1.27, 1.53, 3.5]) { if (y > y1) continue; const a = a0 + k * w + e; wbox(a - .013, a + .013, y - .013, y + .013, y < 1.4 ? .08 : .055, MAT.paint, grey, 0); } }); // bolts
       }
     }

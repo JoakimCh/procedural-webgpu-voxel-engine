@@ -4,7 +4,7 @@ import { $ } from './state.js';
 import { objects, toggle } from './objects.js';
 import { travel } from './travel.js';
 
-const NAMES = { locker: 'locker', cabinet: 'cabinet', drawers: 'drawers', hatch: 'hatch' };
+const NAMES = { locker: 'locker', cabinet: 'cabinet', drawers: 'drawers', hatch: 'hatch', stall: 'stall', shower: 'shower' };
 function now() { // { label, run }, or null
   const n = objects.near, w = travel.ways; if (n && !n.jam && !(n.k === 'hatch' && n.t > .75 && w.length)) return { label: `${n.open ? 'Close' : 'Open'} ${NAMES[n.k]}`, run: () => toggle(n) };
   if (w.length === 1) return { label: w[0][0], run: w[0][1], way: true };

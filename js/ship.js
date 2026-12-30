@@ -25,7 +25,7 @@ export const ZONES = {
 };
 // tall: how many decks high, if there is space above.
 // size: [along, deep], either way round. per: one for this many people aboard. once: one on the whole ship. fill: used for what is left over. beds: how many sleep here.
-// every: utility rooms, one for this many cells in every district, whatever its zone. likes stack: above the same room a deck down, so a chute can run through.
+// every: utility rooms, one for this many cells in every district, whatever its zone, but not in the one named by `but`. likes stack: above the same room a deck down, so a chute can run through.
 // from: only on ships with at least this many people. kinds: what it can be. sleepers: how many sleep frozen here, per cell and deck.
 // front: how many cells must lie along a corridor: one for the door and the rest for a hatch into the crawlways.
 // likes: atrium, window, inner (away from the hull), stern, bow, or the name of a room to be next to. with: rooms that belong to it, placed as one group; those marked inside open only onto it. hull: needs an outer wall. damp: how wet it is by its own doing. light: grows things.
@@ -42,6 +42,7 @@ export const ROOMS = {
   potting: { zone: 'life', name: 'potting shed', size: [1, 1], inside: 1, damp: .4, wood: 1 },
   engines: { zone: 'engineering', tall: 2, name: 'engine room', size: [3, 2], likes: 'stern', with: ['fuel'], uses: ['coolant'], fire: 1 }, fuel: { zone: 'engineering', name: 'fuel tank', size: [2, 2], likes: 'engines' }, decon: { zone: 'engineering', name: 'decontamination', size: [1, 1], damp: .3, uses: ['water'] }, bots: { zone: 'engineering', name: 'bot bay', size: [2, 1], per: 250, front: 2 }, tools: { zone: 'engineering', name: 'tool store', size: [1, 1], inside: 1 }, control: { zone: 'engineering', name: 'reactor control', size: [2, 1], likes: 'reactor' }, fire: { zone: 'engineering', name: 'damage control', size: [1, 1], per: 400 },
   reactor: { zone: 'engineering', tall: 3, size: [3, 3], once: 1, likes: 'inner', with: ['control', 'decon'], feeds: 'power', uses: ['coolant'] }, coolant: { zone: 'engineering', name: 'coolant plant', size: [2, 2], per: 600, likes: 'reactor', damp: .3, feeds: 'coolant' }, pumps: { zone: 'engineering', name: 'pump room', size: [2, 1], per: 250, damp: .5, uses: ['water'] }, workshop: { with: ['tools'], zone: 'engineering', size: [2, 2], per: 300, fire: 1 }, switchgear: { zone: 'engineering', size: [2, 1], per: 250, likes: 'inner', fire: 1, uses: ['coolant'] }, parts: { zone: 'engineering', name: 'parts store', size: [1, 1], fill: 1 }, machinery: { zone: 'engineering', size: [2, 1], fill: 2 },
+  wc: { zone: 'living', name: 'toilets', size: [1, 1], every: 60, but: 'living', damp: .35, uses: ['water'] },
   janitor: { zone: 'engineering', name: "janitor's closet", size: [1, 1], every: 70, damp: .35, uses: ['water'] }, waste: { zone: 'engineering', name: 'waste room', size: [1, 1], every: 90, likes: 'stack', damp: .25 }, vent: { zone: 'engineering', name: 'ventilation room', size: [1, 1], every: 70 }, heating: { zone: 'engineering', name: 'heating room', size: [1, 1], every: 90, uses: ['water'] },
   cryo: { zone: 'cargo', name: 'cryo hall', tall: 2, size: [3, 3], per: 450, likes: 'inner', with: ['revival', 'cryocontrol'], uses: ['coolant'], sleepers: 20 }, revival: { zone: 'cargo', name: 'revival room', size: [2, 1], damp: .3, uses: ['water'] }, cryocontrol: { zone: 'cargo', name: 'cryo control', size: [1, 1], inside: 1 }, shelter: { zone: 'cargo', name: 'storm shelter', size: [2, 2], per: 450, likes: 'inner' },
   flight: { zone: 'cargo', name: 'flight control', size: [1, 1] }, bayoffice: { zone: 'cargo', name: 'cargo office', size: [1, 1], inside: 1, wood: 1 },
@@ -128,7 +129,7 @@ export function planShip(options = {}) {
   // Escape pods for everyone aboard: 30 people a room, along the hull of every deck
   let need = Math.ceil(people * 1.5 / 30); for (const how of [{ must: true, hull: true, apart: 2.5 }, { must: true, hull: true }, { must: true }]) for (let on = districts; need > 0 && on.length;) on = on.filter(q => need > 0 && place(ROOMS.pods, q, how) && need--);   // one per district in turn, until all have a seat
   for (const q of districts) {
-    for (const t of USED) if (t.every) for (let n = Math.max(1, Math.round(q.cells / t.every)); n > 0; n--) place(t, q, { must: true, apart: 3 }) || n === 1 && place(t, q, { apart: 3 });
+    for (const t of USED) if (t.every && t.but !== q.zone) for (let n = Math.max(1, Math.round(q.cells / t.every)); n > 0; n--) place(t, q, { must: true, apart: 3 }) || n === 1 && place(t, q, { apart: 3 });
     const own = Object.values(ROOMS).filter(t => t.zone === q.zone);
     const fill = own.filter(t => t.fill), bag = fill.flatMap(t => Array(t.fill).fill(t));
     // what no corridor touches is first covered by rooms that reach from there to one, so that few have to lie behind another

@@ -2,6 +2,7 @@
 // Local space: origin at the middle of the base, y up, the front faces +z.
 import { MAT } from './mesh.js';
 import { SURF } from './surfaces.js';
+import { CUBICLE, cubicle, plumbingMeshes } from './plumbing.js';
 
 // hx, hz: half size; h: height; push: how easily it slides (0 = fixed); parts: what is drawn, and how each part opens.
 // tank: the space behind the pane, filled with water, see water.js. glow: light it gives off.
@@ -41,6 +42,9 @@ export const KINDS = {
   liftdoor: { hx: .05, hz: .75, h: 2.25, push: 0, tone: .7, col: [.36, .37, .36], solids: [{ a: [-.05, 0, -.75], b: [.05, 2.25, .75], door: true }], parts: [-1, 1].map(s => ({ mesh: 'liftLeaf', at: [0, 0, s * .375], slide: s * .72 })) },   // at every landing
   hatch: { hx: .5, hz: .05, h: 1, push: 0, tone: .8, col: [.4, .3, .15], open: 'hatch', solids: [{ a: [-.5, 0, -.2], b: [.5, 1, .03], door: true }], parts: [{ mesh: 'hatch', at: [-.48, 0, -.115], rise: .96 }] }, // into the crawlways, see crawlway.js. It slides up inside the wall and leaves its lower edge in sight
   // in the air ducts (crawl.js): a grille in the floor that can be kicked out, a fire damper, and the fan in the air plant's wall; its blades are drawn by crawlway.js
+  // `enter`: you can stand in it, so its door opens from both sides
+  stall: { ...CUBICLE, push: 0, tone: .7, col: [.4, .42, .4], open: 'stall', enter: true, solids: cubicle({ a: [-.2, 0, -.74], b: [.2, .42, -.1] }), parts: [{ mesh: 'stall' }, { mesh: 'stallDoor', at: [-.315, 0, .705], turn: -1.5 }] },
+  shower: { ...CUBICLE, push: 0, tone: 1.1, col: [.6, .62, .6], open: 'shower', enter: true, solids: cubicle(), parts: [{ mesh: 'shower' }, { mesh: 'showerDoor', at: [-.315, 0, .705], turn: -1.5 }] },
   grille: { hx: .36, hz: .36, h: .05, cells: false, push: .5, tone: 1.3, col: [.3, .3, .3], parts: [{ mesh: 'grille' }] },
   damper: { hx: .375, hz: .04, h: .5, push: 0, tone: .9, col: [.45, .2, .12], solids: [{ a: [-.375, 0, -.04], b: [.375, .5, .04], door: true }], parts: [{ mesh: 'damper', at: [-.36, 0, 0], turn: -1.5 }] },
   fan: { hx: .42, hz: .08, h: .56, push: 0, tone: .7, col: [.3, .3, .3], solids: [{ a: [-.375, .04, -.06], b: [.375, .54, .04], door: true }], parts: [{ mesh: 'fanFrame' }, { mesh: 'fanRing', at: [-.36, 0, .03], turn: -1.7 }] },
@@ -76,6 +80,7 @@ export function propMeshes({ box, tube, poly, count, as }) {
   const disc = (r, y, m, c, n = 1, seg = 16) => { const q = []; for (let k = 0; k < seg; k++) q.push([Math.cos(k / seg * 2 * Math.PI) * r, y, Math.sin(k / seg * 2 * Math.PI) * r]); poly(q, [0, n, 0], m, c); };
   const wheel = (x, y, z, r, w, c, hub) => { // standing, axle along x: w half as wide as it is, closed on both sides
     tube([[x - w, y, z], [x + w, y, z]], r, 14, P, c); for (const s of [-1, 1]) for (const [f, e, q] of [[1, 0, c], [.45, .004, hub]]) poly(Array.from({ length: 14 }, (_, k) => [x + s * (w + e), y + Math.cos(k / 7 * Math.PI) * r * f, z + Math.sin(k / 7 * Math.PI) * r * f]), [s, 0, 0], P, q); };
+  plumbingMeshes({ make, box, tube, as });
   const crate = (s, h, m, c, beam, bm, bc) => { // inset faces inside a frame of twelve beams
     box([-s + .02, .02, -s + .02], [s - .02, h - .02, s - .02], m, c, 0);
     for (const y of [0, h - beam]) { for (const z of [-s, s - beam]) box([-s + beam, y, z], [s - beam, y + beam, z + beam], bm, bc, .008, { skip: 'x-x+' }); for (const x of [-s, s - beam]) box([x, y, -s + beam], [x + beam, y + beam, s - beam], bm, bc, .008, { skip: 'z-z+' }); }

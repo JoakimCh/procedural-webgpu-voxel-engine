@@ -101,3 +101,14 @@ Lamp shadows on low on the tablet would cost about 2 ms with one read, 4 to 5 wi
 **Tried and taken out:**
 - Looking up a lamp's shadow per corner instead of per pixel: slower on the phone (18.6 against 13.9 ms, a real difference). Eight more numbers handed from corners to pixels cost 3 to 5 ms there.
 - Uploading in the way of Lost in Deep Space: no gain.
+
+## Build 40
+
+Handing fewer numbers from corners to pixels (colour, normal and glow in 16 bit, material and glow in one number), 4 runs each, both sides in 16 bit:
+
+| | before | packed | |
+|---|---|---|---|
+| Galaxy A26, medium | 14.7 | 13.6 | a real difference; mess hall 16.1 to 13.0 |
+| Lenovo TB310FU, low | 22.9 | 22.6 | could be luck |
+
+Walks with kiosks, sounds and traces of people, TB310FU on low: 41.9 (tour) and 36.1 fps (great hall), as in Build 39. The phone could not be reached for its walk.

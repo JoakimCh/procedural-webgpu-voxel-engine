@@ -45,7 +45,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [x] Rotten wood that splits and crumbles, furniture wood without floorboard joints, porcelain without tile joints
 - [x] Small things by the kind of room, on shelves, tables and counters
 - [ ] More modelled things on floors and walls, denser dirt and a darker mood, as in Lost in Deep Space
-- [ ] Pass fewer values from corners to pixels: they are dear on the phone, so packing them should make rooms faster
+- [x] Pass fewer values from corners to pixels: they are dear on the phone, so packing them should make rooms faster
 - [x] Kiosks in the great halls, machines at tram stops, shops with their own goods
 - [x] Traces of the people who lived here: names, notes, lost luggage, camps
 - [x] Sounds of the ship: engines, air, hum, dripping, a working hull, footsteps; each can be switched off

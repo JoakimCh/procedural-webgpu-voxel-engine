@@ -25,7 +25,7 @@ export const checks = {
       const code = (n, uv, grad) => `@group(0) @binding(0) var t: texture_2d_array<f32>; @group(0) @binding(1) var s: sampler; @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f { let q = p.xy / ${SIDE}.; var c = vec4f(q, 0., 0.);\n${Array.from({ length: n }, (_, i) => `c += textureSampleGrad(t, s, ${uv} + ${(i * .137).toFixed(3)}, ${i}, ${grad});`).join('\n')}\nreturn c * .06; }`;
       const flat = 'vec2f(1. / 1024., 0.), vec2f(0., 1. / 1024.)', kinds = { plain: ['q', flat, lin()], 'between two sizes': ['q * 1.5', 'vec2f(1.5 / 1024., 0.), vec2f(0., 1.5 / 1024.)', lin()], 'slanted, sharp (4x)': ['q * vec2f(1., 4.)', 'vec2f(1. / 1024., 0.), vec2f(0., 4. / 1024.)', lin({ maxAnisotropy: 4 })], scattered: ['fract(q * 97.31 + q.yx * 61.7)', flat, lin()] };
       for (const [name, [uv, grad, s]] of Object.entries(kinds)) { const ms = []; for (const n of [4, 16]) { const p = await pipe(code(n, uv, grad)); ms.push(await time(p, [bind(p, all, s)], target)); } out[name] = +((ms[1] - ms[0]) / 12).toFixed(3); }
-      const p = await pipe(code(1, 'q', flat)); return { ok: true, 'ms per read': out, 'ms for an empty picture with one': +(await time(p, [bind(p, all, lin())], target)).toFixed(2), 'reads in 1 ms': +(1 / out.plain).toFixed(1), packed: [...E.G.adapter.features].filter(f => f.startsWith('texture-compression')) };
+      const p = await pipe(code(1, 'q', flat)); return { ok: true, 'ms per read': out, 'ms for an empty picture with one': +(await time(p, [bind(p, all, lin())], target)).toFixed(2), 'reads in 1 ms': +(1 / out.plain).toFixed(1), packed: [...(await navigator.gpu.requestAdapter()).features].filter(f => f.startsWith('texture-compression')) };
     } finally { clean(); }
   },
   async memory() {

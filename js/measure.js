@@ -17,20 +17,28 @@ import { showPlace } from './travel.js';
 import { drawMini } from './minimap.js';
 import { sync } from './controls.js';
 
-let last = 0, ema = 16.7, slow = 0, fast = 0, hudT = 0, ceilScale = 1, hist = [];
-export function govern(ms) {
-  G.pace = clamp(ms > 18.5 ? G.pace * .85 : G.pace + .02, .35, 1);
-  if (st.bench) return; const target = 1000 / 60; ema += (ms - ema) * .08; const g = Object.values(info.gpu).reduce((a, b) => a + b, 0) ; slow = ema > target * 1.15 ? slow + 1 : 0; fast = ema < target * 1.06 && (!G.hasTime || g < target * .7) ? fast + 1 : 0;
-  if (slow > 20 && st.scale > G.Qs.minScale) { ceilScale = st.scale; st.scale = Math.max(G.Qs.minScale, st.scale - (ema > 28 ? .16 : .08)); slow = -30; fast = 0; } else if (fast > (st.scale + .08 >= ceilScale ? 900 : 150) && st.scale < 1) { st.scale = Math.min(1, st.scale + .08); fast = 0; }
+let last = 0, ema = 16.7, hudT = 0, hist = [];
+// THE RESOLUTION follows from frames that came late because the GPU was behind, and from nothing else. GPU timers mislead: a phone or tablet
+// slows its clock when there is little to do, so a picture that costs half as much can take as long. Nor does a frame count that was late
+// because the page itself was busy, with a room to build for instance: fewer pixels would not help there.
+// So it tries a step up whenever all is well, and a step that failed is tried again later, after twice as long each time.
+const STEP = .08, LOOK = 150, FEW = .02, MANY = .08, res = { n: 0, late: 0, wait: 8, again: 0, up: false, held: false };
+export const resetRes = () => Object.assign(res, { n: 0, late: 0, wait: 8, again: 0, up: false, held: false });
+export function govern(ms, goal) { // goal: the time between frames that is aimed for
+  G.pace = clamp(ms > 18.5 ? G.pace * .85 : G.pace + .02, .35, 1); ema += (ms - ema) * .08; const late = ms > goal * 1.25 && res.held; res.held = false; if (st.bench) return;
+  res.n++; if (late) res.late++; const share = res.late / res.n, bad = res.n >= 30 && share > .25;
+  if (!bad && res.n < LOOK) return; const now = last / 1000, s = st.scale; res.n = res.late = 0;
+  if (bad || share > MANY) { if (res.up) res.wait = Math.min(res.wait * 2, 120); res.up = false; res.again = now + res.wait; st.scale = Math.max(G.Qs.minScale, s - (bad ? 2 : 1) * STEP); }
+  else if (share <= FEW) { if (res.up) { res.up = false; res.wait = 8; } if (s < 1 && now > res.again) { res.up = true; st.scale = Math.min(1, s + STEP); } }
 }
 let redraws = 0; export const redraw = () => { redraws = 2; };             // the menu is open, but the picture behind it is out of date
 addEventListener('resize', redraw);
 export function loop(now) { // never more than 3 frames queued: low input lag, honest frame times
   if (!st.run) return; requestAnimationFrame(loop); if (st.paused) { last = tick = now; if (redraws > 0 && G.queued < 2) { redraws--; frame(0); } return; } const step = now - tick; tick = now; if (step > 3 && step < 60) { steps.push(step); if (steps.length > 90) steps.shift(); }
   // Cap: show every 2nd refresh on a 120 Hz screen, and so on. Even waits look smoother than uneven faster ones.
-  if (now === last || G.queued > 2) return; const every = refresh(); if (st.cap && !st.bench && every.skip > 1 && now - last < (every.skip - .5) * every.ms) return; const ms = now - last; last = now; const dt = Math.min(.05, ms / 1000);
+  if (now === last) return; if (G.queued > 2) { res.held = true; return; } const every = refresh(); if (st.cap && !st.bench && every.skip > 1 && now - last < (every.skip - .5) * every.ms) return; const ms = now - last; last = now; const dt = Math.min(.05, ms / 1000);
   simulate(dt); frame(dt); drawMini(); const d = G.dev; G.queued++; d.queue.onSubmittedWorkDone().then(() => { if (d === G.dev) G.queued--; }, () => { });
-  if (ms < 1500) { govern(ms); if (st.bench) benchStep(ms); }
+  if (ms < 1500) { govern(ms, Math.max(1000 / 60, every.ms * every.skip)); if (st.bench) benchStep(ms); }
   if (now - hudT > 250) { hudT = now; hud(); }
 }
 let tick = 0; const steps = [];
@@ -68,4 +76,4 @@ export function benchStep(ms) {
   const b = st.bench; b.t += ms; if (b.t > 0) b.ms.push(ms); if (b.t < 20000) return; st.bench = null; $('note').hidden = true; const s = b.ms.sort((x, y) => x - y), avg = s.reduce((x, y) => x + y, 0) / s.length;
   ema = avg; showResult([`Average ${(1000 / avg).toFixed(1)} fps (${avg.toFixed(2)} ms), slowest 1% ${s[Math.floor(s.length * .99)].toFixed(1)} ms`, `Quality ${describe()}, ${G.w}x${G.h}, canvas ${G.canvas.width}x${G.canvas.height}`, `GPU ${gpuName()}, screen ${Math.round(1000 / refresh().ms)} Hz, benchmark runs uncapped, robots ${st.robots ? 'on' : 'off'}, animals ${st.animals ? 'on' : 'off'}, ${G.half ? 16 : 32}-bit, ship ${deck.S.seed}, ${deck.L}x${deck.W}x${deck.S.D}`, ...Object.entries(b.gpu).map(([k, v]) => `${k}: ${(v / b.n).toFixed(2)} ms`), `GPU total: ${(Object.values(b.gpu).reduce((x, y) => x + y, 0) / b.n).toFixed(2)} ms, averaged over the whole run`, `Frames at 60 fps: ${Math.round(s.filter(x => x < 18).length / s.length * 100)}%`, navigator.userAgent]);
 }
-export const resetClock = () => { ema = 16.7; ceilScale = 1; }, wake = () => { last = performance.now(); };
+export const resetClock = () => { ema = 16.7; resetRes(); }, wake = () => { last = performance.now(); };

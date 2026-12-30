@@ -12,7 +12,14 @@ const walls = q => { const L = []; for (let x = 1.7; x < 4.4; x += .4) for (let 
 const upClose = (t, n) => best(t, n, q => walls(q).map(({ h, d }) => [1 - .5 * E.W.decay(h.p[0], h.p[2])[2], [h.p[0] + d[1] * .15, 1.5, h.p[2] + d[0] * .15], h.p[0] - d[0] * .55, h.p[2] - d[1] * .55]));
 async function across(t) { calm(); st.flash = false; document.head.append(hide); const r = rooms(t).filter(r => r.lamps === 'on').sort((a, b) => b.w * b.h - a.w * a.h)[0]; if (!r) return { ok: false, why: 'none is lit' }; await visit(r.d, r.x, r.z); let b = null; for (let x = 1.2; x < 5; x += .6) for (let z = 1.2; z < 5; z += .6) { const p = [r.x * 6 + x, r.z * 6 + z]; if (!E.solid(p[0], 1.65, p[1]) && !E.solid(p[0], .4, p[1]) && !(b && b[2] < x + z)) b = [...p, x + z]; } aim([(r.x + r.w) * 6 - 1, .8, (r.z + r.h) * 6 - 1], b[0], b[1]); return done({ room: r.id, size: [r.w, r.h] }); }
 const patch = k => best('corridor', 23, q => walls(q).map(({ a, h, d }) => [E.W.decay(h.p[0], h.p[2])[k], [h.p[0] + d[1] * .4, .55, h.p[2] + d[0] * .4], a[0], a[2]]));
+// Rotten rooms: across the room, and close to the floor or wall where it is worst.
+async function rotten(n, near) {
+  calm(); st.flash = false; document.head.append(hide); const l = E.deck.S.rooms.filter(r => r.state === 'rotten' && r.lamps === 'on' && ['mess', 'library', 'lounge', 'office', 'briefing', 'school', 'chapel', 'cabins', 'officer', 'senior', 'pantry'].includes(r.type)), r = l[n % l.length]; if (!r) return { ok: false, why: 'none is lit' };
+  await visit(r.d, r.x, r.z); let b = null; const X = r.x * 6, Z = r.z * 6; for (let x = 1; x < 5.2; x += .4) for (let z = 1; z < 5.2; z += .4) { if (E.solid(X + x, 1.65, Z + z) || E.solid(X + x, .4, Z + z)) continue; const v = near ? 0 : Math.hypot(x - 3, z - 3); for (const [a, c] of [[0, .9], [.9, 0], [0, -.9], [-.9, 0]]) { if (near && E.solid(X + x + a, .4, Z + z + c)) continue; const w = near ? E.W.decay(X + x + a, Z + z + c)[2] : v; if (!(b?.w >= w)) b = { w, x: X + x, z: Z + z, p: near ? [X + x + a, .25, Z + z + c] : [X + 3, 1, Z + 3] }; } }
+  aim(b.p, b.x, b.z); return done({ room: r.code, type: r.type, rot: +r.rot.toFixed(2), rooms: l.length });
+}
 export const checks = {
+  rot: () => rotten(0), rot2: () => rotten(3), rot3: () => rotten(7), rotnear: () => rotten(0, true), rotnear2: () => rotten(3, true),
   ceiling: () => best('corridor', 37, q => [[1, [q.x + 1.7, 3.8, q.z + 1.7], q.x + 3.4, q.z + 3.8]]),
   corner: () => best('cabin', 5, q => [[1, [q.x + .3, 3.4, q.z + .3], q.x + 2.6, q.z + 2.6]]),
   locker: () => best('cabin', 7, q => live.filter(o => o.k === 'locker' && o.x > q.x && o.x < q.x + 6 && o.z > q.z && o.z < q.z + 6).flatMap(o => [1, -1].map(e => { const f = [Math.sin(o.yaw), Math.cos(o.yaw)], s = [f[1] * e, -f[0] * e]; return [1, [o.x + s[0] * .35, .9, o.z + s[1] * .35], o.x + f[0] * 1.3 + s[0] * 1.2, o.z + f[1] * 1.3 + s[1] * 1.2]; }))),

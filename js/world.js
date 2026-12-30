@@ -44,7 +44,7 @@ export function decay(x, z) {
   return [
     smooth(.52, .66, d * .55 + w * .5),                                                                                  // water
     smooth(.46, .66, fbm(x * .23 + 9, z * .23, 21 + s) * .42 + d * .12 + q.growth * .45 + q.mould * .18 + w * .1),    // moss
-    smooth(.42, .68, fbm(x * .3, z * .3 + 5, 31 + s) * .75 + q.rust * .25),                                             // rust
+    smooth(.42, .68, q.wood ? q.rot > 0 ? fbm(x * .3, z * .3 + 5, 31 + s) * .7 + q.rot * .32 : 0 : fbm(x * .3, z * .3 + 5, 31 + s) * .75 + q.rust * .25),   // rust; in wooden rooms rot, and none where it is dry
     fbm(x * .6, z * .6, 41 + s)];                                                                                        // dirt
 }
 
@@ -189,7 +189,7 @@ export function genRoom(i, j) {
     const put = k => {
       if (pieces[k]) { const [w, d, h, make] = pieces[k], p = settle(w, d, h); if (!p) return false; make(frame(p.x, p.z, p.q, w, d, h)); if (k === 'table' && rnd() < .8) { const o = [p.x + [0, 1, 0, -1][p.q] * .92, p.z + [1, 0, -1, 0][p.q] * .92]; if (Math.abs(o[0] - 3.1) > .75 && Math.abs(o[1] - 3) > .75) obj('stool', ...o, .25, rnd() * 6, metal.map(x => x * 1.5)); } return true; }
       if (tints[k]) { const K = KINDS[k], p = settle(K.hx * 2, K.hz * 2, K.h); if (!p) return false; const o = [[0, 1], [1, 0], [0, -1], [-1, 0]][p.q]; obj(k, p.x + o[0] * K.hz, p.z + o[1] * K.hz, .25, YAW[p.q], tints[k]); const a = p.q & 1 ? [K.hz, K.hx] : [K.hx, K.hz], c = [p.x + o[0] * K.hz, p.z + o[1] * K.hz]; busy.push([[c[0] - a[0], .25, c[1] - a[1]], [c[0] + a[0], .25 + K.h, c[1] + a[1]]]); return true; }
-      if (ROWS[k]) { const [name, most] = ROWS[k], { hx, hz, h } = CUBICLE; for (let n = most; n; n--) { const p = settle(n * hx * 2, hz * 2, h); if (!p) continue; const o = [[0, 1], [1, 0], [0, -1], [-1, 0]][p.q], c = metal.map(v => v * .9 + .3);
+      if (ROWS[k]) { const [name, most] = ROWS[k], { hx, hz, h } = CUBICLE; for (let n = most; n; n--) { const p = settle(n * hx * 2, hz * 2, h); if (!p) continue; const o = [[0, 1], [1, 0], [0, -1], [-1, 0]][p.q], c = T.wc.map((v, e) => v * .75 + T.trim[e] * .35);
         for (let e = 0; e < n; e++) { const u = (e - (n - 1) / 2) * hx * 2, x = p.x + Math.abs(o[1]) * u + o[0] * hz, z = p.z + Math.abs(o[0]) * u + o[1] * hz; obj(name, x, z, .25, YAW[p.q], c); if (rnd() < .4) objs.at(-1).open = 1; } const a = p.q & 1 ? [hz, n * hx] : [n * hx, hz], m = [p.x + o[0] * hz, p.z + o[1] * hz]; busy.push([[m[0] - a[0], .25, m[1] - a[1]], [m[0] + a[0], .25 + h, m[1] + a[1]]]); return true; } return false; }
       if (narrow && (k === 'crates' || k === 'drums') && (roomOn(cz ? types.z1 : types.z0, false, lessX) < .8 || roomOn(cx ? types.x1 : types.x0, false, lessZ) < .8)) return false;
       if (k === 'crates') { const wood = rnd() < .5, c = wood ? [1, 1, 1] : pick([[1, 1, 1], [1.3, .8, .5], [.7, .9, 1.2]]), big = wood ? 'crateW' : 'crateM', a = .37; obj(big, X + sx * a, Z + sz * a, .25, 0, c); if (rnd() < .6) obj('crateS', X + sx * (a - .04 + .1 * rnd()), Z + sz * (a - .02), .25 + KINDS[big].h, 0, c); if (rnd() < .6 && roomOn(cz ? types.z1 : types.z0, false, lessX) > 1.3) obj('crateS', X + sx * (.98 + .1 * rnd()), Z + sz * (.26 + .06 * rnd()), .25, 0, c.map(x => x * .9)); return true; }

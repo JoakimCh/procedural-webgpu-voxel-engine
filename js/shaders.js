@@ -220,8 +220,9 @@ fn matLayer(m: u32) -> u32 { return select(min(m, 5u), 7u, m == 7u); }   // laye
   // an angle, over 5 m, and shares its edges with the height of the surface. One read for all materials.
   let at = i.w + vec3f(i.home.x, 0., i.home.y); let pw = vec2f(dot(at, vec3f(T)), dot(at, vec3f(B))) * .5; let slow = H2(textureSampleLevel(tMA, sLinW, vec2f(pw.x * .31 + pw.y * .2, pw.y * .31 - pw.x * .2) + f32(layer) * .37, 0, max(span - 1.44 + f32(textureNumLevels(tMA) - 1u), 0.)).gb) - .5;
   let worn2 = smoothstep(-.02, .14, slow.y + (h - .55) * .22 + F.a * .08 - .02); var chip = H(0.); var lift = H2(0.);
+  let v = ma.g - .5 + slow.x * 1.1 + F.a * .12 + F.r * .05 - .2; let dx = dpdx(v); let dy = dpdy(v);
   if (i.m == 0u) { // paint comes off in flakes: a patch belongs to this panel, but how large it is, and if there is one, to the place
-    let v = ma.g - .5 + slow.x * 1.1 + F.a * .12 + F.r * .05 - .2; let dx = dpdx(v); let dy = dpdy(v); let w = max(abs(dx) + abs(dy), H(.012)); chip = smoothstep(-w, w, v); let rim = 4. * chip * (1. - chip) * clamp(.04 / w, 0., 1.);
+    let w = max(abs(dx) + abs(dy), H(.012)); chip = smoothstep(-w, w, v); let rim = 4. * chip * (1. - chip) * clamp(.04 / w, 0., 1.);
     let g = vec2f(f32(dx) * gy.y - f32(dy) * gx.y, f32(dy) * gx.x - f32(dx) * gy.x) * sign(gx.x * gy.y - gx.y * gy.x); lift = H2(g / max(length(g), 1e-9)) * rim * .5; ma = H4(ma.rrr, ma.a);
   }
   // Decay, blended along the height map so it settles into gaps and creeps over edges.

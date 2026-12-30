@@ -53,7 +53,7 @@ export function decay(x, z) {
 export const edgeX = (i, j) => edge(0, i, j), edgeZ = (i, j) => edge(1, i, j);
 // Most doorways have a sliding door in them. ax: 0 = wall on the low x side, 2 = low z side.
 export const doorAt = (ax, i, j) => (ax ? edgeZ(i, j) : edgeX(i, j)) === DOOR && H(i, j, 8 + ax, deck.d) < .85;
-export const themeOf = (i, j) => { const q = roomAt(i, j); return q ? lookOf(q).t : 0; };
+export const themeOf = (i, j) => { const q = roomAt(i, j); if (!q) return 0; const t = lookOf(q).t; return THEMES[t].door ?? t; };   // which doors go with it
 // A room's own shade of its theme; soot where it burned.
 export function coat(q) { const T = THEMES[lookOf(q).t], k = q.state === 'burnt' ? .3 : .9 + .16 * H(q.id, 3), hue = [0, 1, 2].map(e => 1 + .1 * (H(q.id, 4, e) - .5)), c = (a, m) => a.map((x, e) => Math.min(1, x * m * hue[e])); return { ...T, wc: c(T.wc, k), fc: c(T.fc, q.state === 'burnt' ? .4 : k), trim: c(SECTION[q.section], q.state === 'burnt' ? .5 : 1) }; }
 
@@ -66,7 +66,7 @@ import { crawlBoxes, has, RUN, LINK, SPOT, HOLE, MOUTHS, LANE, FLOOR, ROOF as LI
 const lengthwise = (q, i, j) => q.type === 'lift' || q.type === 'corridor' ? !thick(i, j, 0) || !thick(i, j, 1) : H(q.id, 5) < .5;   // which way ribs, pipes, ducts and lamps run, the same all through a room
 export function lampOf(i, j) {
   const q = roomAt(i, j); if (!q) return null; const big = q.w * q.h > 1, h = H(i, j, 4, deck.d), red = q.lamps === 'emergency', c = red ? [1, .2, .07] : THEMES[lookOf(q).t].lamp, along = lengthwise(q, i, j);
-  const I = q.lamps === 'off' || (big ? h < .14 : h < .03) ? 0 : red ? 5 : 15 + 9 * H(i, j, 6);
+  const look = lookOf(q), I = q.lamps === 'off' || (big ? h < .14 : h < .03) ? 0 : red ? 5 : (15 + 9 * H(i, j, 6)) * (THEMES[look.t].dim ?? 1) * (look.dim ?? 1);
   const hall = hallAt(i, j); if (hall?.up) { // in a tall room, all but the highest hang under the walkway; the middle has none
     const x = hall.x0 ? 1.1 : hall.x1 < 6 ? 4.9 : 0, z = hall.z0 ? 1.1 : hall.z1 < 6 ? 4.9 : 0; if (!x && !z) return { x: i * RS + 3, y: 3.5, z: j * RS + 3, hx: .1, hz: .1, r: 0, g: 0, b: 0, flicker: 0, none: true }; const l = !!z;
     return { x: i * RS + (l ? 3.1 : x), y: 3.5, z: j * RS + (l ? z : 3.1), hx: l ? 1.1 : .16, hz: l ? .16 : 1.1, r: c[0] * I, g: c[1] * I, b: c[2] * I, flicker: h > .95 && I > 0 ? 1 : 0 }; }
@@ -157,8 +157,8 @@ export function genRoom(i, j) {
   const pick = a => a[Math.floor(rnd() * a.length)], paintC = () => pick([[.6, .2, .08], [.16, .3, .42], [.62, .5, .12], [.34, .42, .36], [.5, .48, .44]]);
   const lid = (p, w, c) => { const q = []; for (let k = 0; k < 7; k++) q.push([p[0] + Math.cos(k / 7 * 6.2832) * w, p[1], p[2] + S(k / 7 * 6.2832) * w]); poly(q, [0, 1, 0], MAT.paint, c); };
   const bottle = (F, x, y, z) => { const h = .12 + .12 * rnd(), c = paintC(), w = .03 + .02 * rnd(); F.tube([[x, y, z], [x, y + h, z]], w, 7, MAT.paint, c); lid(F.m([x, y + h, z]), w, c.map(v => v * .8)); F.tube([[x, y + h, z], [x, y + h + .05, z]], w * .4, 6, MAT.paint, c); lid(F.m([x, y + h + .05, z]), w * .4, [.12, .12, .12]); };
-  const left = SETS[q0.type] || SETS[q0.zone] || SETS.transit, near = { used: 0, size, fine: f => into(3, f), as, SURF, leaves: (p, s) => fern(p, s), lit: q0.live && q0.lamps !== 'off' };
-  const clutter = (F, x0, x1, y, z0, z1, room) => leave(F, { x0, x1, y, z0, z1, room }, left, rnd, near);   // things left on a surface
+  const left = SETS[q0.kind] || SETS[q0.type] || SETS[q0.section], near = { used: 0, size, fine: f => into(3, f), as, SURF, leaves: (p, s) => fern(p, s), lit: q0.live && q0.lamps !== 'off' };
+  const clutter = (F, x0, x1, y, z0, z1, room, what = left) => leave(F, { x0, x1, y, z0, z1, room }, what, rnd, near);   // things left on a surface
   const metal = T.trim.map(x => x * .45 + .2), darkM = [.13, .13, .13];
   const lineSet = linesAt(i, j), has2 = ['water', 'coolant'].filter(s => lineSet?.[s]);   // pipes down a wall only where there is one to come from
   const pieces = makePieces({ poly: (...a) => into(3, () => poly(...a)), cell: [i, j], flow: has2.map(s => COLOURS[s]), T, rnd, pick, metal, darkM, paintC, clutter, lid, bottle, as, into, fernAt: fern, dead: shaftAt(i, j)?.stuck || !q0.live || !!look.must && q0.lamps === 'off' });
@@ -178,7 +178,7 @@ export function genRoom(i, j) {
   for (let n = 0; n < 4 && !hall?.down; n++) {   // nothing stands on a walkway
     const cx = n & 1, cz = n >> 1, freeX = noWall[cx], freeZ = noWall[2 + cz], X = freeX ? (cx ? 5.4 : .6) : cx ? nx1 - .12 : nx0 + .12, Z = freeZ ? (cz ? 5.4 : .6) : cz ? nz1 - .12 : nz0 + .12, sx = cx ? -1 : 1, sz = cz ? -1 : 1;
     if (narrow && (!deep[cx] && !deep[2 + cz] || mouths[cx] || mouths[2 + cz])) continue;            // the corner of a crossing is solid, and nothing stands where a crawlway comes out
-    if (fitsAt(i, j).some(f => f.piece === 'mains' ? freeX || freeZ : narrow && f.x - i * RS > 3 === !!cx && f.z - j * RS > 3 === !!cz)) continue;   // nothing in front of what hangs on this end of the wall
+    if (fitsAt(i, j).some(f => f.piece === 'mains' ? freeX || freeZ : (narrow || f.piece === 'kiosk' || f.piece === 'vending') && f.x - i * RS > 3 === !!cx && f.z - j * RS > 3 === !!cz)) continue;   // nothing in front of what hangs on this end of the wall
     const roomOn = (t, tall, less = 0) => (t === ARCH ? .62 : t === DOOR ? 1.68 : t === WIN ? (tall ? .5 : 1.9) : 2.2) - less, lessX = narrow ? (cx ? 6 - X : X) - .37 : 0, lessZ = narrow ? (cz ? 6 - Z : Z) - .37 : 0; // free wall before the opening begins
     const settle = (w, d, h) => { const lx = roomOn(cz ? types.z1 : types.z0, h > .8, lessX), lz = roomOn(cx ? types.x1 : types.x0, h > .8, lessZ), a = !freeZ && (!narrow || deep[2 + cz]) && w <= lx && (d <= lz || narrow && !deep[cx]), b = !freeX && (!narrow || deep[cx]) && w <= lz && (d <= lx || narrow && !deep[2 + cz]);
       if (freeX && freeZ) { if (w > 2.2 || d > 2.2) return null; const q = look.isle ? H(q0.id, 40) < .5 ? 0 : 2 : 0; return { x: cx ? 4.55 : 1.55, z: (cz ? 4.5 : 1.5) + (q ? d : -d) / 2, q }; }   // no wall near: it stands free, in rows with its like
@@ -445,7 +445,7 @@ const doorColour = T => T.trim.map(x => x * .5 + .16);
 // theme's colours, then the objects.
 export function instancedMeshes() {
   const M = mesher(null), { box, count } = M, doors = [];
-  for (const T of THEMES) for (const ax of [0, 2]) for (const side of [0, 1]) {
+  for (const T of THEMES) if (T.door === undefined) for (const ax of [0, 2]) for (const side of [0, 1]) {
     const first = count(), c = doorColour(T), dark = c.map(x => x * .55);
     const at = (a0, a1, y0, y1, d0, d1, m, col, bev, skip = '') => {
       if (side) [a0, a1] = [6 - a1, 6 - a0];
@@ -464,7 +464,7 @@ export function instancedMeshes() {
 // ---- the far corridor table: 5 texels per cell of the deck, enough to draw a room as a plain lit box. Alpha of the first: 0 = outside the ship
 export const FARW = LIMITS.length[1] + 1, FARH = (LIMITS.width[1] + 1) * 5;
 export function farTable() {
-  const t = new Uint8Array(FARW * FARH * 4), avg = { 0: .44, 2: .22, 3: .5, 4: .2, 5: .36 }, coats = new Map();
+  const t = new Uint8Array(FARW * FARH * 4), avg = { 0: .44, 2: .22, 3: .5, 4: .2, 5: .36, 7: .4, 8: .6, 9: .25 }, coats = new Map();
   for (let j = 0; j <= deck.W; j++) for (let i = 0; i <= deck.L; i++) {
     const put = (k, a) => a.forEach((v, e) => t[(i + (j * 5 + k) * FARW) * 4 + e] = Math.max(0, Math.min(255, v))), edge = ax => doorAt(ax, i, j) ? SHUT : ax ? edgeZ(i, j) : edgeX(i, j), q = roomAt(i, j);
     if (!q) { put(0, [edge(0), edge(2), 0, 0]); continue; } let T = coats.get(q.id); if (!T) coats.set(q.id, T = coat(q)); const L = lampOf(i, j);

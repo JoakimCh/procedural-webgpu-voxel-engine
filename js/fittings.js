@@ -22,5 +22,13 @@ export function fittings(P, rnd) {
       put(r, F, 'optable', 3, TABLE.v + TABLE.deep / 2, { lamp: !robot }); if (robot) rails.push({ d: r.d, room: r.id, kind: 'surgical', ax: F.along, a: F.u(.9), b: F.u(5.1), at: F.v(TABLE.v), side: k & 1 ? -1 : 1, bench: F.u(3), top: TABLE.top, docks: [], shelves: [], back: F.v(BACK), stuck: rnd() < .15 && works('surgical') });
     }
   }
+  // Kiosks stand in the great halls with their back to the middle line, so people pass on both sides. One that would stand on a ladder's opening
+  // moves to the nearest free place. At a tram stop there is only space for a machine; those in corridors find theirs in wallgear.js.
+  const laddered = (x, z, d) => P.ladders.some(l => l.x === x && l.z === z && (l.d === d || l.d === d - 1)), stands = [];
+  for (const k of P.kiosks) { const r = P.rooms[k.room], more = { sells: k.sells, live: r.live };
+    if (r.type === 'atrium') { const cells = []; for (let x = r.x; x < r.x + r.w; x++) for (let z = r.z; z < r.z + r.h; z++) for (const s of [1, -1]) if (own(x, z + s, r.d) === r.id && !laddered(x, z, r.d) && !stands.some(q => q.d === r.d && Math.abs(q.x - x) < 2)) cells.push({ x, z, s, far: Math.hypot(x - k.x, z - k.z) }); const c = cells.sort((a, b) => a.far - b.far)[0]; k.kind = c ? 'stand' : 'none'; if (!c) continue;
+      k.x = c.x; k.z = c.z; stands.push({ x: c.x, z: c.z, d: r.d }); items.push({ d: r.d, i: c.x, j: c.z, x: c.x * 6 + 1.5, z: c.z * 6 + (c.s > 0 ? 5.7 : .3), q: c.s > 0 ? 2 : 0, piece: 'kiosk', room: r.id, ...more }); }
+    else if (r.type === 'station') { const u = [0, 1, 2, 3].find(k => { const n = P.rooms[own(r.x + NEXT[k][0], r.z + NEXT[k][1], r.d)]; return n?.type !== 'tram' && n?.type !== 'station'; }) ?? 0; k.kind = 'machine'; put(r, place(r, u ^ 1, false), 'vending', .95, BACK, more); }
+    else k.kind = 'machine'; }
   return { items, rails };
 }

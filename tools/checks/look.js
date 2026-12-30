@@ -18,11 +18,20 @@ async function rotten(n, near) {
   await visit(r.d, r.x, r.z); let b = null; const X = r.x * 6, Z = r.z * 6; for (let x = 1; x < 5.2; x += .4) for (let z = 1; z < 5.2; z += .4) { if (E.solid(X + x, 1.65, Z + z) || E.solid(X + x, .4, Z + z)) continue; const v = near ? 0 : Math.hypot(x - 3, z - 3); for (const [a, c] of [[0, .9], [.9, 0], [0, -.9], [-.9, 0]]) { if (near && E.solid(X + x + a, .4, Z + z + c)) continue; const w = near ? E.W.decay(X + x + a, Z + z + c)[2] : v; if (!(b?.w >= w)) b = { w, x: X + x, z: Z + z, p: near ? [X + x + a, .25, Z + z + c] : [X + 3, 1, Z + 3] }; } }
   aim(b.p, b.x, b.z); return done({ room: r.code, type: r.type, rot: +r.rot.toFixed(2), rooms: l.length });
 }
+// A corridor of one part of the ship, down its longest free view; lane: a side corridor.
+async function hall(section, lane = false) { calm(); st.flash = false; document.head.append(hide); const all = E.deck.S.rooms.filter(r => r.type === 'corridor' && r.section === section && !!r.lane === lane && r.lamps === 'on' && r.state !== 'burnt'); let b = null; if (!all.length) return { ok: false, why: 'none' };
+  for (let n = 0; n < 7; n++) { const r = all[Math.floor(n * all.length / 7)]; await visit(r.d, r.x, r.z); const p = [r.x * 6 + 3, 1.6, r.z * 6 + 3]; for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = E.raycast(p, [a, 0, c], 30), t = Math.min(h ? h.t : 30, 22); if (!(b?.t >= t)) b = { t, r, a, c }; } }
+  await visit(b.r.d, b.r.x, b.r.z); const x = b.r.x * 6 + 3 - b.a * .8, z = b.r.z * 6 + 3 - b.c * .8; aim([x + b.a * 9, 1.2, z + b.c * 9], x, z); return done({ room: b.r.id, code: b.r.code, metres: +b.t.toFixed(1) }); }
 const tops = q => { const out = []; for (let x = .8; x < 5.4; x += .5) for (let z = .8; z < 5.4; z += .5) { const h = E.raycast([q.x + x, 1.3, q.z + z], [0, -1, 0], 2); if (h && h.p[1] > .9 && h.p[1] < 1.15) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) out.push([1, h.p, h.p[0] + a * 1.3, h.p[2] + b * 1.3]); } return out; };
 // A rack, found as a block of its height, from in front; and a table or counter from close by.
 const racks = q => live.filter(o => o.k === 'block' && Math.abs(o.h - 1.85) < .02 && Math.abs(o.x - q.x - 3) < 3 && Math.abs(o.z - q.z - 3) < 3).flatMap(o => { const wide = o.hx > o.hz, s = wide ? Math.sign(q.z + 3 - o.z) : Math.sign(q.x + 3 - o.x); return [[1, [o.x, 1.25, o.z], o.x + (wide ? 0 : s * 1.35), o.z + (wide ? s * 1.35 : 0)]]; });
 const close = q => tops(q).map(([v, p, x, z]) => [v, p, p[0] + (x - p[0]) * .75, p[2] + (z - p[2]) * .75]);
+// The nth piece with a fixed place of one kind, seen from its front, or up close; what: only those that sell this.
+async function piece(name, n = 0, far = 3.4, side = 1.1) { calm(); st.flash = false; document.head.append(hide); const all = E.deck.S.fittings.items.filter(f => f.piece === name && f.live !== false), f = all[n % all.length]; if (!f) return { ok: false, why: 'none' };
+  await visit(f.d, f.i, f.j); const [u, v] = [[0, 1], [1, 0], [0, -1], [-1, 0]][f.q], p = [f.x + u * .7, 1.35, f.z + v * .7]; aim(p, f.x + u * far + v * side, f.z + v * far - u * side); return done({ sells: f.sells, at: [f.i, f.j, f.d].join() }); }
 export const checks = {
+  kiosk: () => piece('kiosk'), kiosk2: () => piece('kiosk', 1), kiosk3: () => piece('kiosk', 4, 2.2, .5), vending: () => piece('vending', 0, 2.2, .7), shop: () => best('shop', 1, racks), shop2: () => best('shop', 3, close),
+  ...Object.fromEntries(['engineering', 'cargo', 'living', 'medical', 'life', 'command'].map(k => ['way' + k, () => hall(k)])), side: () => hall('living', true), sidework: () => hall('engineering', true),
   // Small things on shelves and tables (js/things.js), by room.
   kitchen: () => best('kitchen', 1, close), lab: () => best('lab', 1, close), workshop: () => best('workshop', 1, close), office: () => best('officer', 1, close), pharmacy: () => best('pharmacy', 1, racks), store: () => best('storage', 3, racks), parts: () => best('parts', 1, racks),
   rot: () => rotten(0), rot2: () => rotten(3), rot3: () => rotten(7), rotnear: () => rotten(0, true), rotnear2: () => rotten(3, true),

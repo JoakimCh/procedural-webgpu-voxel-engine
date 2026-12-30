@@ -5,7 +5,7 @@ import { SHAFT as WELL } from './ship.js';
 export { INSET };
 
 export const SOLID = 0, DOOR = 1, OPENING = 2, WIN = 3, GAP = 4;     // what is between two cells. GAP: nothing, both are the same room
-const RS = 6, KEEP = ['id', 'type', 'zone', 'section', 'kind', 'code', 'state', 'd', 'x', 'z', 'w', 'h', 'tall', 'lamps', 'live', 'growth', 'mould', 'rust', 'rot', 'layout', 'shaft', 'fuse', 'battery'];
+const RS = 6, KEEP = ['id', 'type', 'zone', 'section', 'kind', 'code', 'state', 'd', 'x', 'z', 'w', 'h', 'tall', 'lamps', 'live', 'growth', 'mould', 'rust', 'rot', 'layout', 'shaft', 'fuse', 'battery', 'lane'];
 // Which rooms have windows where they touch the hull: a share of their outer cells.
 const VIEW = { living: .9, command: .9, medical: .7, life: .75, engineering: .3, cargo: .35, transit: .5 }, BLIND = new Set(['freezer', 'pantry', 'fuel', 'tank', 'reactor', 'server', 'cold', 'shelter', 'brig', 'armoury', 'morgue', 'switchgear', 'linen', 'changing', 'washroom', 'wc', 'bath', 'lift', 'stairs', 'airlock', 'pods', 'service', 'waste', 'vent', 'cryo', 'cinema', 'bots', 'surgery']), WIDE = new Set(['bridge', 'observation', 'lounge', 'garden', 'mess', 'captain', 'senior', 'school', 'atrium']);
 

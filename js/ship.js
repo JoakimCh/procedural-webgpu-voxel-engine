@@ -185,6 +185,7 @@ export function planShip(options = {}) {
   for (const r of rooms) if (ROOMS[r.type].kinds) r.kind = pick(ROOMS[r.type].kinds);
   // Kiosks: stands in the open, in the atrium, at tram stops, or at crossings where there is neither
   const kiosks = [], spots = (rooms.some(r => r.type === 'atrium') ? rooms.filter(r => r.type === 'atrium' || r.type === 'station') : rooms.filter(r => r.type === 'corridor' && cross.includes(r.x))).flatMap(r => Array.from({ length: r.w * r.h }, (_, k) => ({ x: r.x + k % r.w, z: r.z + Math.floor(k / r.w), d: r.d, room: r.id }))); for (let k = off.has('shops') ? 0 : Math.max(2, Math.round(people / 110)); k > 0 && spots.length; k--) { const s = spots.splice(Math.floor(rnd() * spots.length), 1)[0]; if (kiosks.some(q => q.d === s.d && Math.hypot(q.x - s.x, q.z - s.z) < 2)) { k++; continue; } kiosks.push({ ...s, sells: pick(['coffee', 'noodles', 'snacks', 'drinks', 'flowers', 'small repairs', 'magazines', 'fruit']) }); }
+  if (!off.has('shops')) for (const r of rooms) if (r.type === 'station' && !kiosks.some(k => k.room === r.id)) kiosks.push({ x: r.x, z: r.z, d: r.d, room: r.id, sells: ['drinks', 'snacks', 'coffee'][r.x % 3] });   // a machine at every tram stop
 
   // ---- lines: from their source to every room that needs them, along corridors, up and down only at shafts.
   // Every stretch therefore belongs to a way from a source to a user: nothing stops in the middle of nowhere.
@@ -217,5 +218,5 @@ export function planShip(options = {}) {
   for (const s of shafts) if (s.type === 'lift') s.at = s.stuck ? s.from + Math.floor(luck() * (s.to - s.from)) + .35 + .3 * luck() : s.from + Math.floor(luck() * (s.to - s.from + 1));   // where the car stands, in decks: a stuck one hangs in between
   P.climbable = () => { next.forEach(a => a.length = 0); const both = (a, b) => { next.get(a).push(b); next.get(b).push(a); }; for (const k of linked.keys()) both(Math.floor(k / 32768), k % 32768); for (const s of shafts) for (let d = s.from; d < s.to; d++) if (!s.blocked.includes(d)) both(get(s.x, s.z, d), get(s.x, s.z, d + 1)); for (const l of ladders) if (!l.hall) both(get(l.x, l.z, l.d), get(l.x, l.z, l.d + 1)); const f = rooms.find(r => r.type === 'corridor').id, seen = new Set([f]), Q = [f]; for (const a of Q) for (const b of next.get(a)) if (!seen.has(b)) { seen.add(b); Q.push(b); } return seen.size; };   // rooms a person can get to without any lift running
   for (const s of shafts) if (s.blocked.length && P.climbable() < seen.size) s.blocked = [];
-  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.fittings = fittings(P, random(o.seed + 811)); P.trails = trails(P); P.labels = wallgear(P); P.signs = signs(P); return P;
+  P.crawl = crawl(P, rnd); P.ducts = ducts(P, rnd); P.fittings = fittings(P, random(o.seed + 811)); P.trails = trails(P); P.labels = wallgear(P); P.kiosks = P.kiosks.filter(k => k.kind !== 'none'); P.signs = signs(P); return P;
 }

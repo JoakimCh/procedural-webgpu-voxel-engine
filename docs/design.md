@@ -371,6 +371,7 @@ One event, one table, no special cases. A tool (or a robot, or a game) calls `im
 | `js/marks.js` | bullet holes and dents, cut out of the mesh they lie on, following parts that move |
 | `js/debris.js` | chips, dust, sparks, drops: written to the GPU once, then moved by the vertex shader |
 | `js/sound.js`, `js/synth.js` | sounds worked out from notes and noise, in a worker, after the first touch |
+| `js/ambience.js` | what the ship sounds like where you are: `BEDS` that never stop, `NOW_AND_THEN` for single sounds with a reason, footsteps by the floor |
 | `js/tools.js` | the pistol and the crowbar, as data |
 
 - A surface is not a texture. A book and a steel panel share the paint texture, so every vertex has a surface number. It stays on the CPU: the GPU's vertex format did not change.

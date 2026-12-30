@@ -38,7 +38,7 @@ async function pages(p) { return (await (await fetch(`http://127.0.0.1:${p}/json
 async function tab(d) { // the only tab, empty
   let p; if (d.kind === 'pc') {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-chrome-')), exe = process.env.CHROME || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
-    const flags = process.platform === 'linux' ? ['--enable-features=Vulkan', '--use-angle=vulkan'] : [], c = spawn(exe, ['--headless=new', ...flags, `--user-data-dir=${profile}`, '--no-first-run', '--remote-debugging-port=0', '--window-size=1280,800', ...(process.env.CHROME_FLAGS || '').split(' ').filter(Boolean), 'about:blank'], { stdio: 'ignore' });
+    const flags = process.platform === 'linux' ? ['--enable-features=Vulkan', '--use-angle=vulkan'] : [], c = spawn(exe, ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required', ...flags, `--user-data-dir=${profile}`, '--no-first-run', '--remote-debugging-port=0', '--window-size=1280,800', ...(process.env.CHROME_FLAGS || '').split(' ').filter(Boolean), 'about:blank'], { stdio: 'ignore' });
     let gone = null; c.on('error', e => gone = e); c.on('exit', () => gone ??= new Error('Chrome ended by itself')); undo.push(async () => { if (c.exitCode === null && c.pid) { c.kill(); await Promise.race([new Promise(r => c.on('exit', r)), wait(4000)]); } fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
     const f = path.join(profile, 'DevToolsActivePort'); for (let k = 0; k < 100 && !fs.existsSync(f); k++) { if (gone) throw gone; await wait(100); } p = +fs.readFileSync(f, 'utf8').split('\n')[0];
   } else {

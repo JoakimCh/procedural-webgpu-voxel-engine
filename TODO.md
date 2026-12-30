@@ -48,7 +48,7 @@ Ticked when it is built, checked and on `main`. New ideas go in as soon as they 
 - [ ] Pass fewer values from corners to pixels: they are dear on the phone, so packing them should make rooms faster
 - [x] Kiosks in the great halls, machines at tram stops, shops with their own goods
 - [ ] Traces of the people who lived here
-- [ ] Sounds of the ship: air, hum, dripping
+- [x] Sounds of the ship: engines, air, hum, dripping, a working hull, footsteps; each can be switched off
 - [ ] A faster tablet: about 40 fps on low at half resolution. Rooms, the final picture and the light probes are its three largest parts
 - [ ] Locks on doors (`plan.lock` is there, nothing sets it)
 

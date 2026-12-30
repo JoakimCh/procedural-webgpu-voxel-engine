@@ -1,6 +1,6 @@
 // Everything worth tuning is here.
 
-export const BUILD = 39; // raise with every published version, so pasted results say what they measured
+export const BUILD = 40; // raise with every published version, so pasted results say what they measured
 // The graphics settings. Each effect has levels: [name in the menu, what it sets in G.Qs]. at: its level in each preset. A new effect is a new row
 // here: the menu, the presets and what is saved follow. Whatever a row sets can be read as G.Qs.name, or handed to a shader in shaderSettings() (gpu.js).
 export const PRESETS = ['low', 'medium', 'high'];

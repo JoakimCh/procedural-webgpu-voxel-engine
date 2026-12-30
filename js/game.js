@@ -1,5 +1,6 @@
 // Everything that moves: the player, the guided tour, light orbs.
 import { moveRepair } from './repair.js';
+import { moveSounds } from './ambience.js';
 import * as W from './world.js';
 import { add, basis, mod } from './maths.js';
 import { EYE } from './config.js';
@@ -51,7 +52,7 @@ export function simulate(dt) {
     let x = input.mx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), z = input.mz + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } const s = keys.ShiftLeft ? 4.6 : 2.6, c = Math.cos(cam.yaw), n = Math.sin(cam.yaw); v = [(c * x + n * z) * s, (n * x - c * z) * s];
   }
   if (!moveCrawl(dt, v) && !moveClimb(dt, v, st.tour ? 0 : Math.max(-1, Math.min(1, input.mz + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0))))) stroll(dt, v);
-  moveOrbs(dt);
+  moveOrbs(dt); moveSounds(dt);
 }
 function stroll(dt, v) {
   const B = moveBody(dt, st.tour); if (B.down && !B.air) { const l = Math.hypot(...v), m = 1.3 / Math.max(1.3, l); v = [v[0] * m, v[1] * m]; }

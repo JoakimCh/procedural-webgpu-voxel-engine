@@ -60,12 +60,13 @@ textarea{width:100%;height:150px;margin:10px 0 8px;background:#120f0c;color:var(
     <p id="mapS" aria-live="polite"></p>
   </section>
   <section id="settings" role="tabpanel" aria-label="Settings" hidden>
-    <div class="subs seg" role="tablist"><button role="tab" data-sub="screen">Screen</button><button role="tab" data-sub="graphics">Graphics</button><button role="tab" data-sub="life">Life on board</button></div>
+    <div class="subs seg" role="tablist"><button role="tab" data-sub="screen">Screen</button><button role="tab" data-sub="graphics">Graphics</button><button role="tab" data-sub="sound">Sound</button><button role="tab" data-sub="life">Life on board</button></div>
     <div data-part="screen" role="tabpanel"><button id="bFull" class="sw" aria-pressed="true"><span>Fullscreen</span></button><p id="fullNo" class="small" hidden>This browser does not allow fullscreen here.</p><button id="bMini" class="sw" aria-pressed="true"><span>Small map in the corner</span></button><button id="bCap" class="sw" aria-pressed="true"><span>Steady 60 fps, cooler and saves battery</span></button></div>
     <div data-part="graphics" role="tabpanel" hidden>
     <h3>Quality</h3><div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
     <div id="fx"></div><button id="fxBack" class="wide" hidden></button><div id="fxNew" hidden><p class="small">Changes start when the menu closes. That takes a few seconds.</p><button id="fxGo" class="go">Close and use them</button></div>
     <button id="bHalf" class="sw" aria-pressed="true"><span>16-bit colour maths, faster on most phones</span></button></div>
+    <div data-part="sound" role="tabpanel" hidden><button data-sound="all" class="sw"><span>Sound</span></button><button data-sound="ship" class="sw"><span>The ship: engines, air, dripping</span></button><button data-sound="steps" class="sw"><span>Footsteps</span></button></div>
     <div data-part="life" role="tabpanel" hidden><button id="bBots" class="sw" aria-pressed="true"><span>Robots</span></button><button id="bLife" class="sw" aria-pressed="true"><span>Animals</span></button></div>
   </section>
   <section id="ship" role="tabpanel" aria-label="Ship" hidden>

@@ -205,7 +205,9 @@ export function moveLife(dt) {
     if (c.K.how === 'crawl') crawl(c, h); else if (c.kind === 'moth') moth(c, h); else (c.kind === 'rat' ? rat : cat)(c, h);
   }
 }
-export function showLife() { clearBodies(); showFans(); showArms(); for (const c of life) { if (c.far > FAR + 4 || c.s < .03 && c.far > 9) continue; const i = Math.floor(c.p[0] / RS), j = Math.floor(c.p[2] / RS); if (vis.some(v => v.s.i === i && v.s.j === j)) LOOK[c.kind](c, c.far); } sendBodies(); }
+export function showLife() { clearBodies(); showFans(); showArms();
+  for (const o of live) { const s = KINDS[o.k].shade; if (s && Math.hypot(o.x - cam.x, o.z - cam.z) < FAR + 4) { const y = Math.sin(o.yaw || 0), x = Math.cos(o.yaw || 0); shade([o.x, o.y + .007, o.z], quat([x, 0, -y], [0, 1, 0], [y, 0, x], Qa), s[0], s[1], s[2]); } }   // things that are not in the light's grid
+  for (const c of life) { if (c.far > FAR + 4 || c.s < .03 && c.far > 9) continue; const i = Math.floor(c.p[0] / RS), j = Math.floor(c.p[2] / RS); if (vis.some(v => v.s.i === i && v.s.j === j)) LOOK[c.kind](c, c.far); } sendBodies(); }
 export const welding = () => life.find(c => c.heat && c.far < 12) || null;    // its arc lights the room, see headlamp() in bots.js
 
 // The welder stops a bullet like any other machine.

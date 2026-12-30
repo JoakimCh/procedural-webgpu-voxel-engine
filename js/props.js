@@ -14,12 +14,14 @@ export const KINDS = {
   crateM: { hx: .35, hz: .35, h: .66, push: .5, col: [.36, .4, .38], parts: [{ mesh: 'crateM' }] },
   crateS: { hx: .23, hz: .23, h: .4, push: .85, col: [.42, .38, .3], parts: [{ mesh: 'crateS' }] },
   drum: { hx: .3, hz: .3, h: .88, push: .7, tone: .62, col: [.5, .5, .5], parts: [{ mesh: 'drum' }] },
-  stool: { hx: .19, hz: .19, h: .5, push: .95, col: [.3, .3, .3], cells: false, parts: [{ mesh: 'stool' }] },
+  stool: { hx: .19, hz: .19, h: .5, push: .95, col: [.3, .3, .3], cells: false, shade: [.27, .27, .6], parts: [{ mesh: 'stool' }] },
   locker: { hx: .32, hz: .28, h: 2.1, tone: .8, push: 0, col: [.4, .4, .4], open: 'locker', parts: [{ mesh: 'locker' }, { mesh: 'lockerDoor', at: [-.315, 0, .255], turn: -1.55 }, { mesh: 'lockerIn', inside: true }] },
   cabinet: { hx: .52, hz: .26, h: .98, push: 0, col: [.4, .4, .4], open: 'cabinet', parts: [{ mesh: 'cabinet' }, { mesh: 'cabinetL', at: [-.505, 0, .235], turn: -1.52 }, { mesh: 'cabinetR', at: [.505, 0, .235], turn: 1.52, delay: .2 }, { mesh: 'cabinetIn', inside: true }] },
   drawers: { hx: .31, hz: .27, h: 1.02, push: 0, col: [.4, .4, .4], open: 'drawers', parts: [{ mesh: 'chest' }, { mesh: 'drawer', at: [0, .06, 0], slide: .36 }, { mesh: 'drawer', at: [0, .37, 0], slide: .3, delay: .15 }, { mesh: 'drawer', at: [0, .68, 0], slide: .22, delay: .3 }] },
-  robot: { hx: .24, hz: .24, h: .73, push: .4, bot: true, col: [.5, .3, .12], parts: [{ mesh: 'botBody' }, { mesh: 'botBrush', at: [0, .02, .27], spin: 'brush' }, { mesh: 'botHead', at: [0, .47, -.02], spin: 'head' }] },
-  gardener: { hx: .24, hz: .24, h: .95, push: .4, bot: true, col: [.2, .4, .2], parts: [{ mesh: 'gardenBody' }, { mesh: 'gardenArm', at: [0, .5, .04], spin: 'arm' }] },
+  // cells: false = not in the 25 cm grid of the light, for what is thin or always on the move: there its shadow would jump from block to block and
+  // the light would lag behind. Such a thing has a soft shadow drawn under it instead: shade = [half its width, half its depth, strength].
+  robot: { hx: .24, hz: .24, h: .73, push: .4, bot: true, cells: false, shade: [.42, .46, .85], col: [.5, .3, .12], parts: [{ mesh: 'botBody' }, { mesh: 'botBrush', at: [0, .02, .27], spin: 'brush' }, { mesh: 'botHead', at: [0, .47, -.02], spin: 'head' }] },
+  gardener: { hx: .24, hz: .24, h: .95, push: .4, bot: true, cells: false, shade: [.42, .42, .85], col: [.2, .4, .2], parts: [{ mesh: 'gardenBody' }, { mesh: 'gardenArm', at: [0, .5, .04], spin: 'arm' }] },
   // robots that stand still in a bot bay, in a dock or taken apart on the stand
   parkedRobot: { hx: .24, hz: .24, h: .76, push: .3, col: [.5, .3, .12], parts: [{ mesh: 'botBody' }, { mesh: 'botBrush', at: [0, .02, .27] }, { mesh: 'botHead', at: [0, .47, -.02] }] },
   parkedGardener: { hx: .24, hz: .24, h: .95, push: .3, col: [.2, .4, .2], parts: [{ mesh: 'gardenBody' }, { mesh: 'gardenArm', at: [0, .5, .04] }] },

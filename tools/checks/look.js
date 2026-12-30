@@ -19,8 +19,8 @@ export const checks = {
   bench: () => best('garden', 1, q => live.filter(o => o.k === 'block' && Math.abs(o.h - .46) < .02 && Math.abs(o.x - q.x - q.r.w * 3) < q.r.w * 3 && Math.abs(o.z - q.z - q.r.h * 3) < q.r.h * 3).flatMap(o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [1, [o.x, .4, o.z], o.x + a * 1.9 + b * .5, o.z + b * 1.9 + a * .5]))),
   crossing: () => best('corridor', 11, q => { const D = E.deck.S, b = D.crawl.cells[q.r.x + D.L * (q.r.z + D.W * q.r.d)] || 0, out = []; for (let k = 0; k < 4; k++) if (b >> k & 1 && E.edgeOpen(q.r.x, q.r.z, k)) { const m = k & 1 ? 5.25 : .75; for (const e of [1, 5]) out.push([1, k < 2 ? [q.x + m, .6, q.z + e] : [q.x + e, .6, q.z + m], ...(k < 2 ? [q.x + 3, q.z + 6 - e * .4 - 1.4] : [q.x + 6 - e * .4 - 1.4, q.z + 3])]); } return out; }),
   // Every material from half a metre away: walls, the plate floor, a blanket.
-  paint: () => upClose('corridor', 23), wood: () => upClose('mess', 1), tiles: () => upClose('washroom', 3), concrete: () => upClose('storage', 3),
+  paint: () => upClose('corridor', 23), wood: () => upClose('mess', 5), tiles: () => upClose('washroom', 3), concrete: () => upClose('storage', 3),
   steel: () => best('corridor', 23, q => [[Math.min(1, 1.2 - E.W.decay(q.x + 3, q.z + 2.4)[2]), [q.x + 3, .25, q.z + 2.4], q.x + 3, q.z + 3.4, .9]]),
-  cloth: () => best('cabin', 5, q => live.filter(o => o.k === 'bunkbed' || o.k === 'block' && Math.abs(o.h - 1.75) < .1).filter(o => Math.abs(o.x - q.x - 3) < 3 && Math.abs(o.z - q.z - 3) < 3).flatMap(o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [1, [o.x, .75, o.z], o.x + a * 1.15, o.z + b * 1.15, 1.35]))),
+  cloth: () => best('cabin', 5, q => { const out = []; for (let x = .8; x < 5.4; x += .5) for (let z = .8; z < 5.4; z += .5) { const h = E.raycast([q.x + x, 1.3, q.z + z], [0, -1, 0], 2); if (h && h.p[1] > .62 && h.p[1] < .82) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) out.push([1, h.p, h.p[0] + a * .8, h.p[2] + b * .8, 1.4]); } return out; }),
   rust: () => patch(2), moss: () => patch(1),
 };

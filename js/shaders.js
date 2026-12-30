@@ -654,7 +654,7 @@ fn moss(p: vec2f) -> f32 {                              // cushions made of tuft
 }
 fn height(m: u32, p: vec2f) -> f32 {                    // p in 0..1 = 2 metres, tiles
   switch m {
-    case 0u: { let q = abs(fract(p * 2.) - .5); let e = .5 - max(q.x, q.y); let g = smoothstep(.0, .012, e); let r = abs(fract(p * 16.) - .5) ; let k = select(0., rivet((fract(p * 16.) - .5) / 16., .008), e > .035 && e < .062);
+    case 0u: { let q = abs(fract(p * 2.) - .5); let e = .5 - max(q.x, q.y); let g = smoothstep(.0, .012, e); let r = abs(fract(p * 16.) - .5) ; let mid = abs(fract((floor(p * 16.) + .5) / 8.) - .5); let k = select(0., rivet((fract(p * 16.) - .5) / 16., .008), .5 - max(mid.x, mid.y) < .1);
       return .62 * g + .22 * k + .035 * fb(p, 32, 1u) - .16 * smoothstep(.62, .8, fb(p, 5, 20u)) - .12 * flake(p); }
     case 1u: { return rust(p); }
     case 7u: { return moss(p); }
@@ -675,11 +675,11 @@ fn scratch(p: vec2f, per: i32, s: u32, w: f32, share: f32) -> f32 { // thin line
     let side = dot(d, vec2f(-e.y, e.x)) + .05 * t * t * (h2(i, s + 5u) - .5) * 4.; v = max(v, smoothstep(1., .35, abs(side) / (w * f32(per))) * (1. - t * t) * (.4 + .6 * h2(i, s + 6u))); } return v; }
 fn close(m: u32, p: vec2f) -> f32 {
   switch m {
-    case 0u: { return .6 + .10 * (vn(p * 150., 150, 1u) - .5) + .05 * (vn(p * 330., 330, 2u) - .5) - .42 * scratch(p, 4, 10u, .0011, .75) - .26 * scratch(p, 11, 20u, .0008, .55) - .3 * smoothstep(.2, .08, cell(p, 15, 30u).x) * step(.8, cell(p, 15, 30u).y); }
+    case 0u: { return .6 + .10 * (vn(p * 150., 150, 1u) - .5) + .05 * (vn(p * 330., 330, 2u) - .5) - .42 * scratch(p, 4, 10u, .0011, .75) - .26 * scratch(p, 11, 20u, .0008, .55) - .3 * smoothstep(.15, .09, cell(p, 13, 30u).x + .3 * (vn(p * 210., 210, 7u) - .5)) * step(.9, cell(p, 13, 30u).y); }
     case 1u: { let c = cell(p, 74, 5u); return .35 + .4 * fb(p, 30, 1u) + .3 * (1. - c.x) * c.y; }
     case 2u: { return .5 + .22 * (vn2(vec2f(p.x * 6., p.y * 360.), vec2i(6, 360), 1u) - .5) + .16 * (vn2(vec2f(p.x * 17., p.y * 190.), vec2i(17, 190), 2u) - .5) - .36 * scratch(p, 6, 10u, .001, .7) - .2 * scratch(p, 14, 20u, .0008, .6); }
-    case 3u: { let w = p + .012 * vec2f(vn(p * 14., 14, 1u), vn(p * 14., 14, 2u)); let cr = smoothstep(.012, .0, abs(vn(w * 9., 9, 3u) - .5) ) * .16; return .6 - cr - .3 * scratch(p, 5, 10u, .0007, .4) - .4 * smoothstep(.22, .1, cell(p, 34, 5u).x) * step(.86, cell(p, 34, 5u).y); }
-    case 4u: { let x = p.x + .006 * vn(p * 5., 5, 9u); let f = vn2(vec2f(x * 330., p.y * 7.), vec2i(330, 7), 1u); let g = vn2(vec2f(x * 120., p.y * 4.), vec2i(120, 4), 2u); let pore = smoothstep(.72, .86, vn2(vec2f(x * 210., p.y * 16.), vec2i(210, 16), 3u)); return .5 + .3 * (f - .5) + .3 * (g - .5) - .4 * pore; }
+    case 3u: { let w = p + .012 * vec2f(vn(p * 14., 14, 1u), vn(p * 14., 14, 2u)); let cr = smoothstep(.012, .0, abs(vn(w * 9., 9, 3u) - .5) ) * .16; return .6 - cr - .3 * scratch(p, 5, 10u, .0007, .4) - .3 * smoothstep(.16, .08, cell(p, 30, 5u).x + .2 * (vn(p * 260., 260, 8u) - .5)) * step(.94, cell(p, 30, 5u).y); }
+    case 4u: { let x = p.x + .006 * vn(p * 5., 5, 9u); let f = vn2(vec2f(x * 330., p.y * 7.), vec2i(330, 7), 1u); let g = vn2(vec2f(x * 120., p.y * 4.), vec2i(120, 4), 2u); let pore = smoothstep(.74, .95, vn2(vec2f(x * 250., p.y * 9.), vec2i(250, 9), 3u)); return .5 + .32 * (f - .5) + .34 * (g - .5) - .26 * pore; }
     case 5u: { let c = cell(p, 96, 5u); let b = cell(p, 27, 8u); return .5 + .3 * (1. - c.x) * c.y + .16 * (fb(p, 40, 1u) - .5) - .55 * smoothstep(.34, .14, b.x) * step(.72, b.y); }
     case 6u: { let q = p + .01 * vec2f(vn(p * 40., 40, 1u), vn(p * 40., 40, 2u)); let a = cell(q, 60, 3u); return .2 + .6 * sqrt(max(1. - a.x * a.x * 1.4, 0.)) * (.6 + .4 * a.y) + .25 * (vn(p * 300., 300, 4u) - .5); }
     default: { let q = p * 190.; let c = vec2i(floor(q)); let f = fract(q) - .5; let over = ((c.x + c.y) & 1) == 0; let a = select(f.yx, f.xy, over); return .25 + .5 * (1. - 3.6 * a.y * a.y) * (1. - 1.2 * a.x * a.x) + .14 * sin((a.x + a.y * .5) * 19.) * .5 + .2 * h2(select(vec2i(c.x, 1), vec2i(2, c.y), over), 9u) - .1 + .16 * (vn(p * 60., 60, 3u) - .5); }
